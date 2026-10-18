@@ -3012,7 +3012,8 @@ window.Motor3D = (function () {
         });
 
         if (window.InterfazJuego && window.InterfazJuego.enviarEstadoRed) {
-            window.InterfazJuego.enviarEstadoRed(jugador.x, jugador.z, saludPorcentajeRed(), true);
+            window.InterfazJuego.enviarEstadoRed(jugador.x, jugador.z, saludPorcentajeRed(), true,
+                { rafaga: offsets.length + (sobrecarga ? 10 : 0), maniobra: maniobraParaRed() });
         }
     }
 
@@ -3587,7 +3588,7 @@ window.Motor3D = (function () {
                 if (tiempoUltimoEnvioRed >= 0.05) {
                     tiempoUltimoEnvioRed = 0;
                     if (window.InterfazJuego && window.InterfazJuego.enviarEstadoRed) {
-                        window.InterfazJuego.enviarEstadoRed(jugador.x, jugador.z, saludPorcentajeRed(), false);
+                        window.InterfazJuego.enviarEstadoRed(jugador.x, jugador.z, saludPorcentajeRed(), false, { rafaga: 0, maniobra: maniobraParaRed() });
                     }
                 }
             }
@@ -3684,7 +3685,7 @@ window.Motor3D = (function () {
                 en.z += (en.zMeta - en.z) * Math.min(1.0, dt * 18.0);
                 en.mesh.position.set(en.x, 0.4, en.z);
                 const rollTarget = Math.max(-0.45, Math.min(0.45, -(en.x - (en.prevX || en.x)) * 14.0));
-                en.mesh.rotation.z += (rollTarget - en.mesh.rotation.z) * 8.0 * dt;
+                if (!aplicarManiobraRemota(en, dt, rollTarget)) en.mesh.rotation.z += (rollTarget - en.mesh.rotation.z) * 8.0 * dt;
                 en.prevX = en.x;
                 en.prevZ = en.z;
                 if (en.tiempoDestello > 0) {
@@ -3961,6 +3962,7 @@ window.Motor3D = (function () {
                 let impacto = false;
                 for (let j = 0; j < enemigos.length; j++) {
                     const en = enemigos[j];
+                    if (en.esRemotoNet && en.tiempoManiobra > 0) continue;
                     const radioHit = en.esJefe ? 2.75 : (en.esElite ? 1.85 : (en.modeloId === 'NAVE_ENEMIGO_PESADO' ? 1.70 : 1.45));
                     const distSeg = distanciaPuntoASegmento(p.prevX, p.prevZ, p.x, p.z, en.x, en.z);
                     if (distSeg <= radioHit + (p.radioColision || 0.22)) {
@@ -4180,7 +4182,7 @@ window.Motor3D = (function () {
                     al.mesh.position.set(al.x, 0.0, al.z);
                     al.mesh.rotation.y = 0;
                     const rollTarget = Math.max(-0.45, Math.min(0.45, -(al.x - (al.prevX || al.x)) * 14.0));
-                    al.mesh.rotation.z += (rollTarget - al.mesh.rotation.z) * 8.0 * dt;
+                    if (!aplicarManiobraRemota(al, dt, rollTarget)) al.mesh.rotation.z += (rollTarget - al.mesh.rotation.z) * 8.0 * dt;
                     al.prevX = al.x;
                     al.prevZ = al.z;
                 }
@@ -4453,6 +4455,21 @@ window.Motor3D = (function () {
 
     function comprobarDerrotaEquipo() {
         if (estadoJuego.espectador && !estadoJuego.terminado && !hayAliadosVivos()) finalizarMision(false);
+    }
+
+    // Tonel en curso para la red: dirección (-1 / 1) mientras dura, 0 si no
+    function maniobraParaRed() {
+        return jugador.tiempoManiobra > 0 ? (jugador.direccionManiobra < 0 ? -1 : 1) : 0;
+    }
+
+    // Tonel de un piloto remoto: mismo giro de 360° que el propio (dirección reflejada si es rival)
+    function aplicarManiobraRemota(rem, dt, rollBase) {
+        if (!(rem.tiempoManiobra > 0)) return false;
+        rem.tiempoManiobra = Math.max(0, rem.tiempoManiobra - dt);
+        const t = 1 - rem.tiempoManiobra / DURACION_MANIOBRA;
+        const suave = t * t * (3 - 2 * t);
+        rem.mesh.rotation.z = rollBase - rem.dirManiobra * suave * Math.PI * 2;
+        return true;
     }
 
     function saludPorcentajeRed() {
@@ -4914,19 +4931,38 @@ window.Motor3D = (function () {
             rem.ultimoPaquete = performance.now();
             rem.ping = p.ping || 0;
 
+            // Tonel del piloto remoto (se refleja la dirección si es rival)
+            const maniobra = Math.round(p.angulo || 0);
+            if (maniobra !== 0 && !(rem.tiempoManiobra > 0) && !rem.maniobraEnviada) {
+                rem.tiempoManiobra = DURACION_MANIOBRA;
+                rem.dirManiobra = esRival ? -maniobra : maniobra;
+            }
+            rem.maniobraEnviada = maniobra !== 0;
+
             if (p.disparo || p.tipo === 'FIRE') {
-                const dirVz = esRival ? 42 : -42;
+                // Misma ráfaga que ve su dueño: 2 láseres, 3 en el B-2 o abanico triple con fuego triple
+                const rafaga = p.dano | 0;
+                const abanico = rafaga >= 10;
+                const cantidad = (rafaga % 10) || (rem.modeloId === 'NAVE_B2' ? 3 : 2);
+                const separaciones = cantidad === 3 ? [-1.1, 0, 1.1] : [-0.85, 0.85];
+                const sentido = esRival ? 1 : -1;
                 const color = esRival ? colorAmenazaActual() : colorDisparoAmistoso(p.color || 0x3ddc97);
-                const laser = crearMallaRayoPlasma(color, 1.5, 0.07, 0.18, true, esRival);
-                const z0 = rem.z + (esRival ? 1.2 : -1.2);
-                laser.position.set(rem.x, 0.45, z0);
-                laser.rotation.y = esRival ? 0 : Math.PI;
-                grupoMundoCombate.add(laser);
-                // El daño de los disparos rivales lo calcula su dueño (mensaje HIT): aquí son solo visuales
-                proyectiles.push({
-                    mesh: laser, x: rem.x, z: z0, prevX: rem.x, prevZ: z0, vx: 0, vz: dirVz,
-                    radioColision: 0.22, tiempoVida: 0, tiempoVidaMax: 2.5, activo: true,
-                    esEnemigo: false, esVisual: true, dano: 0
+                const z0 = rem.z + 1.45 * sentido;
+                separaciones.forEach((ox, idx) => {
+                    const ang = (abanico && cantidad === 3) ? (idx - 1) * 0.065 : 0;
+                    const vx = Math.sin(ang) * 60 * (esRival ? -1 : 1);
+                    const vz = Math.cos(ang) * 60 * sentido;
+                    const x0 = rem.x + ox;
+                    const laser = crearMallaRayoPlasma(color, abanico ? 2.25 : 2.0, 0.08, abanico ? 0.27 : 0.22, true, esRival);
+                    laser.position.set(x0, 0.5, z0);
+                    laser.rotation.y = Math.atan2(vx, vz);
+                    grupoMundoCombate.add(laser);
+                    // El daño de los disparos remotos lo calcula su dueño (mensaje HIT): aquí son solo visuales
+                    proyectiles.push({
+                        mesh: laser, x: x0, z: z0, prevX: x0, prevZ: z0, vx, vz,
+                        radioColision: 0.22, tiempoVida: 0, tiempoVidaMax: 2.2, activo: true,
+                        esEnemigo: false, esVisual: true, dano: 0
+                    });
                 });
             }
         }
@@ -4958,6 +4994,10 @@ window.Motor3D = (function () {
         },
         ejecutarManiobraEvasiva,
         obtenerAvionLocal: () => ({ nave: jugador.modeloId, color: jugador.colorSkin }),
+        diagnosticoRed: () => ({
+            remotos: Object.keys(remotosRed).map(k => ({ nombre: remotosRed[k].nombre, nave: remotosRed[k].modeloId, rival: !!remotosRed[k].esRival, enTonel: remotosRed[k].tiempoManiobra > 0, giro: remotosRed[k].mesh ? +remotosRed[k].mesh.rotation.z.toFixed(2) : 0 })),
+            disparosRemotos: proyectiles.filter(p => p.esVisual).length
+        }),
         obtenerVidaJugador: () => ({ vida: Math.round(jugador.vida), escudo: Math.round(jugador.escudo) }),
         precargarJuego,
         reintentarMision: function (desdeCheckpoint) {

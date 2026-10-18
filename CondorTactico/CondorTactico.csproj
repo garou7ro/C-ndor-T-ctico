@@ -12,7 +12,7 @@
     <Product>Cóndor Táctico - Combate Aéreo 3D</Product>
     <Description>Videojuego de combate aéreo 3D con campaña progresiva, tienda, hangar interactivo y multijugador en red local e Internet.</Description>
     <Company>garou7ro</Company>
-    <Version>5.1.1.0</Version>
+    <Version>5.1.2.0</Version>
     <NoWarn>MSB3277</NoWarn>
     <!-- Si el equipo no tiene el runtime de escritorio .NET 8, el juego arranca con el más reciente instalado (p. ej. .NET 10) -->
     <RollForward>Major</RollForward>
@@ -24,8 +24,46 @@
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4258.31" />
   </ItemGroup>
 
-  <ItemGroup>
-    <None Include="wwwroot\**\*" CopyToOutputDirectory="PreserveNewest" />
+  <!--
+    Protección de recursos (como en un juego comercial):
+    - Debug: el juego lee la carpeta wwwroot (se edita y prueba como siempre).
+    - Release: wwwroot se minifica, se cifra con AES-256 (firmado con HMAC-SHA256) y se incrusta
+      en el ejecutable; el juego publicado no lleva la carpeta. Las claves se generan en cada
+      compilación (tools/Empaquetador). Para desactivarlo: -p:CifrarRecursos=false
+    - PermitirDepuracionRemota=true solo para pruebas automáticas: si no, el ejecutable cifrado
+      ignora las variables y directivas de WebView2 que abrirían la depuración remota.
+  -->
+  <PropertyGroup>
+    <CifrarRecursos Condition="'$(CifrarRecursos)' == '' and '$(Configuration)' == 'Release'">true</CifrarRecursos>
+    <DefineConstants Condition="'$(CifrarRecursos)' == 'true'">$(DefineConstants);RECURSOS_CIFRADOS</DefineConstants>
+    <DefineConstants Condition="'$(PermitirDepuracionRemota)' == 'true'">$(DefineConstants);PERMITIR_DEPURACION</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(CifrarRecursos)' != 'true'">
+    <None Update="wwwroot\**\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <UsingTask TaskName="EmpaquetarRecursosCifrados" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Origen ParameterType="System.String" Required="true" />
+      <Paquete ParameterType="System.String" Required="true" />
+      <ClaseClave ParameterType="System.String" Required="true" />
+      <Volcado ParameterType="System.String" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Class" Language="cs" Source="$(MSBuildThisFileDirectory)..\tools\Empaquetador\EmpaquetarRecursosCifrados.cs" />
+    </Task>
+  </UsingTask>
+
+  <Target Name="EmpaquetarRecursos" BeforeTargets="BeforeBuild" Condition="'$(CifrarRecursos)' == 'true'">
+    <EmpaquetarRecursosCifrados Origen="$(MSBuildThisFileDirectory)wwwroot"
+                                Paquete="$(MSBuildThisFileDirectory)$(IntermediateOutputPath)recursos.pak"
+                                ClaseClave="$(MSBuildThisFileDirectory)$(IntermediateOutputPath)ClaveRecursos.g.cs"
+                                Volcado="$(VolcarRecursos)" />
+    <ItemGroup>
+      <EmbeddedResource Include="$(IntermediateOutputPath)recursos.pak" LogicalName="CondorTactico.recursos.pak" />
+      <Compile Include="$(IntermediateOutputPath)ClaveRecursos.g.cs" />
+    </ItemGroup>
+  </Target>
 
 </Project>

@@ -68,6 +68,14 @@ dotnet run --project CondorTactico/CondorTactico.csproj
 
 **Requisitos:** el SDK de .NET 8 o posterior para compilar. Para jugar basta el runtime de escritorio .NET 8 o uno más reciente (el juego usa automáticamente .NET 10/11 si falta el 8) y el runtime de Microsoft Edge WebView2, ya incluido en Windows 10/11.
 
+**Publicar el juego (un único ejecutable con los recursos cifrados):**
+
+```powershell
+dotnet publish CondorTactico/CondorTactico.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishReadyToRun=true -p:DebugType=none -o publicacion
+```
+
+En **Release**, la tarea `tools/Empaquetador/EmpaquetarRecursosCifrados.cs` (la compila el propio MSBuild, sin herramientas externas) minifica el JavaScript y el CSS, empaqueta `wwwroot` comprimido, lo cifra con AES-256 y lo firma con HMAC-SHA256, y lo incrusta en el ejecutable con claves nuevas en cada compilación. El juego lo descifra en memoria al arrancar (en paralelo con WebView2, ~0,5 s) y lo sirve sin escribir nada en disco ni en la caché del navegador; si el ejecutable se manipula, la firma no coincide y no carga. El ejecutable publicado ignora además las variables de entorno y directivas de WebView2 que abrirían la depuración remota. En **Debug** el juego lee la carpeta `wwwroot` como siempre. Opciones: `-p:CifrarRecursos=false` (publicar sin cifrar) y `-p:PermitirDepuracionRemota=true` (solo para pruebas automáticas).
+
 **Diagnóstico de arranque:** cada inicio guarda los tiempos de cada fase y la GPU que usa WebGL en `%LocalAppData%\CondorTactico\diagnostico_arranque.log`. Para forzar la GPU integrada (por ejemplo, ante un problema de drivers), ejecuta el juego con la variable de entorno `CONDOR_GPU=integrada`; `CONDOR_PRECALENTAR_GPU=0` desactiva el despertar anticipado de la GPU dedicada.
 
 ---
@@ -102,6 +110,11 @@ dotnet run --project CondorTactico/CondorTactico.csproj
   - **Red**: paquete ampliado (avión, pintura, listo, objetivo y daño; compatible con el formato anterior); en salas privadas el anfitrión ignora a quien no entró con la contraseña (antes solo se comprobaba en el JOIN); el anfitrión recibía cada paquete remoto dos veces (los impactos le hacían daño doble) y contaba su propia plaza dos veces en el anuncio LAN (una sala vacía de 1 vs 1 aparecía llena).
   - **Nombre de piloto único** por defecto (`CÓNDOR-###`): con dos `CÓNDOR-01` en la misma sala los paquetes se confundían.
   - **Verificado con el ejecutable real**: anfitrión manejado por depuración remota y un segundo piloto UDP simulado; 24/24 comprobaciones (avión y color visibles, inicio bloqueado/permitido, mapa y START recibidos, duelo contra el humano, impacto de 20 que resta exactamente 20, victoria, vuelta a la sala, desconexión y sala privada).
+- **Versión 5.1.2 — Protección de recursos y sincronización de combate**
+  - **Recursos protegidos como en un juego comercial**: el juego publicado es un único `CondorTactico.exe` (sin carpeta `wwwroot`); código, modelos, texturas y fuentes van minificados, cifrados con AES-256 y firmados dentro del ejecutable, se descifran solo en memoria y la depuración remota de WebView2 queda bloqueada. Verificado: el código del juego no aparece ni dentro del `.exe` ni en la caché del navegador, y forzar la depuración remota no abre ningún puerto. Ver «Publicar el juego» más arriba.
+  - **Ráfaga del rival completa**: se transmitía solo «disparó» y el otro jugador veía un único láser; ahora se envía la ráfaga real (2 láseres, 3 del B-2 o el abanico del fuego triple) a la misma velocidad que la del dueño.
+  - **Tonel del rival visible**: la maniobra se transmite y se ve el giro de 360°; durante el tonel los disparos atraviesan al rival, igual que en su pantalla.
+  - Verificado con dos ejecutables cifrados enfrentados: 28/28 comprobaciones (incluidas la ráfaga de 3 láseres del B-2 y el tonel del rival).
 - **Multijugador: correcciones de la versión 5.1.1**
   - **Victoria doble corregida (crítico)**: en un duelo, cada jugador restaba vida a *su copia local* del rival con sus propios disparos; las dos copias llegaban a cero y ambos veían «Victoria». Ahora cada piloto es la autoridad sobre su avión: quien dispara solo informa del impacto y el avión cae únicamente cuando su dueño lo confirma. En 2 vs 2 y cooperativo, quien cae con compañeros en el aire sigue la partida como espectador hasta el resultado del equipo.
   - **Latencia real**: se mide con ping/pong contra el anfitrión (antes se restaban relojes de dos PCs distintos, un valor sin sentido) y se muestra en la sala para cada piloto y en el HUD durante el combate, con color según la calidad (verde, ámbar, rojo). Si un rival deja de responder 6 s, se considera que abandonó.
