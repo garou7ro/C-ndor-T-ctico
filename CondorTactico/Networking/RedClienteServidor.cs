@@ -149,6 +149,17 @@ namespace CondorTactico
         public bool DisparoActivo;
         public long TimestampTicks;
         public int Equipo;              // 1 = Equipo Alfa (Aliado), 2 = Equipo Bravo (Rival)
+        public string NaveId;           // Avión elegido en la sala (p. ej. NAVE_F22)
+        public int ColorSkin;           // Pintura elegida (RGB 0xRRGGBB)
+        public bool Listo;              // Estado "listo" en la sala de espera
+        public string Objetivo;         // HIT: piloto que recibe el impacto / KILL: id del enemigo derribado
+        public int Dano;                // HIT: daño infligido
+
+        private static string Limpiar(string? texto, int max)
+        {
+            string t = (texto ?? "").Replace('|', '_').Replace('\n', ' ').Trim();
+            return t.Length > max ? t.Substring(0, max) : t;
+        }
 
         /// <summary>
         /// Función de serialización compacta en O(1) para transmisión por datagrama UDP.
@@ -157,10 +168,10 @@ namespace CondorTactico
         {
             return string.Format(
                 CultureInfo.InvariantCulture,
-                "{0}|{1}|{2}|{3}|{4:F1}|{5:F1}|{6:F0}|{7}|{8}|{9}|{10}|{11}",
+                "{0}|{1}|{2}|{3}|{4:F1}|{5:F1}|{6:F0}|{7}|{8}|{9}|{10}|{11}|{12}|{13}|{14}|{15}|{16}",
                 TipoMensaje,
                 IdAeronave,
-                (NombrePiloto ?? "PILOTO").Replace('|', '_'),
+                Limpiar(NombrePiloto ?? "PILOTO", 24),
                 (int)Modelo,
                 X,
                 Y,
@@ -169,7 +180,12 @@ namespace CondorTactico
                 Acelerando ? 1 : 0,
                 DisparoActivo ? 1 : 0,
                 TimestampTicks,
-                Equipo <= 0 ? 1 : Equipo);
+                Equipo <= 0 ? 1 : Equipo,
+                Limpiar(NaveId, 24),
+                ColorSkin & 0xFFFFFF,
+                Listo ? 1 : 0,
+                Limpiar(Objetivo, 32),
+                Math.Clamp(Dano, 0, 999));
         }
 
         /// <summary>
@@ -197,6 +213,14 @@ namespace CondorTactico
                 paquete.DisparoActivo = partes[9] == "1";
                 paquete.TimestampTicks = long.Parse(partes[10], CultureInfo.InvariantCulture);
                 paquete.Equipo = partes.Length >= 12 ? Math.Clamp(int.Parse(partes[11], CultureInfo.InvariantCulture), 1, 2) : 1;
+                if (partes.Length >= 17)
+                {
+                    paquete.NaveId = partes[12];
+                    paquete.ColorSkin = int.Parse(partes[13], CultureInfo.InvariantCulture) & 0xFFFFFF;
+                    paquete.Listo = partes[14] == "1";
+                    paquete.Objetivo = partes[15];
+                    paquete.Dano = Math.Clamp(int.Parse(partes[16], CultureInfo.InvariantCulture), 0, 999);
+                }
                 return true;
             }
             catch
@@ -241,6 +265,8 @@ namespace CondorTactico
         private readonly ConcurrentDictionary<string, IPEndPoint> _clientesConectados = new ConcurrentDictionary<string, IPEndPoint>();
         private readonly ConcurrentDictionary<string, DateTime> _ultimaActividadClientes = new ConcurrentDictionary<string, DateTime>();
         private readonly ConcurrentDictionary<string, SalaMultijugadorDetectada> _salasDetectadas = new ConcurrentDictionary<string, SalaMultijugadorDetectada>();
+        private readonly ConcurrentDictionary<string, bool> _pilotosAutorizados = new ConcurrentDictionary<string, bool>();
+        public string IdPilotoLocal { get; set; } = "";
         private readonly Queue<string> _bitacoraEventos = new Queue<string>(16);
 
         private long _ultimoConteoPaquetes;
@@ -363,7 +389,9 @@ namespace CondorTactico
                     string ipLocal = CodificadorSalaTactica.ObtenerIpLocalActiva();
                     string codigo = CodificadorSalaTactica.GenerarCodigoInvitacion(ipLocal, PuertoServidor, ModalidadMultijugador);
                     int maxJug = ModalidadMultijugador == ModalidadPartida.Multijugador_1v1 ? 2 : 4;
-                    int jugActuales = Math.Min(maxJug, 1 + _clientesConectados.Count);
+                    // El propio anfitrión también figura en la tabla de clientes: no se cuenta dos veces
+                    int remotos = _clientesConectados.Keys.Count(k => k != IdPilotoLocal);
+                    int jugActuales = Math.Min(maxJug, 1 + remotos);
                     string pilotoHost = GestorEstadoGlobal.Perfil.NombrePiloto.Replace('|', '_');
                     string nombreSala = string.IsNullOrWhiteSpace(NombreSala) ? $"Escuadrón de {pilotoHost}" : NombreSala.Replace('|', '_');
                     int tienePass = RequierePassword ? 1 : 0;
@@ -429,7 +457,8 @@ namespace CondorTactico
             return _salasDetectadas.Values.OrderByDescending(s => s.UltimoAnuncio).ToList();
         }
 
-        public void EnviarMensajeControl(string tipoControl, string idEmisor, string nombrePiloto, TipoAeronave modelo)
+        public void EnviarMensajeControl(string tipoControl, string idEmisor, string nombrePiloto, TipoAeronave modelo,
+            string naveId = "", int colorSkin = 0, bool listo = false, string objetivo = "", int dano = 0)
         {
             if (!EstaActivo || _socketCliente == null) return;
 
@@ -439,6 +468,11 @@ namespace CondorTactico
                 IdAeronave = idEmisor,
                 NombrePiloto = nombrePiloto,
                 Modelo = modelo,
+                NaveId = naveId,
+                ColorSkin = colorSkin,
+                Listo = listo,
+                Objetivo = objetivo,
+                Dano = dano,
                 X = 0,
                 Y = 0,
                 Angulo = 0,
@@ -450,29 +484,6 @@ namespace CondorTactico
             };
 
             TransmitirPaquete(pkt);
-        }
-
-        public void EnviarEstadoAeronave(AeronaveBase nave, bool disparoEnEsteTick)
-        {
-            if (!EstaActivo || _socketCliente == null) return;
-
-            var paquete = new PaqueteRedAeronave
-            {
-                TipoMensaje = disparoEnEsteTick ? "FIRE" : "STATE",
-                IdAeronave = nave.IdAeronave,
-                NombrePiloto = nave.NombrePiloto,
-                Modelo = nave.Tipo,
-                X = nave.X,
-                Y = nave.Y,
-                Angulo = nave.AnguloInclinacion,
-                Vida = nave.VidaActual,
-                Acelerando = nave.Acelerando,
-                DisparoActivo = disparoEnEsteTick,
-                TimestampTicks = Stopwatch.GetTimestamp(),
-                Equipo = EquipoLocal
-            };
-
-            TransmitirPaquete(paquete);
         }
 
         public void TransmitirPaquete(PaqueteRedAeronave paquete)
@@ -560,6 +571,15 @@ namespace CondorTactico
                                 await _socketServidor.SendAsync(bDenied, bDenied.Length, res.RemoteEndPoint);
                                 continue;
                             }
+                            _pilotosAutorizados[pkt.IdAeronave] = true;
+                            // La trama retransmitida no debe llevar la contraseña
+                            pkt.TipoMensaje = "JOIN";
+                            res = new UdpReceiveResult(Encoding.UTF8.GetBytes(pkt.Serializar()), res.RemoteEndPoint);
+                        }
+                        else if (RequierePassword && pkt.IdAeronave != IdPilotoLocal && !_pilotosAutorizados.ContainsKey(pkt.IdAeronave))
+                        {
+                            // Sala privada: se ignora a quien no entró con la contraseña correcta
+                            continue;
                         }
 
                         bool eraNuevo = !_clientesConectados.ContainsKey(pkt.IdAeronave);
@@ -575,9 +595,11 @@ namespace CondorTactico
                         double ms = (double)deltaTicks * 1000.0 / Stopwatch.Frequency;
                         LatenciaRttMs = LatenciaRttMs * 0.8 + Math.Max(0.05, ms) * 0.2;
 
-                        // Retransmitir a los demás clientes conectados
+                        // Retransmitir a los demás clientes conectados. El anfitrión ya recibe el paquete
+                        // por la cola local (abajo): reenviárselo duplicaría impactos y mensajes.
                         foreach (var kvp in _clientesConectados)
                         {
+                            if (kvp.Key == IdPilotoLocal && pkt.IdAeronave != IdPilotoLocal) continue;
                             if (kvp.Key != pkt.IdAeronave)
                             {
                                 await _socketServidor.SendAsync(res.Buffer, res.Buffer.Length, kvp.Value);
@@ -589,6 +611,13 @@ namespace CondorTactico
                                 byte[] bPong = Encoding.UTF8.GetBytes(pong);
                                 await _socketServidor.SendAsync(bPong, bPong.Length, res.RemoteEndPoint);
                             }
+                        }
+
+                        if (pkt.TipoMensaje == "DISCONNECT")
+                        {
+                            _clientesConectados.TryRemove(pkt.IdAeronave, out _);
+                            _ultimaActividadClientes.TryRemove(pkt.IdAeronave, out _);
+                            _pilotosAutorizados.TryRemove(pkt.IdAeronave, out _);
                         }
 
                         _colaEntrada.Enqueue(pkt);
@@ -666,6 +695,7 @@ namespace CondorTactico
             _socketBroadcastLan = null;
             _clientesConectados.Clear();
             _ultimaActividadClientes.Clear();
+            _pilotosAutorizados.Clear();
         }
 
         public void Dispose()

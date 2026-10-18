@@ -1,7 +1,7 @@
 # ==============================================================================
 # CÓNDOR TÁCTICO 3D - ESTUDIO DE RENDER CYCLES (BLENDER 5.x, SIN INTERFAZ)
 # Genera los renders oficiales a partir de los modelos GLB REALES del juego:
-#   <Nombre>_Render_UltraHD.png  -> vista cenital ortográfica, proa arriba, 2048 px (sprite 2D maestro)
+#   <Nombre>_Render_UltraHD.png  -> vista cenital ortográfica, proa arriba, 2048 px
 #   <Nombre>_Render_Game.png     -> misma vista cenital reducida a 512 px (sprite de juego)
 #   <Nombre>_Render_3D_Top.png   -> plano heroico 3/4 elevado con sombra de contacto
 #   F35_Render_Rival.png         -> vista cenital con pintura carmesí de escuadrón rival
@@ -454,6 +454,30 @@ def recortar_contenido(px, margen_rel=0.02, umbral=0.02):
     return px[y0:y1, x0:x1]
 
 
+def recortar_con_sombra(px, margen_rel=0.16, umbral_objeto=0.6):
+    """Recorta al objeto (alfa alto) con margen y desvanece la sombra de contacto hacia los bordes:
+    el captador de sombras deja un velo tenue que, sin esto, impedía recortar el plano heroico."""
+    a = px[..., 3]
+    filas = np.where((a > umbral_objeto).any(axis=1))[0]
+    cols = np.where((a > umbral_objeto).any(axis=0))[0]
+    if len(filas) == 0:
+        return px
+    y0, y1, x0, x1 = filas[0], filas[-1] + 1, cols[0], cols[-1] + 1
+    m = int(max(y1 - y0, x1 - x0) * margen_rel)
+    h, w = a.shape
+    yy, xx = np.mgrid[0:h, 0:w]
+    dx = np.maximum(np.maximum(x0 - xx, xx - (x1 - 1)), 0)
+    dy = np.maximum(np.maximum(y0 - yy, yy - (y1 - 1)), 0)
+    distancia = np.sqrt(dx * dx + dy * dy)
+    peso = np.clip(1.0 - distancia / max(1, m), 0, 1) ** 1.5
+    salida = px.copy()
+    salida[..., 3] = np.where(a > umbral_objeto, a, a * peso)
+    salida[..., 3] = np.where(salida[..., 3] < 0.012, 0, salida[..., 3])
+    cy0, cy1 = max(0, y0 - m), min(h, y1 + m)
+    cx0, cx1 = max(0, x0 - m), min(w, x1 + m)
+    return salida[cy0:cy1, cx0:cx1]
+
+
 def reducir(px, lado_mayor):
     h, w = px.shape[:2]
     factor = lado_mayor / max(h, w)
@@ -518,7 +542,7 @@ def renderizar_modelo(nombre_glb, calidad, temporal):
             camara_heroica(radio, lado_heroico)
         crudo = os.path.join(temporal, f"{prefijo}_heroico.png")
         renderizar_a(crudo)
-        px = recortar_contenido(aplicar_resplandor(leer_render(crudo), 0.9), margen_rel=0.03)
+        px = recortar_con_sombra(aplicar_resplandor(leer_render(crudo), 0.9))
         escribir_png(px, os.path.join(DIR_SALIDA, f"{prefijo}_Render_3D_Top.png"))
 
 
@@ -555,7 +579,7 @@ def renderizar_showcase(calidad, temporal):
     escena.render.resolution_y = 1200 if calidad == "final" else 300
     crudo = os.path.join(temporal, "flota.png")
     renderizar_a(crudo)
-    px = recortar_contenido(aplicar_resplandor(leer_render(crudo), 0.9), margen_rel=0.02)
+    px = recortar_con_sombra(aplicar_resplandor(leer_render(crudo), 0.9), margen_rel=0.08)
     escribir_png(px, os.path.join(DIR_SALIDA, "Flota_Showcase.png"))
 
 
