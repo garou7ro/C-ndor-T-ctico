@@ -1851,10 +1851,11 @@ window.InterfazJuego = (function () {
         relanzarMisionActual: function (forzarNivel) {
             lanzarPartida(ultimaConfigPartida.modalidad, forzarNivel || ultimaConfigPartida.nivel, ultimaConfigPartida.extra);
         },
-        enviarEstadoRed: function (x, z, vida, disparo) {
+        enviarEstadoRed: function (x, z, vida, disparo, extra) {
             if (!salaMultijugador || !esPartidaMultijugador() || !partidaRedEnCurso) return;
             const yo = jugadorLocalSala();
-            enviarComandoNativo('estadoCombateRed', { x, z, vida, disparo, nave: yo.nave, color: yo.color });
+            const e = extra || {};
+            enviarComandoNativo('estadoCombateRed', { x, z, vida, disparo, nave: yo.nave, color: yo.color, dano: e.rafaga || 0, angulo: e.maniobra || 0 });
         },
         enviarAccionRed: function (accion, datos) {
             if (!salaMultijugador || !esPartidaMultijugador()) return;

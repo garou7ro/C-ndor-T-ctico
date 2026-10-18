@@ -88,14 +88,26 @@ namespace CondorTactico.UI
                 }
             };
 
-            // Cargar el icono de la ventana desde logo.png
+            // Cargar el icono de la ventana desde logo.png (incrustado y cifrado en Release)
             try
             {
-                string rutaLogo = ResolverRutaWwwRoot("assets/logo.png");
-                if (File.Exists(rutaLogo))
+                if (RecursosEmpaquetados.Disponibles)
                 {
-                    using var bmp = new Bitmap(rutaLogo);
-                    Icon = Icon.FromHandle(bmp.GetHicon());
+                    var recursos = RecursosEmpaquetados.ObtenerAsync().GetAwaiter().GetResult();
+                    if (recursos != null && recursos.TryGetValue("assets/logo.png", out byte[]? logo))
+                    {
+                        using var bmp = new Bitmap(new MemoryStream(logo));
+                        Icon = Icon.FromHandle(bmp.GetHicon());
+                    }
+                }
+                else
+                {
+                    string rutaLogo = ResolverRutaWwwRoot("assets/logo.png");
+                    if (File.Exists(rutaLogo))
+                    {
+                        using var bmp = new Bitmap(rutaLogo);
+                        Icon = Icon.FromHandle(bmp.GetHicon());
+                    }
                 }
             }
             catch
@@ -185,6 +197,15 @@ namespace CondorTactico.UI
                     MarcarArranque(forzarIntegrada ? "GPU integrada forzada por CONDOR_GPU=integrada" : $"Sin selección de GPU ({_totalGpus} adaptador(es) físico(s))");
                 }
 
+#if RECURSOS_CIFRADOS && !PERMITIR_DEPURACION
+                if (DepuracionForzadaPorDirectivas())
+                {
+                    MessageBox.Show(this, "Una directiva de Windows intenta abrir el juego en modo de depuración. Elimínala para poder jugar.",
+                        "Cóndor Táctico 3D", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    Close();
+                    return;
+                }
+#endif
                 var opcionesGpu = new CoreWebView2EnvironmentOptions(argumentosGpu);
                 var env = await CoreWebView2Environment.CreateAsync(null, carpetaDatosWeb, opcionesGpu);
                 MarcarArranque("Entorno WebView2 creado");
@@ -205,11 +226,24 @@ namespace CondorTactico.UI
                 ajustes.IsReputationCheckingRequired = false;
                 _vista3D.CoreWebView2.NavigationCompleted += (_, _) => MarcarArranque("Documento cargado (NavigationCompleted)");
 
-                string dirWwwRoot = ResolverDirectorioWwwRoot();
-                _vista3D.CoreWebView2.SetVirtualHostNameToFolderMapping(
-                    "condor.local",
-                    dirWwwRoot,
-                    CoreWebView2HostResourceAccessKind.Allow);
+                if (RecursosEmpaquetados.Disponibles)
+                {
+                    // Release: los archivos se sirven desde memoria (descifrados) y no se guardan en la caché de disco
+                    _recursosMemoria = await RecursosEmpaquetados.ObtenerAsync();
+                    if (_recursosMemoria == null) throw new InvalidOperationException("No se encontraron los recursos del juego.");
+                    MarcarArranque($"Recursos descifrados en memoria ({_recursosMemoria.Count} archivos)");
+                    _vista3D.CoreWebView2.AddWebResourceRequestedFilter("https://condor.local/*", CoreWebView2WebResourceContext.All);
+                    _vista3D.CoreWebView2.WebResourceRequested += ServirRecursoDesdeMemoria;
+                    LimpiarCacheAntiguaUnaVez(carpetaDatosWeb);
+                }
+                else
+                {
+                    string dirWwwRoot = ResolverDirectorioWwwRoot();
+                    _vista3D.CoreWebView2.SetVirtualHostNameToFolderMapping(
+                        "condor.local",
+                        dirWwwRoot,
+                        CoreWebView2HostResourceAccessKind.Allow);
+                }
 
                 _vista3D.CoreWebView2.WebMessageReceived += AlRecibirMensajeDesdeMotor3D;
                 _vista3D.CoreWebView2.Navigate("https://condor.local/index.html");
@@ -224,6 +258,62 @@ namespace CondorTactico.UI
                     MessageBoxIcon.Error);
             }
         }
+
+        private Dictionary<string, byte[]>? _recursosMemoria;
+
+        private void ServirRecursoDesdeMemoria(object? sender, CoreWebView2WebResourceRequestedEventArgs e)
+        {
+            if (_recursosMemoria == null || _vista3D.CoreWebView2 == null) return;
+            var entorno = _vista3D.CoreWebView2.Environment;
+            string ruta = Uri.UnescapeDataString(new Uri(e.Request.Uri).AbsolutePath).TrimStart('/');
+            if (ruta.Length == 0) ruta = "index.html";
+            if (_recursosMemoria.TryGetValue(ruta, out byte[]? datos))
+            {
+                e.Response = entorno.CreateWebResourceResponse(new MemoryStream(datos, false), 200, "OK",
+                    $"Content-Type: {RecursosEmpaquetados.TipoMime(ruta)}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff");
+            }
+            else
+            {
+                e.Response = entorno.CreateWebResourceResponse(null, 404, "Not Found", "Cache-Control: no-store");
+            }
+        }
+
+        // Versiones anteriores servían la carpeta wwwroot y Chromium guardaba copias en su caché de disco:
+        // se borra una única vez para que no queden archivos legibles en el equipo
+        private void LimpiarCacheAntiguaUnaVez(string carpetaDatosWeb)
+        {
+            try
+            {
+                string marca = Path.Combine(carpetaDatosWeb, "cache_recursos_v2.marca");
+                if (File.Exists(marca)) return;
+                _ = _vista3D.CoreWebView2.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.DiskCache | CoreWebView2BrowsingDataKinds.CacheStorage)
+                    .ContinueWith(_ => { try { File.WriteAllText(marca, DateTime.Now.ToString("O")); } catch { } });
+            }
+            catch { }
+        }
+
+#if RECURSOS_CIFRADOS && !PERMITIR_DEPURACION
+        // Directivas de Windows (HKCU/HKLM) que añadirían argumentos de depuración a WebView2 para este ejecutable
+        private static bool DepuracionForzadaPorDirectivas()
+        {
+            string exe = Path.GetFileName(Environment.ProcessPath ?? "CondorTactico.exe");
+            foreach (var raiz in new[] { Microsoft.Win32.Registry.CurrentUser, Microsoft.Win32.Registry.LocalMachine })
+            {
+                try
+                {
+                    using var clave = raiz.OpenSubKey(@"Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments");
+                    foreach (string nombre in new[] { exe, "*" })
+                    {
+                        string valor = clave?.GetValue(nombre) as string ?? "";
+                        if (valor.Contains("remote-debugging", StringComparison.OrdinalIgnoreCase) ||
+                            valor.Contains("devtools", StringComparison.OrdinalIgnoreCase)) return true;
+                    }
+                }
+                catch { }
+            }
+            return false;
+        }
+#endif
 
         private void AlRecibirMensajeDesdeMotor3D(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
         {
@@ -380,7 +470,7 @@ namespace CondorTactico.UI
                                 Modelo = TipoAeronave.F35_Lightning_II,
                                 X = x,
                                 Y = z,
-                                Angulo = 0,
+                                Angulo = LeerEntero(root, "angulo"),   // tonel en curso: -1 / 0 / 1
                                 Vida = vida,
                                 Acelerando = true,
                                 DisparoActivo = disparo,
@@ -388,7 +478,8 @@ namespace CondorTactico.UI
                                 Equipo = _gestorRed.EquipoLocal,
                                 NaveId = LeerTexto(root, "nave", "NAVE_CONDOR_X"),
                                 ColorSkin = LeerEntero(root, "color", 0x00dcff),
-                                Listo = true
+                                Listo = true,
+                                Dano = LeerEntero(root, "dano")        // ráfaga: número de láseres (+10 en abanico)
                             };
                             _gestorRed.TransmitirPaquete(pkt);
                         }
@@ -566,6 +657,7 @@ namespace CondorTactico.UI
                     listo = p.Listo,
                     objetivo = p.Objetivo ?? "",
                     dano = p.Dano,
+                    angulo = (int)Math.Round(p.Angulo),
                     ping = p.Ping
                 });
             }
