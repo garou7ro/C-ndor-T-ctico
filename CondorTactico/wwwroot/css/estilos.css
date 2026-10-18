@@ -888,6 +888,35 @@ input[type="range"].rango::-webkit-slider-thumb {
 .slot-detalle { font-size: 0.84rem; color: var(--texto-2); }
 .slot .boton { margin-top: auto; }
 .lobby-pie { display: grid; grid-template-columns: 1fr 2fr; gap: 0.7rem; }
+.lobby-conexion { display: flex; align-items: center; gap: 0.45rem; margin-top: 0.3rem; font-size: 0.85rem; color: var(--texto-2); }
+.slot-ping { margin-top: auto; display: flex; justify-content: flex-end; }
+.ping { display: inline-flex; align-items: center; gap: 0.3rem; font-family: var(--fuente-display); font-size: 0.74rem; letter-spacing: 0.04em; color: var(--texto-3); }
+.ping.bueno, .ping.anfitrion { color: var(--exito); }
+.ping.medio { color: var(--aviso); }
+.ping.malo { color: var(--peligro); }
+.ping::before { content: ''; width: 0.42rem; height: 0.42rem; border-radius: 50%; background: currentColor; }
+.lobby-conexion .ping::before { display: none; }
+
+/* Primer inicio y permiso de red */
+.bienvenida, .permiso-red { max-width: 30rem; margin: 0 auto; display: flex; flex-direction: column; gap: 0.9rem; text-align: center; padding: 0.5rem 0 1rem; }
+.bienvenida h2, .permiso-red h2 { font-family: var(--fuente-display); font-size: 1.35rem; letter-spacing: 0.04em; }
+.bienvenida p, .permiso-red p { color: var(--texto-2); line-height: 1.5; }
+.bienvenida .campo { text-align: left; }
+.bienvenida-logo { width: 5.5rem; height: 5.5rem; margin: 0 auto; object-fit: contain; filter: drop-shadow(0 0 18px rgba(255, 194, 61, 0.35)); }
+.ayuda { color: var(--texto-3); font-size: 0.8rem; }
+.ayuda.error { color: var(--peligro); }
+.permiso-red-icono { width: 3.6rem; height: 3.6rem; margin: 0 auto; display: grid; place-items: center; border-radius: 50%; background: var(--acento-suave); color: var(--acento); font-size: 1.7rem; }
+.permiso-red .pasos { text-align: left; color: var(--texto-2); display: flex; flex-direction: column; gap: 0.5rem; padding-left: 1.3rem; line-height: 1.45; }
+.permiso-red .pasos strong { color: var(--texto); }
+.permiso-red .acciones { display: flex; gap: 0.6rem; justify-content: center; flex-wrap: wrap; }
+#contenedor-modal.obligatorio .modal-cabecera .boton-icono { display: none; }
+
+/* Revancha en el informe final */
+.revancha-estado { display: flex; flex-direction: column; gap: 0.45rem; align-items: center; text-align: center; font-size: 0.9rem; color: var(--texto-2); }
+.votos { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4rem; }
+.voto { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.6rem; border-radius: 999px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--borde); color: var(--texto-3); font-size: 0.82rem; }
+.voto.si { color: var(--exito); border-color: rgba(61, 220, 151, 0.45); background: rgba(61, 220, 151, 0.08); }
+#overlay-resultado.translucido { background: rgba(3, 7, 15, 0.35); backdrop-filter: none; }
 .lobby-cuerpo { display: grid; grid-template-columns: minmax(16rem, 22rem) 1fr; gap: 1rem; align-items: start; }
 .lobby-config { display: flex; flex-direction: column; gap: 0.6rem; padding: 1rem; }
 .lobby-config .etiqueta:not(:first-child) { margin-top: 0.4rem; }
@@ -983,6 +1012,36 @@ input[type="range"].rango::-webkit-slider-thumb {
     letter-spacing: 0.04em;
     white-space: nowrap;
 }
+/* Latencia en combate multijugador */
+.hud-red { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.2rem 0.65rem; border-radius: 999px; background: rgba(6, 13, 26, 0.72); border: 1px solid var(--borde); font-size: 0.76rem; font-family: var(--fuente-display); letter-spacing: 0.04em; }
+.hud-red-punto { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--texto-3); }
+.hud-red.bueno .hud-red-punto, .hud-red.anfitrion .hud-red-punto { background: var(--exito); box-shadow: 0 0 8px var(--exito); }
+.hud-red.medio .hud-red-punto { background: var(--aviso); box-shadow: 0 0 8px var(--aviso); }
+.hud-red.malo .hud-red-punto, .hud-red.sin-dato .hud-red-punto { background: var(--peligro); box-shadow: 0 0 8px var(--peligro); animation: parpadeo-red 0.9s steps(2) infinite; }
+@keyframes parpadeo-red { 50% { opacity: 0.25; } }
+
+/* Avisos de combate (derribos, desconexiones, espectador) */
+.hud-aviso-combate {
+    position: absolute; left: 50%; top: 30%; transform: translate(-50%, -50%) scale(0.92);
+    padding: 0.6rem 1.4rem; border-radius: var(--radio); pointer-events: none; z-index: 6;
+    font-family: var(--fuente-display); font-size: clamp(1rem, 1.8vw, 1.45rem); letter-spacing: 0.05em; text-align: center;
+    background: rgba(6, 13, 26, 0.82); border: 1px solid var(--borde-2); color: var(--texto);
+    opacity: 0; transition: opacity var(--medio) var(--curva), transform var(--medio) var(--curva);
+}
+.hud-aviso-combate.visible { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+.hud-aviso-combate.exito { border-color: rgba(61, 220, 151, 0.55); color: var(--exito); }
+.hud-aviso-combate.peligro { border-color: rgba(255, 84, 112, 0.55); color: var(--peligro); }
+.hud-aviso-combate.aviso { border-color: rgba(255, 181, 71, 0.55); color: var(--aviso); }
+
+/* Número de daño sobre el objetivo (confirma cada impacto) */
+.numero-dano {
+    position: absolute; transform: translate(-50%, -50%); pointer-events: none;
+    font-family: var(--fuente-display); font-size: 0.95rem; font-weight: 700; color: #fff;
+    text-shadow: 0 0 6px rgba(255, 60, 100, 0.9), 0 1px 2px #000;
+    animation: numero-dano 0.75s var(--curva) forwards;
+}
+@keyframes numero-dano { from { opacity: 1; margin-top: 0; } to { opacity: 0; margin-top: -2.4rem; } }
+
 .hud-jefe { width: clamp(18rem, 34vw, 30rem); padding: 0.55rem 0.9rem 0.7rem; border-radius: var(--radio); background: rgba(30, 6, 14, 0.72); border: 1px solid rgba(255, 84, 112, 0.35); }
 .hud-jefe-titulo { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; font-size: 0.9rem; font-weight: 700; margin-bottom: 0.4rem; }
 .hud-jefe-titulo > span:first-child { display: inline-flex; align-items: center; gap: 0.35rem; }
