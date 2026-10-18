@@ -104,25 +104,49 @@ namespace CondorTactico
 
         public static string ObtenerIpLocalActiva()
         {
+            // 1) La IP de la interfaz por la que Windows enruta hacia fuera (no envía ningún paquete).
+            //    Evita elegir adaptadores virtuales (VirtualBox, Hyper-V, WSL, VPN), que darían un código inútil.
             try
             {
+                using var sonda = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+                sonda.Connect("8.8.8.8", 53);
+                if (sonda.LocalEndPoint is IPEndPoint ep && !IPAddress.IsLoopback(ep.Address) && !EsDireccionAutoasignada(ep.Address))
+                    return ep.Address.ToString();
+            }
+            catch { }
+
+            // 2) Sin salida a Internet (LAN aislada): primera interfaz física con puerta de enlace
+            try
+            {
+                string? candidata = null;
                 foreach (NetworkInterface ni in NetworkInterface.GetAllNetworkInterfaces())
                 {
                     if (ni.OperationalStatus != OperationalStatus.Up ||
-                        ni.NetworkInterfaceType == NetworkInterfaceType.Loopback)
+                        ni.NetworkInterfaceType == NetworkInterfaceType.Loopback ||
+                        ni.NetworkInterfaceType == NetworkInterfaceType.Tunnel)
                         continue;
-
-                    foreach (UnicastIPAddressInformation ip in ni.GetIPProperties().UnicastAddresses)
+                    string desc = (ni.Description + " " + ni.Name).ToLowerInvariant();
+                    bool virtualAdaptador = desc.Contains("virtual") || desc.Contains("hyper-v") || desc.Contains("vmware") ||
+                                            desc.Contains("vbox") || desc.Contains("wsl") || desc.Contains("bluetooth") || desc.Contains("tap");
+                    IPInterfaceProperties props = ni.GetIPProperties();
+                    bool tienePuerta = props.GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any));
+                    foreach (UnicastIPAddressInformation ip in props.UnicastAddresses)
                     {
-                        if (ip.Address.AddressFamily == AddressFamily.InterNetwork)
-                        {
-                            return ip.Address.ToString();
-                        }
+                        if (ip.Address.AddressFamily != AddressFamily.InterNetwork || EsDireccionAutoasignada(ip.Address)) continue;
+                        if (tienePuerta && !virtualAdaptador) return ip.Address.ToString();
+                        candidata ??= virtualAdaptador ? null : ip.Address.ToString();
                     }
                 }
+                if (candidata != null) return candidata;
             }
             catch { }
             return "127.0.0.1";
+        }
+
+        private static bool EsDireccionAutoasignada(IPAddress ip)
+        {
+            byte[] b = ip.GetAddressBytes();
+            return b.Length == 4 && b[0] == 169 && b[1] == 254;
         }
     }
 
@@ -148,6 +172,7 @@ namespace CondorTactico
         public bool Listo;              // Estado "listo" en la sala de espera
         public string Objetivo;         // HIT: piloto que recibe el impacto / KILL: id del enemigo derribado
         public int Dano;                // HIT: daño infligido
+        public int Ping;                // Latencia ida y vuelta del emisor con el anfitrión (ms)
 
         private static string Limpiar(string? texto, int max)
         {
@@ -162,7 +187,7 @@ namespace CondorTactico
         {
             return string.Format(
                 CultureInfo.InvariantCulture,
-                "{0}|{1}|{2}|{3}|{4:F1}|{5:F1}|{6:F0}|{7}|{8}|{9}|{10}|{11}|{12}|{13}|{14}|{15}|{16}",
+                "{0}|{1}|{2}|{3}|{4:F1}|{5:F1}|{6:F0}|{7}|{8}|{9}|{10}|{11}|{12}|{13}|{14}|{15}|{16}|{17}",
                 TipoMensaje,
                 IdAeronave,
                 Limpiar(NombrePiloto ?? "PILOTO", 24),
@@ -179,7 +204,8 @@ namespace CondorTactico
                 ColorSkin & 0xFFFFFF,
                 Listo ? 1 : 0,
                 Limpiar(Objetivo, 32),
-                Math.Clamp(Dano, 0, 999));
+                Math.Clamp(Dano, 0, 999),
+                Math.Clamp(Ping, 0, 9999));
         }
 
         /// <summary>
@@ -215,6 +241,10 @@ namespace CondorTactico
                     paquete.Objetivo = partes[15];
                     paquete.Dano = Math.Clamp(int.Parse(partes[16], CultureInfo.InvariantCulture), 0, 999);
                 }
+                if (partes.Length >= 18)
+                {
+                    paquete.Ping = Math.Clamp(int.Parse(partes[17], CultureInfo.InvariantCulture), 0, 9999);
+                }
                 return true;
             }
             catch
@@ -247,7 +277,8 @@ namespace CondorTactico
         public long PaquetesEnviados { get; private set; }
         public long PaquetesRecibidos { get; private set; }
         public int PaquetesPorSegundo { get; private set; }
-        public double LatenciaRttMs { get; private set; } = 0.25;
+        // Latencia ida y vuelta con el anfitrión, medida con los PONG (-1 = aún sin medir)
+        public double LatenciaRttMs { get; private set; } = -1;
         public int ClientesRemotosConectados => _clientesConectados.Count;
         public string EstadoConexionTexto { get; private set; } = "SERVIDOR HOST ACTIVO (UDP :15050)";
 
@@ -255,6 +286,7 @@ namespace CondorTactico
         private UdpClient? _socketCliente;
         private UdpClient? _socketBroadcastLan;
         private CancellationTokenSource? _cts;
+        private CancellationTokenSource? _ctsDescubrimiento;
         private readonly ConcurrentQueue<PaqueteRedAeronave> _colaEntrada = new ConcurrentQueue<PaqueteRedAeronave>();
         private readonly ConcurrentDictionary<string, IPEndPoint> _clientesConectados = new ConcurrentDictionary<string, IPEndPoint>();
         private readonly ConcurrentDictionary<string, DateTime> _ultimaActividadClientes = new ConcurrentDictionary<string, DateTime>();
@@ -337,8 +369,8 @@ namespace CondorTactico
                     RegistrarEvento("Simulación local activa");
                 }
 
-                // Iniciar escucha de descubrimiento LAN en segundo plano
-                IniciarEscuchaDescubrimientoLan(_cts.Token);
+                // La búsqueda de salas LAN sigue activa (se inicia al abrir el multijugador)
+                ActivarDescubrimientoLan();
             }
             catch (SocketException)
             {
@@ -350,6 +382,20 @@ namespace CondorTactico
                 RegistrarEvento($"Puerto {PuertoServidor} ocupado: operando como Cliente");
                 Task.Run(() => BucleEscuchaClienteAsync(_cts.Token));
             }
+        }
+
+        /// <summary>
+        /// Empieza a escuchar los anuncios de salas de la red local (idempotente). Se llama al abrir el
+        /// multijugador: es el primer socket a la escucha, así que el permiso del firewall de Windows se
+        /// pide en ese momento y no al crear una sala.
+        /// </summary>
+        public bool DescubrimientoActivo => _socketBroadcastLan != null;
+
+        public void ActivarDescubrimientoLan()
+        {
+            if (_socketBroadcastLan != null) return;
+            _ctsDescubrimiento = new CancellationTokenSource();
+            IniciarEscuchaDescubrimientoLan(_ctsDescubrimiento.Token);
         }
 
         private void IniciarEscuchaDescubrimientoLan(CancellationToken token)
@@ -367,6 +413,8 @@ namespace CondorTactico
             catch
             {
                 // Si el puerto de broadcast ya está en uso en la misma máquina, continuar sin bloquear
+                try { _socketBroadcastLan?.Dispose(); } catch { }
+                _socketBroadcastLan = null;
             }
         }
 
@@ -484,6 +532,7 @@ namespace CondorTactico
         {
             if (_socketCliente == null) return;
 
+            paquete.Ping = LatenciaRttMs < 0 ? 0 : (int)Math.Round(LatenciaRttMs);
             string trama = paquete.Serializar();
             byte[] bytes = Encoding.UTF8.GetBytes(trama);
 
@@ -502,7 +551,6 @@ namespace CondorTactico
                 {
                     PaquetesEnviados++;
                     PaquetesRecibidos++;
-                    LatenciaRttMs = 0.15;
                 }
             }
             catch { }
@@ -585,10 +633,6 @@ namespace CondorTactico
                             RegistrarEvento($"Piloto conectado: {pkt.NombrePiloto} ({res.RemoteEndPoint.Address})");
                         }
 
-                        long deltaTicks = Stopwatch.GetTimestamp() - pkt.TimestampTicks;
-                        double ms = (double)deltaTicks * 1000.0 / Stopwatch.Frequency;
-                        LatenciaRttMs = LatenciaRttMs * 0.8 + Math.Max(0.05, ms) * 0.2;
-
                         // Retransmitir a los demás clientes conectados. El anfitrión ya recibe el paquete
                         // por la cola local (abajo): reenviárselo duplicaría impactos y mensajes.
                         foreach (var kvp in _clientesConectados)
@@ -634,9 +678,13 @@ namespace CondorTactico
 
                     if (PaqueteRedAeronave.IntentarDeserializar(trama, out PaqueteRedAeronave pkt))
                     {
-                        long deltaTicks = Stopwatch.GetTimestamp() - pkt.TimestampTicks;
-                        double ms = (double)deltaTicks * 1000.0 / Stopwatch.Frequency;
-                        LatenciaRttMs = LatenciaRttMs * 0.8 + Math.Max(0.05, ms) * 0.2;
+                        if (pkt.TipoMensaje == "PONG" && pkt.IdAeronave == IdPilotoLocal)
+                        {
+                            // El PONG devuelve nuestra propia marca de tiempo: ida y vuelta real con el anfitrión
+                            double ms = (double)(Stopwatch.GetTimestamp() - pkt.TimestampTicks) * 1000.0 / Stopwatch.Frequency;
+                            if (ms >= 0 && ms < 5000)
+                                LatenciaRttMs = LatenciaRttMs < 0 ? ms : LatenciaRttMs * 0.8 + ms * 0.2;
+                        }
 
                         if (pkt.TipoMensaje != "PONG")
                         {
@@ -683,10 +731,9 @@ namespace CondorTactico
             try { _cts?.Cancel(); } catch { }
             try { _socketServidor?.Close(); _socketServidor?.Dispose(); } catch { }
             try { _socketCliente?.Close(); _socketCliente?.Dispose(); } catch { }
-            try { _socketBroadcastLan?.Close(); _socketBroadcastLan?.Dispose(); } catch { }
             _socketServidor = null;
             _socketCliente = null;
-            _socketBroadcastLan = null;
+            LatenciaRttMs = -1;
             _clientesConectados.Clear();
             _ultimaActividadClientes.Clear();
             _pilotosAutorizados.Clear();
@@ -695,6 +742,9 @@ namespace CondorTactico
         public void Dispose()
         {
             Detener();
+            try { _ctsDescubrimiento?.Cancel(); } catch { }
+            try { _socketBroadcastLan?.Close(); _socketBroadcastLan?.Dispose(); } catch { }
+            _socketBroadcastLan = null;
         }
     }
 }

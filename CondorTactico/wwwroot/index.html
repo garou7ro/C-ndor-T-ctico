@@ -173,6 +173,7 @@
     <div id="hud-combate" class="oculta">
         <div id="hud-vineta-dano" class="hud-vineta-dano"></div>
         <div id="hud-barras-enemigos-mundo" class="capa-barras-enemigos-mundo"></div>
+        <div id="hud-aviso-combate" class="hud-aviso-combate" role="status" aria-live="polite"></div>
 
         <div class="hud-superior">
             <div class="hud-columna">
@@ -192,6 +193,7 @@
 
             <div class="hud-centro">
                 <div id="hud-badge-mision" class="hud-mision">Misión 1 · Oleada 1/10 · 00:00</div>
+                <div id="hud-red" class="hud-red oculta" title="Latencia con el anfitrión"><span class="hud-red-punto"></span><span id="hud-txt-ping">—</span></div>
                 <div id="hud-caja-jefe" class="hud-jefe oculta">
                     <div class="hud-jefe-titulo">
                         <span id="hud-nombre-jefe">Jefe final</span>
@@ -316,6 +318,8 @@
                 pantallaCarga.classList.add('oculta');
                 menuPrincipal.classList.remove('oculta');
                 if (window.Motor3D) Motor3D.sonarEfecto('poder');
+                // Primera vez: pedir el nombre del piloto
+                if (window.InterfazJuego && InterfazJuego.comprobarPrimerInicio) setTimeout(InterfazJuego.comprobarPrimerInicio, 450);
             }
 
             function marcarListo() {
