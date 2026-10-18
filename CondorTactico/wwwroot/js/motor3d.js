@@ -260,6 +260,22 @@ window.Motor3D = (function () {
     // jugador aprende "este color = peligro" y lo distingue del paisaje. Los disparos
     // propios y aliados nunca comparten tono con la amenaza.
     // ------------------------------------------------------------------------
+    // ------------------------------------------------------------------------
+    // MULTIJUGADOR: cada piloto es la autoridad sobre su propio avión. Quien dispara
+    // solo informa del impacto (HIT); el avión cae únicamente cuando su dueño lo
+    // confirma (DOWN). Así dos jugadores nunca pueden "ganar" a la vez.
+    // Aviones más resistentes y daño entre pilotos reducido: duelos de 30-60 s.
+    // ------------------------------------------------------------------------
+    const PVP = { factorVida: 2.2, factorEscudo: 2.0, factorDano: 0.3, vidaRivalIA: 1100, segundosSinSenal: 6 };
+
+    function esModoPvP() {
+        return estadoJuego.modalidad === 'Multijugador_1v1' || estadoJuego.modalidad === 'Multijugador_2v2';
+    }
+
+    function esModoRed() {
+        return !!(estadoJuego.modalidad && estadoJuego.modalidad.startsWith('Multijugador'));
+    }
+
     const COLOR_AMENAZA_DEFECTO = 0xff2bd6;
     const COLOR_DISPARO_SEGURO = 0x00e5ff;
 
@@ -2406,6 +2422,17 @@ window.Motor3D = (function () {
         jugador.vida = jugador.vidaMax;
         jugador.escudoMax = config.escudoMax || 50;
         jugador.escudo = jugador.escudoMax;
+        estadoJuego.espectador = false;
+        estadoJuego.menuRed = false;
+        estadoJuego.ultimoAtacante = '';
+        estadoJuego.motivoFin = null;
+        if (esModoPvP()) {
+            jugador.vidaMax = Math.round(jugador.vidaMax * PVP.factorVida);
+            jugador.vida = jugador.vidaMax;
+            jugador.escudoMax = Math.round(jugador.escudoMax * PVP.factorEscudo);
+            jugador.escudo = jugador.escudoMax;
+            estadoJuego.vidasReserva = 0; // igualdad: nadie tiene una vida extra que el rival no ve
+        }
         jugador.modeloId = config.modeloId || 'NAVE_CONDOR_X';
         jugador.colorSkin = config.colorSkin || 0x00dcff;
         jugador.perfil = PERFILES_VUELO[jugador.modeloId] || PERFILES_VUELO.NAVE_CONDOR_X;
@@ -2500,9 +2527,9 @@ window.Motor3D = (function () {
                 indice: i,
                 vxRepulsion: 0,
                 vzRepulsion: 0,
-                vida: 240,
-                vidaMax: 240,
-                vidaVisualLag: 240,
+                vida: PVP.vidaRivalIA,
+                vidaMax: PVP.vidaRivalIA,
+                vidaVisualLag: PVP.vidaRivalIA,
                 esJefe: false,
                 esRivalMultijugador: true,
                 cooldown: 2.5 + i * 0.5,
@@ -2748,6 +2775,53 @@ window.Motor3D = (function () {
     // ========================================================================
     // GENERADORES DE PROYECTILES Y FÍSICAS VECTORIALES NORMALIZADAS + CCD
     // ========================================================================
+    // Aplica un impacto propio. Sobre un piloto remoto solo se informa y se muestra: decide su dueño.
+    function danarEnemigo(en, dano) {
+        en.tiempoImpactoReciente = 0.16;
+        en.tiempoDestello = 0.09;
+        if (en.esRemotoNet) {
+            if (en.idRed && en.vida > 0) {
+                enviarRed('impactoRed', { objetivo: en.idRed, dano: dano });
+                mostrarNumeroDano(en, Math.max(1, Math.round(dano * PVP.factorDano)));
+            }
+            return;
+        }
+        en.vida -= dano;
+        en.ultimoDanoLocal = true;
+        if (estadoJuego.modalidad === 'Multijugador_Cooperativo') {
+            enviarRed('impactoRed', { objetivo: 'E' + en.id, dano: dano });
+        }
+        if (en.esRivalMultijugador) mostrarNumeroDano(en, dano);
+    }
+
+    // Número de daño flotante sobre el objetivo (confirmación visual del impacto)
+    function mostrarNumeroDano(en, valor) {
+        const cont = document.getElementById('hud-barras-enemigos-mundo');
+        if (!cont || !camera || !en) return;
+        vecProyeccionTemp.set(en.x, 1.6, en.z);
+        vecProyeccionTemp.project(camera);
+        if (vecProyeccionTemp.z > 1 || vecProyeccionTemp.z < -1) return;
+        const el = document.createElement('span');
+        el.className = 'numero-dano';
+        el.textContent = '-' + valor;
+        el.style.left = ((vecProyeccionTemp.x * 0.5 + 0.5) * window.innerWidth + (Math.random() - 0.5) * 26) + 'px';
+        el.style.top = ((-vecProyeccionTemp.y * 0.5 + 0.5) * window.innerHeight) + 'px';
+        cont.appendChild(el);
+        setTimeout(() => el.remove(), 750);
+    }
+
+    // Aviso breve en el centro del HUD (derribos, desconexiones, modo espectador)
+    function avisoCombate(texto, tipo = 'info', segundos = 2.6) {
+        const el = document.getElementById('hud-aviso-combate');
+        if (!el) return;
+        el.textContent = texto;
+        el.className = 'hud-aviso-combate ' + tipo;
+        void el.offsetWidth;
+        el.classList.add('visible');
+        clearTimeout(el._t);
+        el._t = setTimeout(() => el.classList.remove('visible'), segundos * 1000);
+    }
+
     function crearMallaRayoPlasma(colorHex, longitud = 1.8, radioCore = 0.085, radioGlow = 0.23, conPunta = false, conContorno = false) {
         asegurarRecursosCompartidos3D();
         const grupo = new THREE.Group();
@@ -2885,12 +2959,11 @@ window.Motor3D = (function () {
     // FÍSICA, DISPAROS 3D, POTENCIADORES Y EFECTOS DE PARTÍCULAS
     // ========================================================================
     function dispararJugador3D() {
-        if (!estadoJuego.enCurso || estadoJuego.pausado || estadoJuego.terminado) return;
+        if (!estadoJuego.enCurso || estadoJuego.pausado || estadoJuego.terminado || estadoJuego.espectador || estadoJuego.menuRed) return;
         if (jugador.cooldownDisparo > 0) return;
 
         const sobrecarga = estadoJuego.tiempoPoderActivo > 0;
         jugador.cooldownDisparo = (0.16 / jugador.cadenciaFactor) * (sobrecarga ? 0.55 : 1.0);
-        estadoJuego.disparos++;
         sonarEfecto(sobrecarga ? 'disparo_overdrive' : 'disparo');
 
         if (estadoJuego.modalidad === 'TutorialInteractivo' && estadoJuego.pasoTutorial === 2) {
@@ -2905,6 +2978,8 @@ window.Motor3D = (function () {
         const offsets = (jugador.modeloId === 'NAVE_B2' || sobrecarga)
             ? [-1.1, 0, 1.1]
             : [-0.85, 0.85];
+        // Precisión real: cuenta cada láser disparado, no cada pulsación
+        estadoJuego.disparos += offsets.length;
 
         const velLaser = 60.0;
         offsets.forEach((ox, idx) => {
@@ -2937,12 +3012,12 @@ window.Motor3D = (function () {
         });
 
         if (window.InterfazJuego && window.InterfazJuego.enviarEstadoRed) {
-            window.InterfazJuego.enviarEstadoRed(jugador.x, jugador.z, jugador.vida, true);
+            window.InterfazJuego.enviarEstadoRed(jugador.x, jugador.z, saludPorcentajeRed(), true);
         }
     }
 
     function activarSuperpoderJugador() {
-        if (!estadoJuego.enCurso || estadoJuego.pausado || estadoJuego.terminado) return;
+        if (!estadoJuego.enCurso || estadoJuego.pausado || estadoJuego.terminado || estadoJuego.espectador || estadoJuego.menuRed) return;
         if (estadoJuego.cargaPoder < 100) return;
 
         estadoJuego.cargaPoder = 0;
@@ -2985,8 +3060,7 @@ window.Motor3D = (function () {
             sonarEfecto('poder_solar');
             crearOndaExpansiva3D(0, -10, 0xff3d57, 34);
             enemigos.forEach(en => {
-                en.vida -= 75;
-                en.tiempoImpactoReciente = 0.25;
+                danarEnemigo(en, 75);
                 crearExplosion3D(en.x, en.z, 0xff9100, 16);
             });
             if (window.InterfazJuego) window.InterfazJuego.mostrarToast('Explosión solar: daño a todos los enemigos');
@@ -3298,7 +3372,7 @@ window.Motor3D = (function () {
     }
 
     function ejecutarManiobraEvasiva() {
-        if (modoEscena !== 'COMBATE' || !estadoJuego.enCurso || estadoJuego.pausado || estadoJuego.terminado) return;
+        if (modoEscena !== 'COMBATE' || !estadoJuego.enCurso || estadoJuego.pausado || estadoJuego.terminado || estadoJuego.espectador || estadoJuego.menuRed) return;
         if (jugador.cooldownManiobra > 0 || jugador.tiempoManiobra > 0) return;
         let dir = 0;
         if (teclas['ArrowLeft'] || teclas['KeyA']) dir -= 1;
@@ -3313,7 +3387,7 @@ window.Motor3D = (function () {
 
     // Intangible: invulnerabilidad por poder/reaparición o durante los fotogramas del tonel
     function jugadorIntangible() {
-        return estadoJuego.tiempoInvulnerable > 0 || jugador.tiempoManiobra > 0;
+        return estadoJuego.tiempoInvulnerable > 0 || jugador.tiempoManiobra > 0 || !!estadoJuego.espectador;
     }
 
     function actualizarEscenaCombate(dt, elapsed) {
@@ -3417,6 +3491,7 @@ window.Motor3D = (function () {
             dirX = Math.max(-1, Math.min(1, (metaX - jugador.x) / 2.6));
             dirZ = Math.max(-1, Math.min(1, (metaZ - jugador.z) / 2.6));
         }
+        if (estadoJuego.espectador || estadoJuego.menuRed) { dirX = 0; dirZ = 0; }
 
         const magEntrada = Math.hypot(dirX, dirZ);
         if (magEntrada > 1) {
@@ -3507,12 +3582,12 @@ window.Motor3D = (function () {
 
             // Transmisión continua de telemetría de red a 20Hz (50ms) en combates multijugador
             const esPartidaRed = estadoJuego.modalidad && estadoJuego.modalidad.startsWith('Multijugador_');
-            if (esPartidaRed && estadoJuego.enCurso && !estadoJuego.pausado) {
+            if (esPartidaRed && estadoJuego.enCurso && !estadoJuego.pausado && !estadoJuego.espectador) {
                 tiempoUltimoEnvioRed += dt;
                 if (tiempoUltimoEnvioRed >= 0.05) {
                     tiempoUltimoEnvioRed = 0;
                     if (window.InterfazJuego && window.InterfazJuego.enviarEstadoRed) {
-                        window.InterfazJuego.enviarEstadoRed(jugador.x, jugador.z, Math.max(0, Math.round(jugador.vida)), false);
+                        window.InterfazJuego.enviarEstadoRed(jugador.x, jugador.z, saludPorcentajeRed(), false);
                     }
                 }
             }
@@ -3614,6 +3689,14 @@ window.Motor3D = (function () {
                 en.prevZ = en.z;
                 if (en.tiempoDestello > 0) {
                     en.tiempoDestello = Math.max(0, en.tiempoDestello - dt);
+                    aplicarDestelloImpacto(en.mesh, en.tiempoDestello / 0.09);
+                }
+                // Sin señal del rival durante varios segundos: se da por abandonada la partida
+                if (en.vida > 0 && en.ultimoPaquete && performance.now() - en.ultimoPaquete > PVP.segundosSinSenal * 1000) {
+                    en.vida = 0;
+                    en.derribadoPorCompanero = true;
+                    estadoJuego.motivoFin = 'ABANDONO_RIVAL';
+                    avisoCombate(`Se perdió la conexión con ${en.nombre}`, 'aviso');
                 }
                 if (en.vida > 0) continue;
             }
@@ -3881,15 +3964,7 @@ window.Motor3D = (function () {
                     const radioHit = en.esJefe ? 2.75 : (en.esElite ? 1.85 : (en.modeloId === 'NAVE_ENEMIGO_PESADO' ? 1.70 : 1.45));
                     const distSeg = distanciaPuntoASegmento(p.prevX, p.prevZ, p.x, p.z, en.x, en.z);
                     if (distSeg <= radioHit + (p.radioColision || 0.22)) {
-                        en.vida -= p.dano;
-                        en.ultimoDanoLocal = true;
-                        if (en.esRemotoNet && en.idRed) {
-                            enviarRed('impactoRed', { objetivo: en.idRed, dano: p.dano });
-                        } else if (estadoJuego.modalidad === 'Multijugador_Cooperativo') {
-                            enviarRed('impactoRed', { objetivo: 'E' + en.id, dano: p.dano });
-                        }
-                        en.tiempoImpactoReciente = 0.16;
-                        en.tiempoDestello = 0.09;
+                        danarEnemigo(en, p.dano);
                         sonarEfecto('impacto');
                         estadoJuego.impactos++;
                         estadoJuego.tiempoCombo = 3.2;
@@ -4352,8 +4427,42 @@ window.Motor3D = (function () {
         });
     }
 
-    function recibirDanoJugador(dano, motivoDerrota = null) {
-        dano = Math.max(1, Math.round(dano * modDificultad().dano));
+    // Impacto de otro piloto: daño reducido de PvP, sin modificador de dificultad (igual para ambos)
+    function recibirDanoPiloto(dano, atacante) {
+        if (estadoJuego.espectador || jugadorIntangible()) return;
+        estadoJuego.ultimoAtacante = atacante || '';
+        recibirDanoJugador(Math.max(1, Math.round((dano | 0) * PVP.factorDano)), null, true);
+    }
+
+    function hayAliadosVivos() {
+        return Object.keys(remotosRed).some(k => { const r = remotosRed[k]; return r && !r.esRival && r.vida > 0; });
+    }
+
+    // Derribado con compañeros en el aire: se sigue la partida como espectador hasta el resultado
+    function entrarModoEspectador() {
+        estadoJuego.espectador = true;
+        jugador.vida = 0;
+        jugador.escudo = 0;
+        if (jugador.mesh) jugador.mesh.visible = false;
+        sonarEfecto('explosion_grande');
+        crearExplosion3D(jugador.x, jugador.z, 0xff3d00, 28);
+        enviarRed('derribadoRed', { objetivo: estadoJuego.ultimoAtacante || '' });
+        avisoCombate('Te derribaron · tu equipo sigue luchando', 'peligro', 4);
+        actualizarHudDOM();
+    }
+
+    function comprobarDerrotaEquipo() {
+        if (estadoJuego.espectador && !estadoJuego.terminado && !hayAliadosVivos()) finalizarMision(false);
+    }
+
+    function saludPorcentajeRed() {
+        const total = jugador.vidaMax + jugador.escudoMax;
+        return Math.max(0, Math.min(100, Math.round((Math.max(0, jugador.vida) + Math.max(0, jugador.escudo)) / Math.max(1, total) * 100)));
+    }
+
+    function recibirDanoJugador(dano, motivoDerrota = null, sinDificultad = false) {
+        if (estadoJuego.espectador) return;
+        dano = Math.max(1, Math.round(dano * (sinDificultad ? 1 : modDificultad().dano)));
         estadoJuego.combo = 1;
         agregarTrauma(Math.min(0.6, 0.22 + dano / 120));
         estadoJuego.tiempoFlashDano = Math.min(1, 0.45 + dano / 60);
@@ -4380,6 +4489,8 @@ window.Motor3D = (function () {
                 if (window.InterfazJuego) {
                     window.InterfazJuego.mostrarToast('Nave de reserva desplegada');
                 }
+            } else if (esModoRed() && hayAliadosVivos()) {
+                entrarModoEspectador();
             } else {
                 jugador.vida = 0;
                 sonarEfecto('explosion_grande');
@@ -4391,6 +4502,7 @@ window.Motor3D = (function () {
     }
 
     function aplicarSuministro(tipo) {
+        if (estadoJuego.espectador) return;
         if (estadoJuego.modalidad === 'TutorialInteractivo' && estadoJuego.pasoTutorial === 3) {
             estadoJuego.pasoTutorial = 4;
             estadoJuego.cargaPoder = 100;
@@ -4489,7 +4601,7 @@ window.Motor3D = (function () {
 
     function finalizarMision(victoria, motivoDerrota = null) {
         if (estadoJuego.terminado) return;
-        if (!victoria && estadoJuego.modalidad && estadoJuego.modalidad.startsWith('Multijugador')) enviarRed('derribadoRed', {});
+        if (!victoria && esModoRed() && !estadoJuego.espectador) enviarRed('derribadoRed', { objetivo: estadoJuego.ultimoAtacante || '' });
         estadoJuego.terminado = true;
         estadoJuego.enCurso = false;
         limpiarBarrasSaludEnemigosDOM();
@@ -4516,7 +4628,10 @@ window.Motor3D = (function () {
                 puntaje: estadoJuego.puntos,
                 estrellas: estrellas,
                 monedasExtra: estadoJuego.monedasPartida,
-                tiempoMisionSegundos: Math.round(estadoJuego.tiempoMision || 0)
+                tiempoMisionSegundos: Math.round(estadoJuego.tiempoMision || 0),
+                motivoFin: estadoJuego.motivoFin,
+                atacante: estadoJuego.ultimoAtacante || '',
+                fueEspectador: !!estadoJuego.espectador
             });
         }
     }
@@ -4634,7 +4749,8 @@ window.Motor3D = (function () {
         const pausarPorFoco = () => {
             Object.keys(teclas).forEach(k => { teclas[k] = false; });
             ratonDisparando = false;
-            if (modoEscena === 'COMBATE' && estadoJuego.enCurso && !estadoJuego.pausado && !estadoJuego.terminado) {
+            // En red no se abre el menú solo: la partida es compartida y el avión quedaría bloqueado
+            if (modoEscena === 'COMBATE' && estadoJuego.enCurso && !estadoJuego.pausado && !estadoJuego.terminado && !esModoRed()) {
                 alternarPausa();
             }
         };
@@ -4676,6 +4792,16 @@ window.Motor3D = (function () {
     }
 
     function alternarPausa() {
+        if (esModoRed() && modoEscena === 'COMBATE') {
+            // La partida es compartida: el menú se abre sin detener la simulación
+            if (estadoJuego.terminado) return;
+            estadoJuego.menuRed = !estadoJuego.menuRed;
+            Object.keys(teclas).forEach(k => { teclas[k] = false; });
+            if (window.InterfazJuego && window.InterfazJuego.mostrarOverlayPausa) {
+                window.InterfazJuego.mostrarOverlayPausa(estadoJuego.menuRed, false, true);
+            }
+            return;
+        }
         estadoJuego.pausado = !estadoJuego.pausado;
         if (window.InterfazJuego && window.InterfazJuego.mostrarOverlayPausa) {
             window.InterfazJuego.mostrarOverlayPausa(estadoJuego.pausado, estadoJuego.checkpointJefe);
@@ -4700,8 +4826,8 @@ window.Motor3D = (function () {
 
             // Impactos dirigidos a mí o a un enemigo compartido (cooperativo)
             if (p.tipo === 'HIT') {
-                if (p.objetivo === nombreLocal && !jugadorIntangible()) {
-                    recibirDanoJugador(Math.max(1, p.dano | 0));
+                if (p.objetivo === nombreLocal) {
+                    recibirDanoPiloto(p.dano, p.piloto);
                 } else if (esCooperativo && p.objetivo && p.objetivo[0] === 'E') {
                     const en = enemigos.find(e => 'E' + e.id === p.objetivo);
                     if (en) { en.vida -= Math.max(0, p.dano | 0); en.ultimoDanoLocal = false; en.tiempoImpactoReciente = 0.16; }
@@ -4713,7 +4839,7 @@ window.Motor3D = (function () {
                 if (en && en.vida > 0) { en.vida = 0; en.derribadoPorCompanero = true; }
                 continue;
             }
-            if (p.tipo === 'LOBBY' || p.tipo === 'READY' || p.tipo === 'UNREADY' || p.tipo === 'JOIN' || p.tipo === 'START') continue;
+            if (p.tipo === 'LOBBY' || p.tipo === 'READY' || p.tipo === 'UNREADY' || p.tipo === 'JOIN' || p.tipo === 'START' || p.tipo === 'REMATCH' || p.tipo === 'NOREMATCH') continue;
 
             const datosPiloto = pilotos[p.piloto] || {};
             const equipoRemoto = p.equipo || datosPiloto.equipo || 2;
@@ -4724,14 +4850,28 @@ window.Motor3D = (function () {
 
             let rem = remotosRed[p.id];
             if (p.tipo === 'DISCONNECT' || p.tipo === 'DOWN') {
-                if (rem) {
+                if (rem && rem.vida > 0) {
+                    const abandono = p.tipo === 'DISCONNECT';
                     rem.vida = 0;
-                    if (!rem.esRival) {
+                    if (rem.esRival) {
+                        // Solo el dueño del avión confirma su derribo (DOWN): aquí se aplica
+                        if (abandono) {
+                            estadoJuego.motivoFin = 'ABANDONO_RIVAL';
+                            rem.derribadoPorCompanero = true;
+                            avisoCombate(`${rem.nombre} abandonó la partida`, 'aviso');
+                        } else if (p.objetivo === nombreLocal) {
+                            avisoCombate(`¡Derribaste a ${rem.nombre}!`, 'exito');
+                        } else {
+                            rem.derribadoPorCompanero = true;
+                            avisoCombate(`${p.objetivo || 'Tu equipo'} derribó a ${rem.nombre}`, 'exito');
+                        }
+                    } else {
                         crearExplosion3D(rem.x, rem.z, 0xff9100, 18);
                         grupoMundoCombate.remove(rem.mesh);
                         delete remotosRed[p.id];
+                        avisoCombate(abandono ? `${rem.nombre} se desconectó` : `${rem.nombre} fue derribado`, 'peligro');
+                        comprobarDerrotaEquipo();
                     }
-                    if (window.InterfazJuego) window.InterfazJuego.mostrarToast(p.tipo === 'DOWN' ? `${rem.nombre} fue derribado` : `${rem.nombre} se desconectó`);
                 }
                 continue;
             }
@@ -4768,8 +4908,11 @@ window.Motor3D = (function () {
             } else {
                 rem.xMeta = posX;
                 rem.zMeta = posZ;
-                if (typeof p.vida === 'number' && rem.vida > 0) rem.vida = p.vida;
+                // La salud llega en % del total; nunca baja a 0 aquí (solo DOWN derriba)
+                if (typeof p.vida === 'number' && rem.vida > 0) rem.vida = Math.max(1, Math.min(100, p.vida));
             }
+            rem.ultimoPaquete = performance.now();
+            rem.ping = p.ping || 0;
 
             if (p.disparo || p.tipo === 'FIRE') {
                 const dirVz = esRival ? 42 : -42;

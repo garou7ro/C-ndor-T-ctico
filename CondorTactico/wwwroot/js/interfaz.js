@@ -99,11 +99,14 @@ window.InterfazJuego = (function () {
             intensidadSacudida: 1.0
         },
         red: {
-            ipLocal: '192.168.1.50',
+            ipLocal: '',
             puerto: 15050,
-            codigoSala: 'CT-C0A80132-3ACA-3',
+            codigoSala: '',
             salasLan: [],
-            conectados: 1
+            conectados: 1,
+            latencia: -1,
+            activo: false,
+            buscando: false
         }
     };
 
@@ -158,6 +161,61 @@ window.InterfazJuego = (function () {
         if (!f) return '';
         const fila = (nombre, v) => `<div class="ficha-fila"><span>${nombre}</span><div class="ficha-barra"><i style="width:${v * 10}%"></i></div></div>`;
         return `<div class="ficha-avion">${fila('Velocidad', f.velocidad)}${fila('Agilidad', f.agilidad)}${fila('Blindaje', f.blindaje)}${fila('Potencia', f.fuego)}<small>${f.arma}</small></div>`;
+    }
+
+    const esNombreGenerado = (n) => !n || /^CÓNDOR-\d+$/.test(n);
+    const limpiarNombre = (n) => String(n || '').replace(/[|\n\r]/g, '').replace(/\s+/g, ' ').trim().slice(0, 16);
+
+    // Primer inicio: pedir el nombre del piloto (se usa en el menú y en las salas multijugador)
+    function comprobarPrimerInicio() {
+        if (estado.nombreConfirmado) return;
+        if (!esNombreGenerado(estado.nombrePiloto)) {
+            estado.nombreConfirmado = true;
+            guardarEstadoLocal();
+            return;
+        }
+        abrirModal('bienvenida');
+    }
+
+    function renderizarBienvenida() {
+        pestanasModal().innerHTML = '';
+        const cuerpo = cuerpoModal();
+        cuerpo.innerHTML = `
+            <div class="bienvenida">
+                <img class="bienvenida-logo" src="assets/logo.png" alt="" />
+                <h2>Bienvenido, piloto</h2>
+                <p>¿Cómo quieres que te llamen? Tu nombre aparece en el menú y lo verán los demás pilotos en las partidas multijugador.</p>
+                <div class="campo">
+                    <label for="bienvenida-nombre">Nombre de piloto</label>
+                    <input id="bienvenida-nombre" class="entrada" maxlength="16" autocomplete="off" spellcheck="false" placeholder="${escapar(estado.nombrePiloto)}" />
+                    <small id="bienvenida-ayuda" class="ayuda">Entre 3 y 16 caracteres. Puedes cambiarlo luego en Ajustes.</small>
+                </div>
+                <button id="bienvenida-btn" class="boton primario bloque">${ico('check')}<span>Empezar</span></button>
+            </div>`;
+        const input = document.getElementById('bienvenida-nombre');
+        const ayuda = document.getElementById('bienvenida-ayuda');
+        const confirmar = () => {
+            const nombre = limpiarNombre(input.value);
+            if (nombre.length < 3) {
+                ayuda.textContent = 'Escribe al menos 3 caracteres.';
+                ayuda.classList.add('error');
+                input.focus();
+                sonar('peligro');
+                return;
+            }
+            estado.nombrePiloto = nombre;
+            estado.nombreConfirmado = true;
+            guardarEstadoLocal();
+            refrescarMenuPrincipal();
+            sonar('poder');
+            seccionModalActual = null;
+            document.getElementById('contenedor-modal').classList.add('oculta');
+            mostrarToast(`¡Listo para despegar, ${nombre}!`);
+        };
+        input.oninput = () => { ayuda.textContent = 'Entre 3 y 16 caracteres. Puedes cambiarlo luego en Ajustes.'; ayuda.classList.remove('error'); };
+        input.onkeydown = (e) => { if (e.key === 'Enter') confirmar(); };
+        document.getElementById('bienvenida-btn').onclick = confirmar;
+        setTimeout(() => input.focus(), 60);
     }
 
     // Nombre por defecto único: dos pilotos con 'CÓNDOR-01' no podrían distinguirse en una sala
@@ -215,11 +273,20 @@ window.InterfazJuego = (function () {
                         estado = Object.assign(estado, msg.datos, { red });
                         normalizarInventario();
                         if (salaMultijugador) estado.nombrePiloto = jugadorLocalSala().nombre;
+                        // El perfil guardado ya tenía un nombre propio: no hace falta pedirlo
+                        if (!esNombreGenerado(estado.nombrePiloto)) {
+                            estado.nombreConfirmado = true;
+                            if (seccionModalActual === 'bienvenida') {
+                                seccionModalActual = null;
+                                document.getElementById('contenedor-modal').classList.add('oculta');
+                            }
+                        }
                         else if (asegurarNombreUnico()) guardarEstadoLocal();
                         refrescarMenuPrincipal();
                     } else if (msg.tipo === 'estadoRed' && msg.red) {
                         estado.red = Object.assign(estado.red, msg.red);
                         actualizarListaLobbyRed();
+                        actualizarIndicadoresRed();
                         if (msg.red.paquetes && msg.red.paquetes.length > 0) {
                             procesarPaquetesLobby(msg.red.paquetes);
                             if (window.Motor3D && window.Motor3D.sincronizarRed) {
@@ -359,6 +426,7 @@ window.InterfazJuego = (function () {
     const SECCIONES = {
         casual: { ico: 'campana', titulo: 'Campaña' },
         multijugador: { ico: 'multijugador', titulo: 'Multijugador' },
+        bienvenida: { ico: 'usuario', titulo: 'Cóndor Táctico' },
         tienda: { ico: 'tienda', titulo: 'Tienda' },
         inventario: { ico: 'hangar', titulo: 'Hangar' },
         progreso: { ico: 'logros', titulo: 'Progreso' },
@@ -371,10 +439,12 @@ window.InterfazJuego = (function () {
         seccionModalActual = seccion;
         const info = SECCIONES[seccion] || SECCIONES.casual;
         document.getElementById('modal-titulo').innerHTML = `${ico(info.ico)}<span>${info.titulo}</span>`;
+        document.getElementById('contenedor-modal').classList.toggle('obligatorio', seccion === 'bienvenida');
         document.getElementById('contenedor-modal').classList.remove('oculta');
 
         if (seccion === 'casual') renderizarModalCasual(subseccion || 'misiones');
-        else if (seccion === 'multijugador') renderizarModalMultijugador(subseccion || 'explorador');
+        else if (seccion === 'multijugador') abrirMultijugador(subseccion);
+        else if (seccion === 'bienvenida') renderizarBienvenida();
         else if (seccion === 'tienda') renderizarModalTienda(subseccion || 'Aeronave');
         else if (seccion === 'inventario') renderizarModalInventario(subseccion || 'Aeronave');
         else if (seccion === 'progreso') renderizarModalProgreso(subseccion || 'rango');
@@ -383,6 +453,7 @@ window.InterfazJuego = (function () {
 
     function cerrarModal() {
         if (!seccionModalActual) return;
+        if (seccionModalActual === 'bienvenida') return; // el nombre es obligatorio la primera vez
         sonar('click');
         seccionModalActual = null;
         document.getElementById('contenedor-modal').classList.add('oculta');
@@ -489,10 +560,104 @@ window.InterfazJuego = (function () {
     };
     const MODALIDAD_POR_CODIGO = { 3: 'Multijugador_1v1', 4: 'Multijugador_2v2', 5: 'Multijugador_Cooperativo' };
     let temporizadorSala = null;
+    let partidaRedEnCurso = false;
+
+    // Al entrar al multijugador: la primera vez se explica el permiso de red de Windows; después
+    // la búsqueda de salas se activa directamente (el firewall pregunta en ese momento, no al crear sala)
+    function abrirMultijugador(subseccion) {
+        if (!estado.redPermitida) return renderizarPermisoRed();
+        enviarComandoNativo('activarRedMultijugador');
+        renderizarModalMultijugador(subseccion || 'explorador');
+    }
+
+    function renderizarPermisoRed() {
+        pestanasModal().innerHTML = '';
+        const cuerpo = cuerpoModal();
+        cuerpo.innerHTML = `
+            <div class="permiso-red">
+                <div class="permiso-red-icono">${ico('wifi')}</div>
+                <h2>Activar el juego en red</h2>
+                <p>Para encontrar salas y jugar con otros pilotos, Cóndor Táctico necesita usar tu red local (Wi-Fi o cable).</p>
+                <ol class="pasos">
+                    <li><strong>Pulsa «Activar red».</strong> El juego empezará a buscar salas.</li>
+                    <li><strong>Windows mostrará un aviso del firewall</strong> la primera vez. Marca <em>Redes privadas</em> y pulsa <em>Permitir</em>.</li>
+                    <li>Si lo cerraste por error, vuelve a abrir el juego o permítelo en <em>Firewall de Windows › Permitir una aplicación</em>.</li>
+                </ol>
+                <div class="acciones">
+                    <button id="red-btn-activar" class="boton primario">${ico('wifi')}<span>Activar red</span></button>
+                    <button id="red-btn-cancelar" class="boton fantasma">Ahora no</button>
+                </div>
+            </div>`;
+        document.getElementById('red-btn-activar').onclick = () => {
+            estado.redPermitida = true;
+            guardarEstadoLocal();
+            sonar('item');
+            enviarComandoNativo('activarRedMultijugador');
+            mostrarToast('Red activada: buscando salas');
+            renderizarModalMultijugador('explorador');
+        };
+        document.getElementById('red-btn-cancelar').onclick = cerrarModal;
+    }
+
+    // Latencia: verde < 60 ms, ámbar < 130 ms, rojo a partir de ahí
+    function clasePing(ms) {
+        if (ms == null || ms < 0) return 'sin-dato';
+        return ms < 60 ? 'bueno' : (ms < 130 ? 'medio' : 'malo');
+    }
+
+    function textoPing(j) {
+        if (j.esBot) return '';
+        if (j.esLocal) {
+            if (salaMultijugador.esHost) return 'Anfitrión';
+            return estado.red.latencia >= 0 ? `${estado.red.latencia} ms` : 'Midiendo…';
+        }
+        if (j.esHost) return 'Anfitrión';
+        return j.ping > 0 ? `${j.ping} ms` : '—';
+    }
+
+    function pingDe(j) {
+        if (j.esLocal) return salaMultijugador.esHost ? 0 : estado.red.latencia;
+        if (j.esHost) return 0;
+        return j.ping > 0 ? j.ping : -1;
+    }
+
+    // Refresca en su sitio la latencia de la sala y del HUD (sin volver a dibujar la ventana)
+    function actualizarIndicadoresRed() {
+        if (!salaMultijugador) return;
+        document.querySelectorAll('[data-ping-de]').forEach(el => {
+            const j = salaMultijugador.jugadores.find(x => x.nombre === el.dataset.pingDe);
+            if (!j) return;
+            el.textContent = textoPing(j);
+            el.className = 'ping ' + (j.esHost || (j.esLocal && salaMultijugador.esHost) ? 'anfitrion' : clasePing(pingDe(j)));
+        });
+        const estadoCon = document.getElementById('lobby-conexion');
+        if (estadoCon) estadoCon.innerHTML = textoConexion();
+        const hud = document.getElementById('hud-red');
+        if (hud && partidaRedEnCurso) {
+            const ms = salaMultijugador.esHost ? 0 : estado.red.latencia;
+            hud.classList.remove('oculta');
+            hud.className = 'hud-red ' + (salaMultijugador.esHost ? 'anfitrion' : clasePing(ms));
+            document.getElementById('hud-txt-ping').textContent = salaMultijugador.esHost ? 'Anfitrión' : (ms >= 0 ? `${ms} ms` : 'Sin señal');
+        }
+    }
+
+    function textoConexion() {
+        const sala = salaMultijugador;
+        if (!sala) return '';
+        if (sala.esHost) {
+            const n = humanosRemotos().length;
+            return `<span class="ping anfitrion">${ico('wifi')}</span><span>Sala abierta · ${n === 0 ? 'esperando pilotos' : n === 1 ? '1 piloto conectado' : n + ' pilotos conectados'}</span>`;
+        }
+        const conectado = humanosRemotos().some(j => j.esHost);
+        if (!conectado) return `<span class="ping sin-dato">${ico('wifi')}</span><span>Conectando con el anfitrión…</span>`;
+        const ms = estado.red.latencia;
+        return `<span class="ping ${clasePing(ms)}">${ico('wifi')}</span><span>Conectado al anfitrión · ${ms >= 0 ? ms + ' ms' : 'midiendo latencia'}</span>`;
+    }
 
     const jugadorLocalSala = () => salaMultijugador && salaMultijugador.jugadores.find(j => j.esLocal);
     const humanosRemotos = () => salaMultijugador ? salaMultijugador.jugadores.filter(j => !j.esLocal && !j.esBot) : [];
-    const salaEnCombate = () => !document.getElementById('hud-combate').classList.contains('oculta');
+    // Partida de red en curso (desde el inicio hasta el informe final)
+    const salaEnCombate = () => partidaRedEnCurso;
     const nombreAvion = (id) => (articulo(id) || {}).nombre || 'Avión';
     const colorCss = (c) => '#' + (Number(c) & 0xffffff).toString(16).padStart(6, '0');
 
@@ -533,7 +698,12 @@ window.InterfazJuego = (function () {
     function tickSala() {
         if (!salaMultijugador) { clearInterval(temporizadorSala); return; }
         if (salaEnCombate()) return;
-        enviarPresencia();
+        if (!document.getElementById('overlay-resultado').classList.contains('oculta') && salaMultijugador.votosRevancha) {
+            // En el informe final: seguir anunciándose para que la sala no nos dé por perdidos
+            enviarComandoNativo('presenciaRed', Object.assign(presenciaLocal(), { listo: salaMultijugador.votosRevancha.has(estado.nombrePiloto) }));
+        } else {
+            enviarPresencia();
+        }
         const ahora = Date.now();
         const antes = salaMultijugador.jugadores.length;
         salaMultijugador.jugadores = salaMultijugador.jugadores.filter(j => {
@@ -571,6 +741,11 @@ window.InterfazJuego = (function () {
             }
             if (p.tipo === 'DISCONNECT') {
                 const saliente = salaMultijugador.jugadores.find(j => !j.esLocal && !j.esBot && j.nombre === p.piloto);
+                if (saliente && saliente.esHost && salaEnCombate()) salaMultijugador.anfitrionSalio = true;
+                if (salaMultijugador.votosRevancha) {
+                    salaMultijugador.votosRevancha.delete(p.piloto);
+                    if (saliente) setTimeout(actualizarEstadoRevancha, 0);
+                }
                 if (saliente && saliente.esHost && !salaEnCombate()) {
                     clearInterval(temporizadorSala);
                     salaMultijugador = null;
@@ -590,10 +765,24 @@ window.InterfazJuego = (function () {
             if (p.tipo === 'START') {
                 if (!salaMultijugador.esHost && !salaEnCombate()) {
                     if (p.objetivo && p.objetivo.startsWith('MAPA=')) salaMultijugador.mapa = Math.min(10, Math.max(1, parseInt(p.objetivo.slice(5), 10) || 1));
-                    mostrarToast('El anfitrión inició la partida');
+                    mostrarToast(salaMultijugador.votosRevancha ? '¡Revancha! Despegando…' : 'El anfitrión inició la partida');
                     lanzarPartidaMultijugador();
                     return;
                 }
+                continue;
+            }
+            if (p.tipo === 'REMATCH' || p.tipo === 'NOREMATCH') {
+                if (!salaMultijugador.votosRevancha) salaMultijugador.votosRevancha = new Set();
+                if (p.tipo === 'REMATCH') {
+                    if (!salaMultijugador.votosRevancha.has(p.piloto)) mostrarToast(`${p.piloto} quiere la revancha`);
+                    salaMultijugador.votosRevancha.add(p.piloto);
+                } else {
+                    salaMultijugador.votosRevancha.delete(p.piloto);
+                    mostrarToast(`${p.piloto} volvió a la sala`);
+                }
+                const jr = salaMultijugador.jugadores.find(x => x.nombre === p.piloto);
+                if (jr) { jr.visto = ahora; if (p.ping) jr.ping = p.ping; }
+                actualizarEstadoRevancha();
                 continue;
             }
             if (!['JOIN', 'LOBBY', 'READY', 'UNREADY', 'STATE', 'FIRE'].includes(p.tipo)) continue;
@@ -622,6 +811,7 @@ window.InterfazJuego = (function () {
             else if (p.tipo === 'UNREADY') j.listo = false;
             else if (p.tipo === 'LOBBY' || p.tipo === 'JOIN') j.listo = !!p.listo;
             j.visto = ahora;
+            if (p.ping) j.ping = p.ping;
             if (!salaMultijugador.esHost && p.objetivo && p.objetivo.startsWith('MAPA=')) {
                 j.esHost = true;
                 const mapa = Math.min(10, Math.max(1, parseInt(p.objetivo.slice(5), 10) || 1));
@@ -630,6 +820,7 @@ window.InterfazJuego = (function () {
             if (j.listo !== listoAntes || j.nave !== naveAntes || j.color !== colorAntes || j.equipo !== equipoAntes) huboCambio = true;
         }
         if (huboCambio && seccionModalActual === 'multijugador' && !salaEnCombate()) renderizarSalaEspera();
+        actualizarIndicadoresRed();
     }
 
     function conectarASalaMultijugador(codigo, modalidad, password) {
@@ -814,7 +1005,10 @@ window.InterfazJuego = (function () {
         crearPestanas(pestanasModal(), [{ id: 'sala', ico: 'multijugador', texto: NOMBRES_MODALIDAD[sala.modalidad] }], 'sala', () => { });
         const cuerpo = document.getElementById('modal-cuerpo');
         const scroll = cuerpo.scrollTop;
-        const codigo = sala.esHost ? (estado.red.codigoSala || '') : sala.codigo;
+        const sufijo = { Multijugador_1v1: '-3', Multijugador_2v2: '-4', Multijugador_Cooperativo: '-5' }[sala.modalidad];
+        const codigo = sala.esHost
+            ? (estado.red.activo && (estado.red.codigoSala || '').endsWith(sufijo) ? estado.red.codigoSala : '')
+            : sala.codigo;
         const inicio = estadoInicioSala();
         const esDosContraDos = sala.modalidad === 'Multijugador_2v2';
         const navesPropias = catalogoArticulos.filter(a => a.categoria === 'Aeronave' && estado.comprados.includes(a.id));
@@ -830,6 +1024,7 @@ window.InterfazJuego = (function () {
                 </div>
                 <span class="slot-nombre">${ico(j.esBot ? 'objetivo' : 'usuario')}<span class="slot-nombre-texto">${escapar(j.nombre)}</span>${j.esLocal ? '<small>Tú</small>' : ''}${j.esBot ? '<small>IA</small>' : ''}${j.esHost || (j.esLocal && sala.esHost) ? '<small>Anfitrión</small>' : ''}</span>
                 <span class="slot-detalle"><span class="muestra-mini" style="background:${colorCss(j.color)}"></span>${escapar(nombreAvion(j.nave))}</span>
+                ${j.esBot ? '' : `<span class="slot-ping"><span data-ping-de="${escapar(j.nombre)}" class="ping ${j.esHost || (j.esLocal && sala.esHost) ? 'anfitrion' : clasePing(pingDe(j))}">${textoPing(j)}</span></span>`}
                 ${j.esBot && sala.esHost ? `<button class="boton fantasma pequeno" data-quitar="${escapar(j.id)}">${ico('cerrar')}<span>Quitar</span></button>` : ''}
             </div>`;
 
@@ -845,6 +1040,7 @@ window.InterfazJuego = (function () {
                     <div>
                         <span class="etiqueta">${escapar(sala.nombreSala || 'Sala')} · ${sala.esHost ? 'Eres el anfitrión' : 'Invitado'}</span>
                         <div class="lobby-codigo">${escapar(codigo || 'Generando código…')}</div>
+                        <div id="lobby-conexion" class="lobby-conexion">${textoConexion()}</div>
                     </div>
                     <div class="lobby-acciones">
                         <button id="lobby-btn-copiar" class="boton secundario">${ico('copiar')}<span>Copiar código</span></button>
@@ -890,8 +1086,10 @@ window.InterfazJuego = (function () {
         cuerpo.scrollTop = scroll;
 
         document.getElementById('lobby-btn-copiar').onclick = () => {
-            if (navigator.clipboard && codigo) navigator.clipboard.writeText(codigo).catch(() => { });
-            mostrarToast('Código copiado');
+            if (!codigo) { mostrarToast('El código aún se está generando'); return; }
+            if (navigator.clipboard) navigator.clipboard.writeText(codigo).catch(() => { });
+            sonar('click');
+            mostrarToast('Código copiado: compártelo con tus rivales');
         };
         document.getElementById('lobby-btn-salir').onclick = () => {
             salirDeSala('Saliste de la sala');
@@ -900,7 +1098,8 @@ window.InterfazJuego = (function () {
         document.getElementById('lobby-btn-toggle-listo').onclick = () => {
             yo.listo = !yo.listo;
             enviarComandoNativo('marcarListoRed', presenciaLocal());
-            sonar('click');
+            sonar(yo.listo ? 'item' : 'click');
+            mostrarToast(yo.listo ? 'Estás listo. Esperando al resto…' : 'Ya no estás listo');
             renderizarSalaEspera();
         };
         cuerpo.querySelectorAll('[data-nave]').forEach(b => { b.onclick = () => { if (b.dataset.nave !== yo.nave) cambiarSeleccionSala({ nave: b.dataset.nave }); }; });
@@ -925,15 +1124,21 @@ window.InterfazJuego = (function () {
         const btnIniciar = document.getElementById('lobby-btn-iniciar-despegue');
         if (btnIniciar) btnIniciar.onclick = () => {
             if (!estadoInicioSala().ok) return;
-            sonar('poder');
-            enviarComandoNativo('iniciarCombateMultijugador', presenciaLocal());
-            lanzarPartidaMultijugador();
+            iniciarPartidaComoAnfitrion();
         };
     }
 
     // Arranca la partida con la composición de la sala (pilotos humanos e IA de práctica)
+    function iniciarPartidaComoAnfitrion() {
+        sonar('poder');
+        enviarComandoNativo('iniciarCombateMultijugador', presenciaLocal());
+        lanzarPartidaMultijugador();
+    }
+
     function lanzarPartidaMultijugador() {
         const sala = salaMultijugador;
+        sala.votosRevancha = null;
+        partidaRedEnCurso = true;
         const yo = jugadorLocalSala();
         const bots = sala.jugadores.filter(j => j.esBot);
         const coop = sala.modalidad === 'Multijugador_Cooperativo';
@@ -949,13 +1154,62 @@ window.InterfazJuego = (function () {
             }
         });
         sala.jugadores.forEach(j => { if (!j.esBot) j.listo = false; });
+        actualizarIndicadoresRed();
+    }
+
+    // ---------------- Revancha: todos los pilotos humanos votan; el anfitrión despega al completarse
+    function votarRevancha(quiere) {
+        const sala = salaMultijugador;
+        if (!sala) return;
+        if (!sala.votosRevancha) sala.votosRevancha = new Set();
+        if (quiere) sala.votosRevancha.add(estado.nombrePiloto);
+        else sala.votosRevancha.delete(estado.nombrePiloto);
+        enviarComandoNativo('revanchaRed', Object.assign(presenciaLocal(), { listo: quiere }));
+        sonar(quiere ? 'item' : 'click');
+        actualizarEstadoRevancha();
+    }
+
+    function actualizarEstadoRevancha() {
+        const sala = salaMultijugador;
+        const el = document.getElementById('fin-revancha-estado');
+        if (!sala || !sala.votosRevancha) return;
+        const humanos = sala.jugadores.filter(j => !j.esBot);
+        const faltan = sala.minJugadores - sala.jugadores.length;
+        if (el) {
+            const filas = humanos.map(j => {
+                const voto = sala.votosRevancha.has(j.nombre);
+                return `<span class="voto ${voto ? 'si' : ''}">${ico(voto ? 'check' : 'reloj')}${escapar(j.esLocal ? 'Tú' : j.nombre)}</span>`;
+            }).join('');
+            let texto;
+            if (sala.anfitrionSalio) texto = 'El anfitrión cerró la sala.';
+            else if (faltan > 0) texto = 'Tu rival salió de la sala: vuelve a la sala para esperar a otro piloto.';
+            else if (humanos.every(j => sala.votosRevancha.has(j.nombre))) texto = sala.esHost ? '¡Todos listos! Despegando…' : '¡Todos listos! El anfitrión inicia la revancha…';
+            else texto = sala.votosRevancha.has(estado.nombrePiloto) ? 'Esperando a que el resto acepte la revancha…' : '¿Otra ronda? Vota para volver a luchar.';
+            el.innerHTML = `<div class="votos">${filas}</div><p>${texto}</p>`;
+            const btn = document.getElementById('fin-btn-revancha');
+            if (btn) {
+                const yaVoto = sala.votosRevancha.has(estado.nombrePiloto);
+                btn.disabled = faltan > 0 || !!sala.anfitrionSalio;
+                btn.classList.toggle('exito', yaVoto);
+                btn.classList.toggle('primario', !yaVoto);
+                btn.querySelector('span').textContent = yaVoto ? 'Esperando revancha…' : 'Volver a luchar';
+            }
+        }
+        // El anfitrión lanza la revancha cuando todos los humanos la aceptaron
+        if (sala.esHost && !partidaRedEnCurso && faltan <= 0 && humanos.length > 0 && humanos.every(j => sala.votosRevancha.has(j.nombre))) {
+            setTimeout(() => {
+                if (salaMultijugador === sala && !partidaRedEnCurso && sala.votosRevancha && humanos.every(j => sala.votosRevancha.has(j.nombre))) {
+                    iniciarPartidaComoAnfitrion();
+                }
+            }, 900);
+        }
     }
 
     function actualizarListaLobbyRed() {
         if (seccionModalActual !== 'multijugador') return;
         if (salaMultijugador) {
             // El código de sala del anfitrión llega desde el host nativo justo después de crearla
-            if (salaMultijugador.esHost && !salaMultijugador.codigoMostrado && estado.red.codigoSala) {
+            if (salaMultijugador.esHost && !salaMultijugador.codigoMostrado && estado.red.activo && estado.red.codigoSala) {
                 salaMultijugador.codigoMostrado = true;
                 renderizarSalaEspera();
             }
@@ -1205,7 +1459,7 @@ window.InterfazJuego = (function () {
         let html = '<div class="ajustes-grupo">';
 
         if (pestana === 'juego') {
-            html += fila('Nombre de piloto', 'Se muestra en el menú y en las salas multijugador.', `<input id="cfg-nombre" class="entrada" maxlength="20" value="${escapar(b.nombrePiloto)}" />`);
+            html += fila('Nombre de piloto', 'Se muestra en el menú y en las salas multijugador.', `<input id="cfg-nombre" class="entrada" maxlength="16" value="${escapar(b.nombrePiloto)}" />`);
             html += fila('Dificultad', 'Fácil: menos daño. Difícil: los enemigos apuntan a donde te mueves y ganas +30 % de puntos.', segmentado('dificultad', [['facil', 'Fácil'], ['normal', 'Normal'], ['dificil', 'Difícil']], b.dificultad));
         } else if (pestana === 'audio') {
             html += fila('Volumen de efectos', 'Disparos, motores, explosiones y alertas.', `<input id="cfg-volumen" class="rango" type="range" min="0" max="100" value="${b.volumenEfectos}" /><span class="valor-rango" data-valor-de="cfg-volumen">${b.volumenEfectos}%</span>`);
@@ -1253,13 +1507,17 @@ window.InterfazJuego = (function () {
         if (fs) fs.onclick = alternarPantallaCompleta;
 
         document.getElementById('cfg-btn-guardar').onclick = () => {
-            const nombreNuevo = (b.nombrePiloto || '').trim().replace(/[|\n]/g, '').slice(0, 20);
+            const nombreNuevo = limpiarNombre(b.nombrePiloto);
             if (salaMultijugador && nombreNuevo !== estado.nombrePiloto) {
                 mostrarToast('Sal de la sala multijugador para cambiar tu nombre');
                 return;
             }
+            if (nombreNuevo.length < 3) {
+                mostrarToast('El nombre debe tener al menos 3 caracteres');
+                return;
+            }
             estado.nombrePiloto = nombreNuevo;
-            asegurarNombreUnico();
+            estado.nombreConfirmado = true;
             const { nombrePiloto, ...config } = b;
             estado.config = Object.assign({}, estado.config, config);
             guardarEstadoLocal();
@@ -1335,6 +1593,9 @@ window.InterfazJuego = (function () {
     }
 
     function volverAlMenuPrincipal() {
+        partidaRedEnCurso = false;
+        const hudRed = document.getElementById('hud-red');
+        if (hudRed) hudRed.classList.add('oculta');
         window.Motor3D.activarModoHangar();
         document.getElementById('hud-combate').classList.add('oculta');
         document.getElementById('overlay-resultado').classList.add('oculta');
@@ -1356,18 +1617,20 @@ window.InterfazJuego = (function () {
 
     const esPartidaMultijugador = () => String(ultimaConfigPartida.modalidad || '').startsWith('Multijugador');
 
-    function mostrarOverlayPausa(pausado, tieneCheckpoint) {
+    function mostrarOverlayPausa(pausado, tieneCheckpoint, enRed = false) {
         const overlay = document.getElementById('overlay-resultado');
         if (!pausado) {
             overlay.classList.add('oculta');
             return;
         }
         overlay.classList.remove('oculta');
+        overlay.classList.toggle('translucido', enRed);
         overlay.innerHTML = `
             <div class="overlay-panel">
                 <div class="overlay-cabecera">
                     <span class="etiqueta">${etiquetaPartidaActual()}</span>
-                    <h2 class="overlay-titulo">Pausa</h2>
+                    <h2 class="overlay-titulo">${enRed ? 'Menú' : 'Pausa'}</h2>
+                    ${enRed ? `<p class="overlay-subtitulo">La partida sigue en curso: los demás pilotos no se detienen.</p>` : ''}
                 </div>
                 <div class="overlay-acciones">
                     <button id="pausa-btn-reanudar" class="boton primario bloque">${ico('jugar')}<span>Continuar</span></button>
@@ -1383,7 +1646,8 @@ window.InterfazJuego = (function () {
         const btnReiniciar = document.getElementById('pausa-btn-reiniciar');
         if (btnReiniciar) btnReiniciar.onclick = () => window.Motor3D.reintentarMision(false);
         document.getElementById('pausa-btn-menu').onclick = () => {
-            if (esPartidaMultijugador()) salirDeSala('Abandonaste la partida');
+            if (esPartidaMultijugador()) salirDeSala('Abandonaste la partida: cuenta como derrota');
+            overlay.classList.remove('translucido');
             volverAlMenuPrincipal();
         };
         document.getElementById('pausa-btn-reanudar').focus();
@@ -1422,10 +1686,18 @@ window.InterfazJuego = (function () {
         const tiempo = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
         const porMeteoro = !res.victoria && res.motivoDerrota === 'COLISION_METEORO';
         const haySiguiente = res.victoria && res.modalidad === 'CampanaCasual' && res.nivelCampana < 10;
-        const enSala = esMulti && !!salaMultijugador;
+        const enSala = esMulti && !!salaMultijugador && !salaMultijugador.anfitrionSalio;
         const tituloFin = esMulti
             ? (res.victoria ? (res.modalidad === 'Multijugador_Cooperativo' ? 'Misión cumplida' : 'Victoria') : 'Derrota')
             : (res.victoria ? 'Misión cumplida' : (porMeteoro ? 'Impacto de meteoro' : 'Avión derribado'));
+        const rivales = esMulti && salaMultijugador ? salaMultijugador.jugadores.filter(j => !j.esLocal && j.equipo !== (jugadorLocalSala() || {}).equipo).map(j => j.nombre) : [];
+        let subtituloMulti = '';
+        if (esMulti) {
+            if (res.motivoFin === 'ABANDONO_RIVAL') subtituloMulti = 'Tu rival abandonó la partida o perdió la conexión.';
+            else if (res.modalidad === 'Multijugador_Cooperativo') subtituloMulti = res.victoria ? 'El escuadrón resistió todas las oleadas.' : 'El escuadrón fue derribado.';
+            else if (res.victoria) subtituloMulti = rivales.length ? `Derrotaste a ${rivales.join(' y ')}.` : 'Ganaste el combate.';
+            else subtituloMulti = res.atacante ? `Te derribó ${res.atacante}.` : 'Tu equipo fue derribado.';
+        }
 
         const overlay = document.getElementById('overlay-resultado');
         overlay.classList.remove('oculta');
@@ -1434,7 +1706,7 @@ window.InterfazJuego = (function () {
                 <div class="overlay-cabecera">
                     <span class="etiqueta">${etiquetaPartidaActual()}</span>
                     <h2 class="overlay-titulo ${res.victoria ? 'victoria' : 'derrota'}">${tituloFin}</h2>
-                    ${res.victoria ? (esMulti ? '' : estrellasHtml(res.estrellas, true)) : `<p class="overlay-subtitulo">${porMeteoro ? 'Esquiva las rocas con A / D, atraviésalas con un tonel (Shift) o destrúyelas a distancia.' : 'Usa el tonel (Shift) para esquivar ráfagas y vigila el brillo que anuncia cada disparo.'}</p>`}
+                    ${esMulti ? `<p class="overlay-subtitulo">${escapar(subtituloMulti)}</p>` : res.victoria ? estrellasHtml(res.estrellas, true) : `<p class="overlay-subtitulo">${porMeteoro ? 'Esquiva las rocas con A / D, atraviésalas con un tonel (Shift) o destrúyelas a distancia.' : 'Usa el tonel (Shift) para esquivar ráfagas y vigila el brillo que anuncia cada disparo.'}</p>`}
                 </div>
                 <div class="datos-grandes">
                     <div class="dato-grande"><span>Puntos</span><strong>${formatoNumero(res.puntaje)}</strong></div>
@@ -1450,8 +1722,13 @@ window.InterfazJuego = (function () {
                 ${nuevosLogros.length ? `<div class="logros-nuevos">${nuevosLogros.map(n => `<span class="insignia oro">${ico('logros')} ${n}</span>`).join('')}</div>` : ''}
                 <div class="overlay-acciones">
                     ${esMulti ? `
-                    ${enSala ? `<button id="fin-btn-sala" class="boton primario bloque">${ico('multijugador')}<span>Volver a la sala</span></button>` : ''}
-                    <button id="fin-btn-menu" class="boton ${enSala ? 'fantasma' : 'primario'} bloque">${ico('salir')}<span>${enSala ? 'Salir de la sala' : 'Menú'}</span></button>` : `
+                    ${enSala ? `<div id="fin-revancha-estado" class="revancha-estado"></div>
+                    <button id="fin-btn-revancha" class="boton primario bloque">${ico('rotar')}<span>Volver a luchar</span></button>
+                    <div class="fila">
+                        <button id="fin-btn-sala" class="boton secundario">${ico('multijugador')}<span>Volver a la sala</span></button>
+                        <button id="fin-btn-menu" class="boton fantasma">${ico('salir')}<span>Salir de la sala</span></button>
+                    </div>` : `<p class="overlay-subtitulo">${salaMultijugador && salaMultijugador.anfitrionSalio ? 'El anfitrión cerró la sala.' : ''}</p>
+                    <button id="fin-btn-menu" class="boton primario bloque">${ico('salir')}<span>Menú principal</span></button>`}` : `
                     ${haySiguiente
                         ? `<button id="fin-btn-sig" class="boton primario bloque">${ico('jugar')}<span>Siguiente misión</span></button>`
                         : `<button id="fin-btn-reintentar" class="boton primario bloque">${ico('rotar')}<span>${res.victoria ? 'Jugar de nuevo' : 'Reintentar'}</span></button>`}
@@ -1463,9 +1740,27 @@ window.InterfazJuego = (function () {
             </div>`;
 
         if (esMulti) {
-            const btnSala = document.getElementById('fin-btn-sala');
-            if (btnSala) btnSala.onclick = () => { volverAlMenuPrincipal(); abrirModal('multijugador'); };
-            document.getElementById('fin-btn-menu').onclick = () => { salirDeSala(); volverAlMenuPrincipal(); };
+            partidaRedEnCurso = false;
+            const hudRed = document.getElementById('hud-red');
+            if (hudRed) hudRed.classList.add('oculta');
+            sonar(res.victoria ? 'poder' : 'peligro');
+            if (enSala) {
+                salaMultijugador.votosRevancha = salaMultijugador.votosRevancha || new Set();
+                actualizarEstadoRevancha();
+                document.getElementById('fin-btn-revancha').onclick = () => votarRevancha(!salaMultijugador.votosRevancha.has(estado.nombrePiloto));
+                document.getElementById('fin-btn-sala').onclick = () => {
+                    votarRevancha(false);
+                    salaMultijugador.votosRevancha = null;
+                    volverAlMenuPrincipal();
+                    abrirModal('multijugador');
+                };
+                document.getElementById('fin-btn-menu').onclick = () => { salirDeSala('Saliste de la sala'); volverAlMenuPrincipal(); };
+            } else {
+                document.getElementById('fin-btn-menu').onclick = () => {
+                    if (salaMultijugador) { clearInterval(temporizadorSala); enviarComandoNativo('salirSalaRed', {}); salaMultijugador = null; }
+                    volverAlMenuPrincipal();
+                };
+            }
             return;
         }
         const btnSig = document.getElementById('fin-btn-sig');
@@ -1542,6 +1837,7 @@ window.InterfazJuego = (function () {
         },
         abrirModal,
         cerrarModal,
+        comprobarPrimerInicio,
         lanzarPartida,
         despegueRapido,
         cambiarNaveRapidoHangar,
@@ -1556,7 +1852,7 @@ window.InterfazJuego = (function () {
             lanzarPartida(ultimaConfigPartida.modalidad, forzarNivel || ultimaConfigPartida.nivel, ultimaConfigPartida.extra);
         },
         enviarEstadoRed: function (x, z, vida, disparo) {
-            if (!salaMultijugador || !esPartidaMultijugador()) return;
+            if (!salaMultijugador || !esPartidaMultijugador() || !partidaRedEnCurso) return;
             const yo = jugadorLocalSala();
             enviarComandoNativo('estadoCombateRed', { x, z, vida, disparo, nave: yo.nave, color: yo.color });
         },

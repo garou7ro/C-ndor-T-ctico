@@ -326,6 +326,18 @@ namespace CondorTactico.UI
                         break;
 
                     // Presencia periódica en la sala: avión, pintura, equipo y estado "listo"
+                    // Al abrir el multijugador: búsqueda de salas LAN (y permiso del firewall la primera vez)
+                    case "activarRedMultijugador":
+                        _gestorRed.ActivarDescubrimientoLan();
+                        _ticksUltimoEnvioRed = 0;
+                        EnviarActualizacionRedAlMotor3D();
+                        break;
+
+                    // Fin de partida: votar revancha o volver a la sala
+                    case "revanchaRed":
+                        EnviarControlRed(LeerBool(root, "listo") ? "REMATCH" : "NOREMATCH", root);
+                        break;
+
                     case "presenciaRed":
                         if (root.TryGetProperty("equipo", out JsonElement propEqPres)) _gestorRed.EquipoLocal = Math.Clamp(propEqPres.GetInt32(), 1, 2);
                         EnviarControlRed("LOBBY", root);
@@ -553,7 +565,8 @@ namespace CondorTactico.UI
                     color = p.ColorSkin,
                     listo = p.Listo,
                     objetivo = p.Objetivo ?? "",
-                    dano = p.Dano
+                    dano = p.Dano,
+                    ping = p.Ping
                 });
             }
 
@@ -561,7 +574,7 @@ namespace CondorTactico.UI
 
             // Solo se reenvía si llegaron paquetes, si cambió el estado de las salas o como latido cada 1 s
             var firma = new StringBuilder(ipLocal);
-            firma.Append('|').Append(_gestorRed.ClientesRemotosConectados).Append('|').Append(_gestorRed.ModalidadMultijugador).Append('|').Append(_gestorRed.EquipoLocal);
+            firma.Append('|').Append(_gestorRed.LatenciaRttMs < 0 ? -1 : (int)(_gestorRed.LatenciaRttMs / 5)).Append('|').Append(_gestorRed.ClientesRemotosConectados).Append('|').Append(_gestorRed.ModalidadMultijugador).Append('|').Append(_gestorRed.EquipoLocal);
             foreach (var s in salas) firma.Append('|').Append(s.CodigoSala).Append(':').Append(s.JugadoresConectados);
             string firmaActual = firma.ToString();
             long ahoraTicks = Environment.TickCount64;
@@ -581,6 +594,9 @@ namespace CondorTactico.UI
                     conectados = _gestorRed.ClientesRemotosConectados + 1,
                     modalidad = _gestorRed.ModalidadMultijugador.ToString(),
                     equipoLocal = _gestorRed.EquipoLocal,
+                    latencia = _gestorRed.LatenciaRttMs < 0 ? -1 : (int)Math.Round(_gestorRed.LatenciaRttMs),
+                    activo = _gestorRed.EstaActivo,
+                    buscando = _gestorRed.DescubrimientoActivo,
                     paquetes = listaPkts
                 }
             };
