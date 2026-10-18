@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Cóndor Táctico 3D</title>
+    <link rel="stylesheet" href="css/estilos.css" />
+</head>
+<body>
+    <!-- Escena 3D (WebGL acelerado por GPU) -->
+    <canvas id="lienzo-3d"></canvas>
+    <div class="vineta-escena"></div>
+
+    <!-- 1. PANTALLA DE INICIO: carga real de modelos, texturas y shaders -->
+    <section id="pantalla-carga" aria-live="polite">
+        <div class="carga-centro">
+            <div class="carga-emblema">
+                <span class="carga-anillo"></span>
+                <img src="assets/logo.png" alt="" class="carga-logo" />
+            </div>
+            <h1 class="carga-titulo">Cóndor Táctico</h1>
+            <p class="carga-subtitulo">Combate aéreo en 3D</p>
+        </div>
+        <div class="carga-pie">
+            <div class="carga-fila">
+                <span id="texto-carga" class="carga-etapa">Iniciando motor gráfico…</span>
+                <span id="porcentaje-carga" class="carga-porcentaje">0%</span>
+            </div>
+            <div class="barra barra-carga"><div id="barra-carga-fill" class="barra-relleno"></div></div>
+            <div class="carga-fila secundaria">
+                <span id="texto-gpu-carga" class="carga-gpu"></span>
+                <span id="consejo-carga" class="carga-consejo"></span>
+            </div>
+        </div>
+    </section>
+
+    <!-- 2. MENÚ PRINCIPAL SOBRE EL HANGAR 3D -->
+    <div id="capa-menu-principal" class="oculta">
+        <header class="menu-cabecera">
+            <div class="marca">
+                <img src="assets/logo.png" alt="" class="marca-logo" />
+                <div class="marca-textos">
+                    <span class="marca-nombre">Cóndor Táctico</span>
+                    <span class="marca-sub">Comando aéreo · Combate 3D</span>
+                </div>
+            </div>
+
+            <div class="cabecera-acciones">
+                <button id="btn-regalo-diario" class="chip-boton" onclick="InterfazJuego.reclamarRecompensaDiaria()">
+                    <span data-ico="regalo"></span>
+                    <span>Regalo diario</span>
+                </button>
+                <div class="chip-piloto">
+                    <span class="chip-piloto-avatar" data-ico="usuario"></span>
+                    <div class="chip-piloto-datos">
+                        <span id="ui-nombre-piloto" class="chip-piloto-nombre">CÓNDOR-01</span>
+                        <span id="ui-rango-piloto" class="chip-piloto-rango">Nivel 1 · Piloto Novato</span>
+                        <div class="barra barra-mini"><div id="ui-barra-xp" class="barra-relleno"></div></div>
+                    </div>
+                </div>
+                <div class="chip-monedas" title="Monedas">
+                    <span data-ico="moneda"></span>
+                    <span id="ui-monedas-top">600</span>
+                </div>
+                <button class="boton-icono" onclick="InterfazJuego.alternarPantallaCompleta()" title="Pantalla completa (F11)" aria-label="Pantalla completa">
+                    <span data-ico="pantalla"></span>
+                </button>
+            </div>
+        </header>
+
+        <main class="menu-cuerpo">
+            <nav class="menu-nav" aria-label="Menú principal">
+                <button class="nav-principal" onclick="InterfazJuego.abrirModal('casual')">
+                    <span class="nav-principal-etiqueta">Campaña</span>
+                    <span class="nav-principal-titulo">Jugar</span>
+                    <span id="menu-siguiente-mision" class="nav-principal-detalle">Misión 1 · Valle Sagrado</span>
+                    <span class="nav-principal-icono" data-ico="jugar"></span>
+                </button>
+
+                <div class="nav-lista">
+                    <button class="nav-item" onclick="InterfazJuego.abrirModal('multijugador')">
+                        <span class="nav-item-icono" data-ico="multijugador"></span>
+                        <span class="nav-item-texto"><strong>Multijugador</strong><small>Red local o código de sala</small></span>
+                    </button>
+                    <button class="nav-item" onclick="InterfazJuego.abrirModal('inventario')">
+                        <span class="nav-item-icono" data-ico="hangar"></span>
+                        <span class="nav-item-texto"><strong>Hangar</strong><small>Avión, pintura y superpoder</small></span>
+                    </button>
+                    <button class="nav-item" onclick="InterfazJuego.abrirModal('tienda')">
+                        <span class="nav-item-icono" data-ico="tienda"></span>
+                        <span class="nav-item-texto"><strong>Tienda</strong><small>Aviones, pinturas y mejoras</small></span>
+                    </button>
+                    <button class="nav-item" onclick="InterfazJuego.abrirModal('progreso')">
+                        <span class="nav-item-icono" data-ico="logros"></span>
+                        <span class="nav-item-texto"><strong>Progreso</strong><small>Rango, logros y estadísticas</small></span>
+                    </button>
+                    <button class="nav-item" onclick="InterfazJuego.abrirModal('ajustes')">
+                        <span class="nav-item-icono" data-ico="ajustes"></span>
+                        <span class="nav-item-texto"><strong>Ajustes</strong><small>Juego, audio, gráficos y controles</small></span>
+                    </button>
+                    <button class="nav-item peligro" onclick="InterfazJuego.salirDelJuego()">
+                        <span class="nav-item-icono" data-ico="salir"></span>
+                        <span class="nav-item-texto"><strong>Salir</strong><small>Guarda y cierra el juego</small></span>
+                    </button>
+                </div>
+            </nav>
+
+            <aside class="panel panel-avion" aria-label="Avión equipado">
+                <div class="panel-avion-cabecera">
+                    <span class="etiqueta">Tu avión</span>
+                    <span id="hangar-codigo-serie" class="codigo-serie">CT-01</span>
+                </div>
+                <h2 id="hangar-nombre-nave" class="panel-avion-nombre">Cóndor Dorado X</h2>
+                <p id="hangar-sub-nave" class="panel-avion-detalle">Azul Cielo Eléctrico · Onda Paralizante</p>
+
+                <div class="lista-stats">
+                    <div class="stat">
+                        <div class="stat-fila"><span class="stat-nombre"><span data-ico="vida"></span>Casco</span><span id="stat-txt-vida" class="stat-valor">120</span></div>
+                        <div class="barra"><div id="stat-bar-vida" class="barra-relleno vida"></div></div>
+                    </div>
+                    <div class="stat">
+                        <div class="stat-fila"><span class="stat-nombre"><span data-ico="escudo"></span>Escudo</span><span id="stat-txt-escudo" class="stat-valor">50</span></div>
+                        <div class="barra"><div id="stat-bar-escudo" class="barra-relleno escudo"></div></div>
+                    </div>
+                    <div class="stat">
+                        <div class="stat-fila"><span class="stat-nombre"><span data-ico="velocidad"></span>Velocidad</span><span id="stat-txt-vel" class="stat-valor">100%</span></div>
+                        <div class="barra"><div id="stat-bar-vel" class="barra-relleno"></div></div>
+                    </div>
+                    <div class="stat">
+                        <div class="stat-fila"><span class="stat-nombre"><span data-ico="fuego"></span>Cadencia</span><span id="stat-txt-fuego" class="stat-valor">100%</span></div>
+                        <div class="barra"><div id="stat-bar-fuego" class="barra-relleno"></div></div>
+                    </div>
+                </div>
+
+                <div class="panel-avion-acciones">
+                    <button class="boton secundario" onclick="InterfazJuego.cambiarNaveRapidoHangar()">
+                        <span data-ico="rotar"></span><span>Cambiar avión</span>
+                    </button>
+                    <button class="boton primario" onclick="InterfazJuego.despegueRapido()">
+                        <span data-ico="jugar"></span><span>Despegar</span>
+                    </button>
+                </div>
+            </aside>
+        </main>
+
+        <footer class="menu-pie">
+            <div class="atajos">
+                <span><kbd>WASD</kbd> Mover</span>
+                <span><kbd>Espacio</kbd> Disparar</span>
+                <span><kbd>Shift</kbd> Tonel</span>
+                <span><kbd>Q</kbd> Superpoder</span>
+                <span><kbd>Esc</kbd> Pausa</span>
+            </div>
+            <span class="estado-guardado"><span class="punto-estado"></span>Progreso guardado</span>
+        </footer>
+    </div>
+
+    <!-- 3. VENTANA MODAL COMÚN (campaña, multijugador, hangar, tienda, progreso, ajustes) -->
+    <div id="contenedor-modal" class="oculta" role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
+        <div class="ventana-modal">
+            <header class="modal-cabecera">
+                <h2 id="modal-titulo" class="modal-titulo">Sección</h2>
+                <button class="boton-icono" onclick="InterfazJuego.cerrarModal()" title="Cerrar (Esc)" aria-label="Cerrar">
+                    <span data-ico="cerrar"></span>
+                </button>
+            </header>
+            <div id="modal-pestanas" class="pestanas"></div>
+            <div id="modal-cuerpo" class="modal-cuerpo"></div>
+        </div>
+    </div>
+
+    <!-- 4. HUD DE COMBATE -->
+    <div id="hud-combate" class="oculta">
+        <div id="hud-vineta-dano" class="hud-vineta-dano"></div>
+        <div id="hud-barras-enemigos-mundo" class="capa-barras-enemigos-mundo"></div>
+
+        <div class="hud-superior">
+            <div class="hud-columna">
+                <div class="hud-panel hud-estado">
+                    <div class="hud-barra-grupo">
+                        <div class="hud-barra-etiqueta"><span><span data-ico="vida"></span>Casco</span><span id="hud-txt-vida">100%</span></div>
+                        <div class="barra hud-barra"><div id="hud-fill-vida" class="barra-relleno vida"></div></div>
+                    </div>
+                    <div class="hud-barra-grupo">
+                        <div class="hud-barra-etiqueta"><span><span data-ico="escudo"></span>Escudo</span><span id="hud-txt-escudo">100%</span></div>
+                        <div class="barra hud-barra"><div id="hud-fill-escudo" class="barra-relleno escudo"></div></div>
+                    </div>
+                    <span id="hud-txt-vidas-extra" class="hud-reserva">Reserva: 1</span>
+                </div>
+                <div id="hud-potenciadores-activos" class="hud-potenciadores-contenedor"></div>
+            </div>
+
+            <div class="hud-centro">
+                <div id="hud-badge-mision" class="hud-mision">Misión 1 · Oleada 1/10 · 00:00</div>
+                <div id="hud-caja-jefe" class="hud-jefe oculta">
+                    <div class="hud-jefe-titulo">
+                        <span id="hud-nombre-jefe">Jefe final</span>
+                        <span id="hud-fase-jefe-tag" class="hud-jefe-tag">Amenaza máxima</span>
+                    </div>
+                    <div class="barra hud-barra-jefe">
+                        <div id="hud-fill-jefe" class="barra-relleno peligro"></div>
+                        <span class="marca-fase f1"></span>
+                        <span class="marca-fase f2"></span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="hud-panel hud-marcador">
+                <div class="hud-dato"><span>Puntos</span><strong id="hud-txt-puntos">0</strong></div>
+                <div class="hud-dato"><span>Cadena</span><strong id="hud-txt-combo">x1</strong></div>
+                <div class="hud-dato"><span>Monedas</span><strong id="hud-txt-monedas">+0</strong></div>
+                <button class="boton-icono hud-pausa" onclick="Motor3D.alternarPausa()" title="Pausa (Esc)" aria-label="Pausa">
+                    <span data-ico="pausa"></span>
+                </button>
+            </div>
+        </div>
+
+        <div id="hud-alerta-peligro" class="hud-alerta oculta">
+            <span data-ico="meteoro"></span>
+            <span id="hud-alerta-peligro-txt">Meteoro en trayectoria</span>
+        </div>
+
+        <div id="hud-intro-mision" class="hud-intro oculta">
+            <span id="hud-intro-etiqueta" class="hud-intro-etiqueta">Misión 1</span>
+            <strong id="hud-intro-titulo" class="hud-intro-titulo">Valle Sagrado</strong>
+            <span id="hud-intro-detalle" class="hud-intro-detalle">Amanecer</span>
+        </div>
+
+        <div class="hud-inferior">
+            <div id="hud-banner-tutorial" class="hud-tutorial oculta"></div>
+            <div class="hud-acciones">
+                <div id="hud-maniobra" class="hud-accion hud-maniobra lista" onclick="Motor3D.ejecutarManiobraEvasiva()">
+                    <kbd>Shift</kbd>
+                    <span class="hud-accion-nombre">Tonel</span>
+                    <div class="barra hud-barra-accion"><div id="hud-fill-maniobra" class="barra-relleno"></div></div>
+                </div>
+                <div id="hud-caja-superpoder" class="hud-accion hud-superpoder" onclick="Motor3D.activarSuperpoderJugador()">
+                    <kbd>Q</kbd>
+                    <span id="hud-txt-poder" class="hud-accion-nombre">Superpoder listo</span>
+                    <div class="barra hud-barra-accion ancha"><div id="hud-fill-poder" class="barra-relleno oro"></div></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 5. PAUSA / RESULTADOS -->
+    <div id="overlay-resultado" class="oculta"></div>
+
+    <!-- 6. NOTIFICACIONES -->
+    <div id="toast-notificacion" class="oculta" role="status"></div>
+
+    <script src="lib/three.min.js"></script>
+    <script src="lib/GLTFLoader.js"></script>
+    <script src="js/iconos.js"></script>
+    <script src="js/escenarios.js"></script>
+    <script src="js/motor3d.js"></script>
+    <script src="js/interfaz.js"></script>
+    <script>
+        window.addEventListener('DOMContentLoaded', async () => {
+            const tiemposArranque = { scriptsListosMs: Math.round(performance.now()) };
+            try {
+                const nav = performance.getEntriesByType('navigation')[0];
+                if (nav) {
+                    tiemposArranque.htmlRecibidoMs = Math.round(nav.responseEnd);
+                    tiemposArranque.domInteractivoMs = Math.round(nav.domInteractive);
+                }
+            } catch (e) { }
+
+            // Iconos en todo elemento con data-ico
+            document.querySelectorAll('[data-ico]').forEach(el => {
+                el.innerHTML = IconosJuego.obtener(el.getAttribute('data-ico'));
+            });
+
+            const fill = document.getElementById('barra-carga-fill');
+            const txt = document.getElementById('texto-carga');
+            const txtPct = document.getElementById('porcentaje-carga');
+            const txtGpu = document.getElementById('texto-gpu-carga');
+            const txtConsejo = document.getElementById('consejo-carga');
+            const pantallaCarga = document.getElementById('pantalla-carga');
+            const menuPrincipal = document.getElementById('capa-menu-principal');
+            let juegoListo = false;
+
+            const consejos = [
+                'Shift hace un tonel: los disparos te atraviesan durante un instante.',
+                'Rozar proyectiles durante el tonel recarga el superpoder.',
+                'Los enemigos brillan justo antes de disparar.',
+                'Cada avión tiene su propio manejo: prueba el F-35 si buscas agilidad.',
+                'Destruir meteoros a distancia da más puntos que esquivarlos.'
+            ];
+            let indiceConsejo = Math.floor(Math.random() * consejos.length);
+            txtConsejo.textContent = consejos[indiceConsejo];
+            const rotarConsejos = setInterval(() => {
+                indiceConsejo = (indiceConsejo + 1) % consejos.length;
+                txtConsejo.textContent = consejos[indiceConsejo];
+            }, 3500);
+
+            // Primero se pinta la pantalla de inicio; el trabajo pesado empieza en el fotograma siguiente
+            await new Promise(r => {
+                let hecho = false;
+                const fin = () => { if (!hecho) { hecho = true; r(); } };
+                requestAnimationFrame(() => requestAnimationFrame(fin));
+                setTimeout(fin, 120); // ventana minimizada u oculta: no esperar fotogramas que no llegarán
+            });
+            tiemposArranque.primerPintadoMs = Math.round(performance.now());
+
+            let t = performance.now();
+            Motor3D.inicializar(document.getElementById('lienzo-3d'));
+            tiemposArranque.inicializarMotorMs = Math.round(performance.now() - t);
+            t = performance.now();
+            InterfazJuego.inicializarUI();
+            tiemposArranque.inicializarInterfazMs = Math.round(performance.now() - t);
+
+            function entrarAlMenu() {
+                if (pantallaCarga.classList.contains('oculta')) return;
+                clearInterval(rotarConsejos);
+                pantallaCarga.classList.add('oculta');
+                menuPrincipal.classList.remove('oculta');
+                if (window.Motor3D) Motor3D.sonarEfecto('poder');
+            }
+
+            function marcarListo() {
+                if (juegoListo) return;
+                juegoListo = true;
+                fill.style.width = '100%';
+                txtPct.textContent = '100%';
+                setTimeout(entrarAlMenu, 380);
+            }
+
+            // Red de seguridad: si algún recurso no respondiera, el jugador nunca queda bloqueado
+            const guardaCarga = setTimeout(() => {
+                txt.textContent = 'Continuando con los recursos disponibles…';
+                marcarListo();
+            }, 20000);
+
+            Motor3D.precargarJuego((fraccion, etapa) => {
+                const pct = Math.round(fraccion * 100);
+                fill.style.width = pct + '%';
+                txtPct.textContent = pct + '%';
+                if (etapa.startsWith('GPU')) txtGpu.textContent = etapa;
+                else txt.textContent = etapa;
+            }, tiemposArranque).then(resultado => {
+                clearTimeout(guardaCarga);
+                try {
+                    if (window.chrome && window.chrome.webview) {
+                        window.chrome.webview.postMessage(JSON.stringify({ accion: 'diagnosticoArranque', datos: resultado }));
+                    }
+                } catch (e) { }
+                marcarListo();
+            }).catch(err => {
+                console.error('[Cóndor Táctico 3D] Error en la precarga:', err);
+                clearTimeout(guardaCarga);
+                marcarListo();
+            });
+
+            // Tras la carga, un clic o una tecla entra al instante sin esperar la transición
+            pantallaCarga.addEventListener('click', () => { if (juegoListo) entrarAlMenu(); });
+            window.addEventListener('keydown', () => {
+                if (juegoListo && !pantallaCarga.classList.contains('oculta')) entrarAlMenu();
+            });
+        });
+    </script>
+</body>
+</html>

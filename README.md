@@ -1,16 +1,17 @@
-# 🦅 Cóndor Táctico - Simulador de Combate Aéreo 2D
+# 🦅 Cóndor Táctico 3D - Combate Aéreo en Tiempo Real
 
 [![.NET 8.0](https://img.shields.io/badge/.NET-8.0--windows-512BD4?logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
-[![C# 12](https://img.shields.io/badge/C%23-12.0-239120?logo=csharp&logoColor=white)](https://docs.microsoft.com/dotnet/csharp/)
+[![Three.js WebGL 2.0](https://img.shields.io/badge/3D%20Engine-Three.js%20WebGL%202.0-00dcff?logo=threedotjs&logoColor=white)](#-mapa-ágil-de-arquitectura-y-memoria-del-código)
+[![WebView2 GPU](https://img.shields.io/badge/Host-WebView2%20GPU%20Accelerated-0078D6?logo=microsoftedge&logoColor=white)](#-mapa-ágil-de-arquitectura-y-memoria-del-código)
 [![Platform: Windows](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6?logo=windows&logoColor=white)](https://www.microsoft.com/windows)
-[![Architecture: Clean OOP + Spatial Hash](https://img.shields.io/badge/Architecture-Modular%20Game%20Engine-brightgreen)](#-mapa-ágil-de-arquitectura-y-memoria-del-código)
-[![Streaming: Async Background Channels](https://img.shields.io/badge/Streaming-Zero--Stutter%20Channels-orange)](#subsistema-de-recursos-y-streaming-asíncrono)
-[![Network: UDP Async](https://img.shields.io/badge/Network-UDP%20Client--Server-blue)](#subsistema-de-red-cliente-servidor-udp)
+[![Network: UDP LAN + Internet](https://img.shields.io/badge/Network-UDP%20LAN%20%2B%20Internet-blue)](#subsistema-de-red-cliente-servidor-udp)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE.md)
 
-**Cóndor Táctico** es un simulador y videojuego táctico de combate aéreo 2D en tiempo real desarrollado en **C# (.NET 8.0 Windows Forms)** por **garou7ro**.
+**Cóndor Táctico 3D** es un videojuego moderno de combate aéreo en **3D (Three.js WebGL 2.0 acelerado por GPU sobre .NET 8.0 + Microsoft WebView2)** desarrollado por **garou7ro**.
 
-Incorpora un motor gráfico vectorial procedimental con suavizado bicúbico (**4x SSAA**), particionamiento espacial en grilla hash $\mathcal{O}(N+K)$, recolección de memoria *Swap-and-Pop* en $\mathcal{O}(1)$, **streaming asíncrono en segundo plano**, arquitectura de red **Cliente-Servidor UDP asíncrona** y un motor de instrumentación (**Profiling en vivo a 60 FPS**).
+Combina un **motor gráfico 3D en tiempo real** (aeronaves esculpidas en 3D con materiales PBR metálicos, hangar 3D orbital interactivo, 10 mapas distintos con relieve, clima e iluminación propios y Jefes Finales colosales), el **emblema oficial del Cóndor Dorado (`logo.png`)**, una **interfaz moderna e intuitiva diseñada para cualquier jugador sin tecnicismos**, y un **backend nativo C#** para persistencia JSON y multijugador UDP en Red Local (Wi-Fi / LAN) e Internet.
+
+![Flota de Cóndor Táctico renderizada en Blender Cycles](./assets/renders/Flota_Showcase.png)
 
 ---
 
@@ -21,34 +22,22 @@ Incorpora un motor gráfico vectorial procedimental con suavizado bicúbico (**4
 | Directorio | Archivo | Responsabilidad Principal |
 | :--- | :--- | :--- |
 | **Raíz** | [`CondorTactico.slnx`](./CondorTactico.slnx) | Solución XML moderna de Visual Studio / .NET 8. |
-| **Proyecto** | [`CondorTactico/Program.cs`](./CondorTactico/Program.cs) | Punto de entrada: despliega `PantallaCarga` e inicia `VentanaCombateTactico(resultado)`. |
-| **Core** | [`CondorTactico/Core/CargadorJuego.cs`](./CondorTactico/Core/CargadorJuego.cs) | **Motor de arranque multietapa en segundo plano**: rasterización paralela, paleta GDI+, precalentamiento JIT, sockets UDP y GC `SustainedLowLatency`. |
-| **UI** | [`CondorTactico/UI/PantallaCarga.cs`](./CondorTactico/UI/PantallaCarga.cs) | **Pantalla de carga e introducción táctica a 60 FPS**: cielo andino en paralaje, estrellas, siluetas, barrido de radar, flyby de cazas y tips tácticos. |
-| **UI** | [`CondorTactico/UI/VentanaCombateTactico.cs`](./CondorTactico/UI/VentanaCombateTactico.cs) | **Ventana principal y Game Loop a 60 FPS** (Timer 16ms). Intercepción nativa de teclas (`WndProc`, `ProcessDialogKey`), física, colisiones y renderizado sin asignaciones GDI+. |
-| **UI** | [`CondorTactico/UI/LienzoTactico.cs`](./CondorTactico/UI/LienzoTactico.cs) | Control `PictureBox` especializado con `ControlStyles.Selectable`, `IsInputKey` para flechas/WASD y foco prioritario sin bloqueos. |
-| **UI** | [`CondorTactico/UI/VentanaConfiguracionRed.cs`](./CondorTactico/UI/VentanaConfiguracionRed.cs) | Subventana modal para enlace UDP: Servidor Host, Cliente Remoto o Modo Local, IP, Puerto y telemetría RTT. |
-| **UI** | [`CondorTactico/UI/VentanaAjustesMision.cs`](./CondorTactico/UI/VentanaAjustesMision.cs) | Subventana modal para configuración táctica: indicativo del piloto, selección de aeronave aliada (B-2 / F-35A), líderes rivales y escoltas. |
-| **UI** | [`CondorTactico/UI/VentanaReporteMetricas.cs`](./CondorTactico/UI/VentanaReporteMetricas.cs) | Subventana de telemetría y diagnóstico en vivo: FPS, CPU ($\mu\text{s}$), memoria RAM, eficiencia Big-O y exportación de informe a disco. |
-| **UI** | [`CondorTactico/UI/VentanaAcercaDe.cs`](./CondorTactico/UI/VentanaAcercaDe.cs) | Subventana informativa del proyecto y manual de mandos de vuelo. |
-| **Entities** | [`CondorTactico/Entities/EntidadEspacial.cs`](./CondorTactico/Entities/EntidadEspacial.cs) | Nivel 1 de herencia ($DIT=1$): Clase abstracta raíz con coordenadas flotantes $(X, Y)$, dimensiones y estado `Activo`. |
-| **Entities** | [`CondorTactico/Entities/AeronaveBase.cs`](./CondorTactico/Entities/AeronaveBase.cs) | Nivel 2 de herencia ($DIT=2$): Vida, escudo RAM, alabeo ($\pm15^\circ$), velocidad, cinemática e IA evasiva senoidal. |
-| **Entities** | [`CondorTactico/Entities/BombarderoB2Spirit.cs`](./CondorTactico/Entities/BombarderoB2Spirit.cs) | Nivel 3 de herencia ($DIT=3$): Bombardero furtivo B-2 Spirit AF 82-1071 con **doble salva simultánea** de misiles AGM-158 JASSM y escudo de 12 pts. |
-| **Entities** | [`CondorTactico/Entities/CazaF35Lightning.cs`](./CondorTactico/Entities/CazaF35Lightning.cs) | Nivel 3 de herencia ($DIT=3$): Caza polivalente supersónico F-35A con misiles aire-aire AIM-120 AMRAAM de alta cadencia. |
-| **Entities** | [`CondorTactico/Entities/Proyectil.cs`](./CondorTactico/Entities/Proyectil.cs) | Proyectil balístico/furtivo con ciclo de vida y compactación $\mathcal{O}(1)$ *Swap-and-Pop*. |
-| **Systems** | [`CondorTactico/Systems/GrillaEspacialColisiones.cs`](./CondorTactico/Systems/GrillaEspacialColisiones.cs) | **Particionamiento Espacial Hash $\mathcal{O}(N+K)$** en celdas de $72\times72\text{ px}$. Detección de impacto de 3 segmentos (alas $-1$, cabina crítica $-10$). |
-| **Resources**| [`CondorTactico/Resources/GestorRecursosAsincrono.cs`](./CondorTactico/Resources/GestorRecursosAsincrono.cs) | **Motor de Streaming Asíncrono en segundo plano** sobre `System.Threading.Channels.Channel<T>`. Fallback inmediato en $\mathcal{O}(1)$ y política de desalojo LRU (límite 256 MB). |
-| **Resources**| [`CondorTactico/Resources/RecursoGrafico.cs`](./CondorTactico/Resources/RecursoGrafico.cs) | Contenedor de texturas gestionadas con marcas de último acceso para LRU. |
-| **Graphics** | [`CondorTactico/Graphics/CacheSpritesAeronaves.cs`](./CondorTactico/Graphics/CacheSpritesAeronaves.cs) | **Caché multihilo (`Parallel.ForEach`)** de sprites vectoriales 3D pre-rotados con reporte de progreso en tiempo real. |
-| **Graphics** | [`CondorTactico/Graphics/RecursosGraficosHud.cs`](./CondorTactico/Graphics/RecursosGraficosHud.cs) | **Paleta GDI+ precargada** (fuentes, brochas, plumas y fondo estratosférico PArgb) para cero asignaciones por frame. |
-| **Graphics** | [`CondorTactico/Graphics/EfectosVisualesCombate.cs`](./CondorTactico/Graphics/EfectosVisualesCombate.cs) | **Motor de FX cinemáticos**: Screen Shake por trauma cuadrático, ondas expansivas ópticas, destellos atmosféricos, sombras pseudo-3D, vórtices alares y casquillos de 20mm. |
-| **Graphics** | [`CondorTactico/Graphics/HudTacticoMilitar.cs`](./CondorTactico/Graphics/HudTacticoMilitar.cs) | **HUD militar holográfico de 5ª gen** (F-35 / B-2): horizonte artificial, cabeceo/alabeo, FPM, radar AESA, retícula predictiva PIPER y cintas de rumbo/altitud. |
-| **Graphics** | [`CondorTactico/Graphics/B2SpiritModel.cs`](./CondorTactico/Graphics/B2SpiritModel.cs) | Modelo vectorial procedimental fotorrealista del B-2 Spirit AF 82-1071 y misil AGM-158 con 4x SSAA. |
-| **Graphics** | [`CondorTactico/Graphics/F35Model.cs`](./CondorTactico/Graphics/F35Model.cs) | Modelo vectorial procedimental del caza F-35A y misil AIM-120 con 4x SSAA. |
-| **Graphics** | [`CondorTactico/Graphics/ParticulaCombate.cs`](./CondorTactico/Graphics/ParticulaCombate.cs) | Estructura de valor (*struct*) para estelas de postcombustión y explosiones aéreas sin recolector de basura (cero GC). |
-| **Graphics** | [`CondorTactico/Graphics/TextoFlotanteImpacto.cs`](./CondorTactico/Graphics/TextoFlotanteImpacto.cs) | Textos flotantes dinámicos de daño crítico ("impact -10" / "impact -1"). |
-| **Audio**    | [`CondorTactico/Audio/SintetizadorAudioTactico.cs`](./CondorTactico/Audio/SintetizadorAudioTactico.cs) | **Sintetizador de audio procedural en memoria** (PCM 16-bit): cañón Vulcan 20mm, misiles, explosiones, alertas de lock y estampido sónico. |
-| **Networking**| [`CondorTactico/Networking/RedClienteServidor.cs`](./CondorTactico/Networking/RedClienteServidor.cs) | Sockets UDP no bloqueantes (`GestorRedClienteServidor`) y DTO de serialización compacta `PaqueteRedAeronave`. |
-| **Diagnostics**| [`CondorTactico/Diagnostics/ProfilerMotor.cs`](./CondorTactico/Diagnostics/ProfilerMotor.cs) | Instrumentación de alta precisión (`Stopwatch`), telemetría de CPU en microsegundos, RAM, GC y exportador de informes (`F4`). |
+| **Raíz** | [`logo.png`](./logo.png) | Emblema oficial del Cóndor Dorado de combate aéreo (procesado con transparencia alfa en `wwwroot/assets/logo.png`). |
+| **Proyecto** | [`CondorTactico/Program.cs`](./CondorTactico/Program.cs) | Punto de entrada principal: inicializa `GestorEstadoGlobal` y lanza `VentanaJuego3D`. |
+| **UI 3D** | [`CondorTactico/UI/VentanaJuego3D.cs`](./CondorTactico/UI/VentanaJuego3D.cs) | **Host nativo acelerado por GPU (`WebView2`)**: sirve `https://condor.local/index.html`, aplica el icono oficial `logo.png` y conecta el motor 3D con `GestorEstadoGlobal` y `GestorRedClienteServidor`. |
+| **Web 3D** | [`CondorTactico/wwwroot/index.html`](./CondorTactico/wwwroot/index.html) | **Estructura de todas las pantallas**: pantalla de inicio con carga real, menú principal sobre el hangar 3D, ventana modal común, HUD de combate, pausa/resultados y notificaciones. |
+| **Web 3D** | [`CondorTactico/wwwroot/css/estilos.css`](./CondorTactico/wwwroot/css/estilos.css) | **Sistema visual único**: tokens de color, escala tipográfica fluida (se adapta a resolución, escalado de Windows y relación de aspecto) y componentes reutilizables (botones, paneles, tarjetas, pestañas, barras). |
+| **Motor 3D** | [`CondorTactico/wwwroot/js/motor3d.js`](./CondorTactico/wwwroot/js/motor3d.js) | **Motor Gráfico 3D (Three.js WebGL 2.0)**: Esculpe en 3D el *Cóndor Dorado X*, *Caza F-35 Relámpago* y *Bombardero B-2 Espíritu*, Hangar 3D orbital, 5 biomas 3D, Jefes Finales 3D, ondas expansivas y audio Web Audio API. |
+| **UI JS** | [`CondorTactico/wwwroot/js/interfaz.js`](./CondorTactico/wwwroot/js/interfaz.js) | **Interfaz y puente C#**: campaña, multijugador (salas LAN, código directo y sala de espera con avión, pintura, equipo y mapa), hangar, tienda, progreso, ajustes, pausa y resultados; economía, logros y guardado. |
+| **Mapas** | [`CondorTactico/wwwroot/js/escenarios.js`](./CondorTactico/wwwroot/js/escenarios.js) | **Un escenario propio por nivel**: relieve periódico sin costuras, agua/lava/hielo, decoración instanciada, clima, relámpagos, erupciones e iluminación de cada uno de los 10 mapas. |
+| **Iconos** | [`CondorTactico/wwwroot/js/iconos.js`](./CondorTactico/wwwroot/js/iconos.js) | **Iconografía lineal propia** (SVG, hereda el color del texto). |
+| **Web Lib** | [`CondorTactico/wwwroot/lib/three.min.js`](./CondorTactico/wwwroot/lib/three.min.js) | Librería gráfica 3D Three.js empaquetada localmente para ejecución 100% offline. |
+| **Core** | [`CondorTactico/Core/GestorEstadoGlobal.cs`](./CondorTactico/Core/GestorEstadoGlobal.cs) | **Estado global y persistencia JSON (`%LocalAppData%\CondorTactico`)**: Perfil del piloto, monedas, experiencia, catálogo de tienda, niveles desbloqueados y logros. |
+| **Core** | [`CondorTactico/Core/SelectorGpuAltoRendimiento.cs`](./CondorTactico/Core/SelectorGpuAltoRendimiento.cs) | **Selección de GPU dedicada (DXGI)**: en portátiles híbridos (NVIDIA/AMD + Intel) detecta la GPU de mayor rendimiento y se la indica a WebView2 para que WebGL no use la integrada. |
+| **Networking**| [`CondorTactico/Networking/RedClienteServidor.cs`](./CondorTactico/Networking/RedClienteServidor.cs) | **Motor de Red UDP LAN + Internet**: Auto-descubrimiento LAN Broadcast (`:15051`), Codificador de Invitación (`CodificadorSalaTactica` `CT-...`), modos `1v1`/`2v2`/`Coop`. |
+| **Tools** | [`tools/GeneradorModelos/generar_modelos_3d_master.py`](./tools/GeneradorModelos/generar_modelos_3d_master.py) | **Generador de modelos (Blender)**: construye y exporta los 12 GLB del juego a `wwwroot/assets/modelos/`. |
+| **Tools** | [`tools/GeneradorTexturas/generar_texturas_juego.py`](./tools/GeneradorTexturas/generar_texturas_juego.py) | **Generador de texturas (NumPy + Pillow)**: roca y normales del meteoro y sprites de humo y chispas que usa el motor 3D. |
+| **Tools** | [`tools/GeneradorModelos/renderizar_estudio_cycles.py`](./tools/GeneradorModelos/renderizar_estudio_cycles.py) | **Estudio de render Blender Cycles**: genera todos los renders de `assets/renders/` desde los GLB reales del juego (vista cenital 2048 px, sprite 512 px, plano heroico 3/4 y alineación de la flota). |
 
 ---
 
@@ -56,16 +45,11 @@ Incorpora un motor gráfico vectorial procedimental con suavizado bicúbico (**4
 
 | Acción | Control / Tecla | Detalle de Operación |
 | :--- | :--- | :--- |
-| **Volar / Maniobrar** | `🠔 🠖 🠕 🠗` o `W A S D` | Vuelo multidireccional continuo con alabeo e inclinación alar ($\pm15^\circ$). Activo desde el primer tick. |
-| **Disparo Táctico** | `Espacio` o `Enter` | Dispara el patrón de armamento específico de la aeronave seleccionada (Doble salva en B-2 / Misil AIM-120 en F-35A). |
-| **Aeronave B-2 Spirit** | `1` o Botón Superior | Selecciona el bombardero furtivo B-2 Spirit AF 82-1071 en tiempo real. |
-| **Aeronave F-35A** | `2` o Botón Superior | Selecciona el caza supersónico F-35A Lightning II en tiempo real. |
-| **Escolta de Apoyo** | Botón `➕ ESCOLTA` | Despliega una aeronave adicional aliada o rival en formación de combate. |
-| **HUD Militar Holográfico** | `H` | Conmuta modos de visualización: Cabina de Vidrio Completa, Retícula Táctica Mínima o Desactivado. |
-| **Audio Táctico Militar** | `M` | Activa o silencia el sintetizador de audio en memoria. |
-| **HUD de Telemetría** | `F3` | Conmuta el panel en vivo de métricas (FPS, CPU $\mu\text{s}$, RAM, Big-O, RTT). |
-| **Exportar Métricas** | `F4` | Genera un archivo de informe de rendimiento en disco (`reporte_profiling_metricas.txt`). |
-| **Reiniciar Misión** | `R` o Botón `🚀 NUEVA MISIÓN` | Reinicia el espacio aéreo y redespliega las aeronaves. |
+| **Volar / Mover tu Avión 3D** | `🠔 🠖 🠕 🠗` o `W A S D`, `Ratón` o stick del mando | Vuelo con inercia: cada avión acelera, frena e inclina las alas a su manera. Configurable en *Ajustes*. |
+| **Disparar Cañones Láser** | `Espacio`, `Clic Izquierdo` o `A` / `RT` del mando | Dispara ráfagas dobles o triples según el avión 3D equipado. |
+| **Tonel Evasivo** | `Shift` o `F`, `X` / `LB` del mando | Giro de 360° con impulso lateral: los disparos y meteoros te atraviesan durante 0.42 s. Rozar proyectiles recarga el superpoder. |
+| **Activar Superpoder** | `Q`, `E`, `Clic Derecho` o `B` / `RB` del mando | Activa el superpoder equipado (*Onda Paralizante*, *Escudo Invencible*, *Fuego Triple Rápido* o *Explosión Solar*). |
+| **Menú de Pausa** | `P`, `Escape` o `Start` del mando | Pausa la partida para continuar, reintentar desde el Jefe Final o volver al menú. El juego también se pausa solo al cambiar de ventana. |
 
 ---
 
@@ -75,79 +59,110 @@ Incorpora un motor gráfico vectorial procedimental con suavizado bicúbico (**4
 # Ubicarse en el directorio raíz del proyecto
 cd JuegoAviones
 
-# Compilar la solución (.NET 8.0 Windows)
+# Compilar la solución (.NET 8.0 Windows + WebView2 3D)
 dotnet build CondorTactico.slnx
 
-# Ejecutar el simulador Cóndor Táctico
+# Ejecutar Cóndor Táctico 3D
 dotnet run --project CondorTactico/CondorTactico.csproj
 ```
+
+**Requisitos:** el SDK de .NET 8 o posterior para compilar. Para jugar basta el runtime de escritorio .NET 8 o uno más reciente (el juego usa automáticamente .NET 10/11 si falta el 8) y el runtime de Microsoft Edge WebView2, ya incluido en Windows 10/11.
+
+**Diagnóstico de arranque:** cada inicio guarda los tiempos de cada fase y la GPU que usa WebGL en `%LocalAppData%\CondorTactico\diagnostico_arranque.log`. Para forzar la GPU integrada (por ejemplo, ante un problema de drivers), ejecuta el juego con la variable de entorno `CONDOR_GPU=integrada`; `CONDOR_PRECALENTAR_GPU=0` desactiva el despertar anticipado de la GPU dedicada.
 
 ---
 
 ## 📝 Registro de Estado y Avances del Proyecto
 
-### Versión 3.4.0 (Versión Actual)
-- **Motor de Efectos Cinemáticos de Combate (`EfectosVisualesCombate.cs`)**:
-  - **Screen Shake por Trauma Cuadrático**: sacudida cinematográfica de pantalla que simula retroceso balístico de cañón de 20mm y detonaciones aéreas sin afectar la estabilidad de las tarjetas estáticas del HUD.
-  - **Sombras Atmosféricas Pseudo-3D**: proyección de siluetas de aeronaves sobre el manto estratosférico con perspectiva de altitud y cizalladura por alabeo ($\pm15^\circ$).
-  - **Ondas Expansivas y Destellos Ópticos**: anillos supersónicos expansivos con halo refractivo y destello lumínico en toda la escena durante impactos críticos y destrucción de cazas.
-  - **Física de Casquillos de Munición**: eyección lateral de casquillos de 20mm con velocidad tangencial, gravedad y giro angular.
-  - **Vórtices Alares y Humo de Daño**: condensación aerodinámica en puntas de ala durante giros y estelas de humo negro/ignición cuando la salud desciende del 50% y 25%.
-- **HUD Militar Holográfico de 5ª Generación (`HudTacticoMilitar.cs`)**:
-  - Simbología de cabina de cristal de cazas modernos (F-35 Gen 5 / B-2 Spirit):
-    - Línea de horizonte artificial y escala de cabeceo/alabeo ($\pm10^\circ$).
-    - Vector de trayectoria de vuelo (Flight Path Marker - FPM).
-    - Cono de barrido frontal de radar AESA de 55°.
-    - Retícula predictiva de impacto (PIPER) calculando tiempo de vuelo y deflexión balística.
-    - Anillos de enganche *Radar Lock* con telemetría de distancia y velocidad de aproximación.
-    - Cintas tácticas de rumbo militar ($000^\circ - 360^\circ$), velocidad (KTS) y altitud (FT).
-    - Conmutable con la tecla `H`.
-- **Sintetizador de Audio Militar Procedural en Memoria (`SintetizadorAudioTactico.cs`)**:
-  - Generación en tiempo real de formas de onda PCM mono 16-bit 22.05kHz (RIFF WAVE) 100% nativo C# sin archivos ni librerías externas.
-  - Efectos sintetizados: ráfaga de cañón rotativo Vulcan 20mm, ignición y aceleración de misiles AGM-158/AIM-120, explosiones subsónicas con saturación analógica, alertas tácticas de radar lock, impacto metálico y estampido sónico (*sonic boom*).
-  - Conmutable con la tecla `M`.
-- **Evolución Cinemática de la Pantalla de Carga (`PantallaCarga.cs`)**:
-  - Cintas ondulantes de aurora austral estratosférica en cian, esmeralda y violeta sobre la cordillera andina.
-  - Partículas de viento andino de gran altitud (cristales de hielo y polvo estelar) en deriva horizontal continua.
-  - Terminal de diagnóstico de aviónica militar con códigos de telemetría en tiempo real.
-  - Estampido sónico procedural al confirmar el despegue.
+### Versión 5.1.0 — Pulido de Jugabilidad Profesional (Versión Actual)
+- **10 mapas distintos (`escenarios.js`)**: antes los 10 niveles eran el mismo valle con un río, solo recoloreado (los dos niveles de cada zona eran idénticos). Ahora cada nivel tiene relieve, agua, decoración, clima, iluminación y obstáculos propios; las dos fases de cada zona comparten temática pero nunca diseño:
 
-### Versión 3.3.0
-- **Pantalla de Carga e Introducción Táctica Cinematográfica (`PantallaCarga.cs`)**:
-  - Renderizado a 60 FPS con paralaje multicapa: cielo nocturno andino, constelaciones parpadeantes, siluetas de montañas, nubes en desplazamiento y emblema del Cóndor con barrido de radar.
-  - Flyby dinámico de cazas B-2 Spirit y F-35A con estelas de condensación vectoriales.
-  - Barra de progreso con gradiente cian/azul, bitácora de telemetría de subsistemas en vivo y rotación de consejos tácticos de combate.
-  - Transición cinemática suave (fade-in / fade-out) y soporte para cancelación (`Escape`).
-- **Motor de Carga y Precalentamiento en Segundo Plano (`CargadorJuego.cs`)**:
-  - Pipeline asíncrono con 7 etapas ponderadas: configuración de latencia de GC (`SustainedLowLatency`), rasterización paralela de sprites 4x SSAA, paleta GDI+, pre-renderizado del fondo estratosférico, precalentamiento JIT de bucles críticos (física, colisiones, serialización), verificación de socket UDP y compactación final del LOH.
-  - Adaptación automática de resolución de pantalla según área de trabajo del monitor (`ConfiguracionPantalla`).
-- **Optimización Cero Asignaciones GDI+ (`RecursosGraficosHud.cs`)**:
-  - Reutilización estática de brochas, plumas, fuentes y textura de cielo PArgb en el bucle a 60 FPS de `VentanaCombateTactico`, eliminando la presión sobre el Garbage Collector en combate.
-- **Rasterización Multihilo Paralela (`CacheSpritesAeronaves.cs`)**:
-  - Renderizado en paralelo (`Parallel.ForEach`) con reporte de progreso en tiempo real (`Action<int, int, string>`), reduciendo el tiempo de inicialización en CPUs multinúcleo.
+  | Nivel | Mapa | Ambientación |
+  | :--- | :--- | :--- |
+  | 1 | Valle Sagrado | Andenes incas, campos de cultivo, totorales y chullpas · amanecer |
+  | 2 | Lago Titicaca | Lago abierto con islas flotantes de los Uros y balsas de totora · atardecer |
+  | 3 | Cañón de la Tormenta | Paredes de roca estratificada, rápidos, lluvia y relámpagos |
+  | 4 | Ojo del Ciclón | Llanura agrietada, mesas y chimeneas de hadas, tormenta eléctrica nocturna con rayos |
+  | 5 | Glaciar Austral | Campo de hielo con grietas, río congelado, agujas de hielo y nieve |
+  | 6 | Fiordo de la Aurora | Mar oscuro con témpanos e icebergs, acantilados, torres con faros y aurora polar |
+  | 7 | Río de Magma | Basalto, río de lava, volcanes humeantes con cráteres incandescentes y brasas |
+  | 8 | Caldera del Averno | Lago de lava con islas de roca, fuentes de lava, ceniza y erupciones periódicas |
+  | 9 | Órbita Baja | Planeta con nubes en paralaje, satélites y chatarra espacial |
+  | 10 | Trinchera Apu-Supay | Trinchera metálica con franjas luminosas, conductos de energía y luces de alerta |
 
-### Versión 3.2.0
-- **Corrección Crítica de Controles en Arranque**:
-  - Resuelto el bug que impedía moverse al iniciar si no se disparaba previamente (`Enter`).
-  - Se eliminaron controles de entrada de texto del lienzo de combate que robaban el foco.
-  - Se implementó captura nativa de mensajes de teclado en `WndProc` (`WM_KEYDOWN` y `WM_KEYUP`), `ProcessDialogKey` y `IsInputKey` en `LienzoTactico`, asegurando movimiento fluido inmediato desde el tick 0.
-- **Arquitectura Modular de Subventanas (`CondorTactico.UI`)**:
-  - Creación de subventanas dedicadas: `VentanaConfiguracionRed`, `VentanaAjustesMision`, `VentanaReporteMetricas` y `VentanaAcercaDe`.
-  - Barra de herramientas superior simplificada con botones desacoplados (`TabStop = false`).
-- **Limpieza y Optimización de Documentación**:
-  - Consolidación de la memoria técnica ágil en este `README.md`, eliminando archivos `.md` redundantes del repositorio para mantener el árbol limpio y de alto valor informativo.
+  Los meteoros también cambian con el mapa (roca, hielo, lava o chatarra), los escenarios se construyen una sola vez y se reutilizan, y la decoración usa instanciado (una llamada de dibujo por tipo y sector).
+- **Rediseño completo de la interfaz**: pantalla de inicio con porcentaje y consejos; menú principal con una acción principal clara (*Jugar*, que indica la siguiente misión) y el resto como navegación secundaria; ventanas con pestañas para campaña (misiones con la franja visual de cada mapa), multijugador, hangar, tienda (indica cuándo no alcanzan las monedas), progreso (rango, logros y estadísticas) y ajustes (juego, audio, gráficos y controles, con un único botón *Guardar*); pausa y resultados con estadísticas y recompensas; HUD reorganizado; cartel con el nombre del mapa al empezar cada misión; iconos lineales coherentes; textos breves y sin mayúsculas permanentes; *Esc* cierra ventanas.
+- **Multijugador rehecho de punta a punta** (`interfaz.js`, `motor3d.js`, `RedClienteServidor.cs`, `VentanaJuego3D.cs`):
+  - **Sala de espera real**: cada piloto anuncia cada segundo su avión, pintura, equipo y si está listo; quien deja de responder 6 s sale de la lista. Antes la sala mostraba un anfitrión ficticio y no se transmitía el avión ni el color.
+  - **Elección de avión y pintura** entre los que tienes, con ficha comparativa (velocidad, agilidad, blindaje, potencia); **equipo A/B** en 2 vs 2; **mapa** (cualquiera de los 10) que elige el anfitrión y ven todos. Cambiar algo anula el «listo», como en cualquier sala.
+  - **Solo el anfitrión empieza**, y únicamente cuando hay pilotos suficientes, todos listos y equipos equilibrados; el botón explica qué falta. Los invitados reciben la orden y el mapa.
+  - **Pilotos IA solo para practicar**: se pueden añadir cuando no hay humanos y se retiran solos si entra uno.
+  - **Combate sincronizado**: rivales remotos con su avión y pintura, derribables y con barra de vida; los impactos PvP y los enemigos abatidos en cooperativo se transmiten; el duelo ya no se ganaba al instante ni metía IA si había un rival humano.
+  - **Salir de verdad**: abandonar la sala o la partida avisa a los demás y cierra la conexión; si el anfitrión cierra la sala, los invitados vuelven al buscador. Al terminar: *Volver a la sala* o *Salir de la sala* (sin «Reiniciar», que no tiene sentido en una partida compartida).
+  - **Red**: paquete ampliado (avión, pintura, listo, objetivo y daño; compatible con el formato anterior); en salas privadas el anfitrión ignora a quien no entró con la contraseña (antes solo se comprobaba en el JOIN); el anfitrión recibía cada paquete remoto dos veces (los impactos le hacían daño doble) y contaba su propia plaza dos veces en el anuncio LAN (una sala vacía de 1 vs 1 aparecía llena).
+  - **Nombre de piloto único** por defecto (`CÓNDOR-###`): con dos `CÓNDOR-01` en la misma sala los paquetes se confundían.
+  - **Verificado con el ejecutable real**: anfitrión manejado por depuración remota y un segundo piloto UDP simulado; 24/24 comprobaciones (avión y color visibles, inicio bloqueado/permitido, mapa y START recibidos, duelo contra el humano, impacto de 20 que resta exactamente 20, victoria, vuelta a la sala, desconexión y sala privada).
+- **Legibilidad de los disparos con teoría del color** (`escenarios.js` → `amenaza`, `motor3d.js`): antes todas las balas acababan viéndose blancas (el tone mapping ACES y la mezcla aditiva desaturaban el color), las enemigas rojas y naranjas se perdían sobre la lava y el cañón, y sobre la nieve desaparecían. Ahora:
+  - Cada mapa tiene **un único color de amenaza**, complementario de su tono dominante: magenta en el Valle, el Cañón y la Órbita (verdes, ocres y azules); bermellón en el Titicaca y el Glaciar; naranja rojizo en el Fiordo; amarillo en el Ciclón y la Trinchera (violetas); verde en el Río de Magma y la Caldera (rojos y naranjas). Todos los disparos enemigos y de rivales lo usan; los tipos se distinguen por forma y tamaño.
+  - **Contorno oscuro** bajo cada disparo enemigo: la luz aditiva no puede ser más oscura que el fondo, así que sobre nieve o cielos claros el contorno da el contraste de luminancia.
+  - Proyectiles **sin niebla ni tone mapping**: el tono llega puro a pantalla y no se funde con el horizonte.
+  - Los disparos propios y aliados usan el color de la pintura, salvo que se parezca al de la amenaza del mapa (menos de 55° en el círculo cromático): entonces pasan a cian, de modo que nunca se confunden con los enemigos.
+- **Tienda, hangar y logros coherentes**: ficha comparativa de cada avión en tienda y hangar, muestra de color de cada pintura, el F-22 (450 monedas) ya no viene regalado, lo equipado siempre está en el inventario, y los logros muestran su progreso (p. ej. 3/10 misiones, 0/5 de mejora).
+- **Adaptación a resoluciones y relaciones de aspecto**: escala tipográfica fluida y reglas para pantallas bajas, estrechas (4:3) y panorámicas (21:9). Verificado sin elementos fuera de pantalla en 820×512 (ventana mínima con escalado al 125 %), 1024×768, 1094×615, 1344×840 y 1536×864 px CSS. Respeta la preferencia de Windows de reducir animaciones.
+- **Resolución dinámica**: si la GPU no sostiene ~50 FPS, la resolución interna baja por pasos (hasta 70 %) y se recupera cuando sobra margen. Medido en una Intel UHD 630 integrada a 1600×900: de 33–47 FPS a 50–60 FPS en los 10 mapas; en la NVIDIA no llega a activarse.
+- **Física de vuelo con inercia y perfiles por avión (`motor3d.js` → `PERFILES_VUELO`)**: aceleración/frenado exponenciales, contravolante más rápido, límites blandos y alabeo/cabeceo/guiñada derivados de la velocidad real. El *F-35* es el más ágil, el *F-22* el más rápido y el *B-2* el más pesado (antes los cuatro se pilotaban igual).
+- **Tonel evasivo `Shift`**: maniobra de 360° con fotogramas de intangibilidad, recarga visible en el HUD y bonificación por roce de proyectiles.
+- **Cámara de persecución**: resorte críticamente amortiguado, anticipación en virajes, inclinación sutil, FOV dinámico y sacudida por *trauma* con ruido continuo (sustituye al temblor aleatorio por fotograma). Intensidad ajustable o desactivable.
+- **Gráficos**: sombras reales del sol sobre terreno y río (antes el mapa de sombras estaba activo pero ninguna luz proyectaba), estelas de condensación en las puntas de ala, líneas de velocidad, corriente animada del río, explosiones por capas (destello, bola de fuego, chispas balísticas y humo que se expande), humo en aeronaves dañadas y destello emisivo al recibir impacto.
+- **IA y justicia del combate**: los enemigos telegrafían cada disparo con un brillo de carga de 0.4 s y usan puntería predictiva parcial según dificultad y misión.
+- **Dificultad Fácil / Normal / Difícil**, **calidad gráfica Alta / Media / Baja** y **vibración de cámara** en *Configuración*.
+- **Audio**: bus maestro con compresor, capas de ruido filtrado para explosiones e impactos, zumbido continuo de turbinas que responde a la velocidad, alarma de casco crítico y sonido de tonel.
+- **HUD**: viñeta roja de daño y pulso de casco crítico, indicador de recarga del tonel.
+- **Soporte de mando** (Gamepad API, zona muerta analógica) y **pausa automática** al perder el foco.
+- **Rendimiento**: pool fijo de 600 partículas reutilizables (antes se creaba un material por partícula en cada explosión, estela de meteoro y destello), caché de nodos de efectos (antes `getObjectByName` recorría todo el modelo GLB varias veces por fotograma) y sin `preserveDrawingBuffer`. Medido: ~3.5 ms por fotograma en calidad Alta sobre una Intel UHD 630 integrada.
+- **Renders oficiales rehechos en Blender 5.2 Cycles** (`tools/GeneradorModelos/renderizar_estudio_cycles.py`): antes eran recortes de imágenes conceptuales con el fondo eliminado por umbral, y las variantes de cada modelo eran copias idénticas. Ahora se renderizan los modelos GLB reales del juego con iluminación de estudio (clave, relleno, dos contornos de color según el bando y cenital), HDRI de estudio, líneas de panel y desgaste procedurales, pintura satinada, sombra de contacto, resplandor en el plasma y fondo transparente:
+  - `*_Render_UltraHD.png`: vista cenital ortográfica, proa arriba, 2048 px.
+  - `*_Render_Game.png` y `F35_Render_Rival.png`: sprite de juego de 512 px (el rival con pintura carmesí).
+  - `*_Render_3D_Top.png`: plano heroico en 3/4.
+  - `Flota_Showcase.png`: alineación de la flota del jugador.
+  - Para regenerarlos: `blender -b --factory-startup --python tools/GeneradorModelos/renderizar_estudio_cycles.py -- [modelos] [--calidad final|prueba]`.
+- **Arranque optimizado y aceleración por GPU dedicada**:
+  - La pantalla de inicio ahora **carga el juego de verdad** (antes era un temporizador fijo mientras los modelos seguían cargando de fondo y los shaders se compilaban al despegar): texturas, los 12 modelos GLB y las fuentes en paralelo; construcción de escenas; y **precompilación de todos los shaders en la GPU**, incluidas sombras, partículas y efectos, dibujando una muestra de cada elemento fuera de pantalla. Resultado: sin tirones al entrar al hangar, al despegar ni en la primera explosión. La barra refleja el progreso real y muestra la GPU en uso.
+  - **GPU dedicada en portátiles híbridos**: detección por DXGI y `--use-adapter-luid` en WebView2 (verificado: WebGL corre en la NVIDIA GeForce GTX 1050 en lugar de la Intel UHD 630). Además, la GPU dedicada se **despierta en paralelo** desde C# mientras WebView2 se inicializa (en portátiles Optimus está apagada hasta su primer uso): la creación del contexto WebGL bajó de ~950 ms a ~420 ms.
+  - **SmartScreen desactivado para el host local**: WebView2 consultaba en línea la reputación de `condor.local` en cada arranque y retrasaba ~2,3 s la carga de la página (los scripts quedaban listos a los ~2,4 s; ahora a los ~0,13 s).
+  - **Resultado medido** (arranque en caliente, NVIDIA GTX 1050, desde que Windows lanza el proceso hasta el menú con todo precargado): **de ~5,2 s a ~2,5 s**, con los shaders ya compilados y sin tirones posteriores.
+  - Opciones de WebView2 revisadas: se retiró `--disable-gpu-driver-bug-workarounds` (desactivaba las correcciones de Chromium para drivers defectuosos y podía provocar cuelgues o artefactos) y otras opciones obsoletas; se desactivó la detección de oclusión de Windows, que podía frenar el renderizado; sin zoom, gestos ni atajos de navegador (F5, Ctrl+R...).
+  - La pantalla de inicio se pinta antes de inicializar el motor, y la carga nunca se detiene aunque la ventana esté minimizada.
+  - El estado de red se enviaba al motor cada 80 ms enumerando todas las interfaces de red de Windows; ahora la IP se cachea y solo se envía cuando algo cambia (o como latido cada segundo).
+  - `RollForward=Major`: el juego arranca aunque el equipo solo tenga un runtime de .NET más reciente que el 8.
+- **Limpieza del proyecto**: se eliminó la herramienta externa de capturas (`CapturadorRemoto`) y todos sus ganchos (API de depuración en `motor3d.js`, registro de errores en `index.html`, rutas en los generadores y `.gitignore`); el motor 2D heredado de WinForms (≈35 archivos C# que ya no se ejecutaban porque el juego solo abre `VentanaJuego3D`); las copias duplicadas de `assets/` en la raíz; las imágenes conceptuales, sprites y texturas que el juego no carga; y los scripts generadores obsoletos o que dependían de carpetas temporales externas. El juego conserva exactamente los recursos que usa (12 modelos GLB, 4 texturas, fuentes y logo). Todo lo eliminado sigue disponible en el historial de git (commit `c4a1a5f`).
+- **Correcciones**:
+  - El choque con meteoro causaba derrota instantánea incluso con *Escudo Invencible* o nave de reserva; ahora causa daño masivo coherente (arrasa el escudo y gran parte del casco) y respeta la invulnerabilidad.
+  - Al reintentar desde el checkpoint del Jefe Final, derrotarlo reanudaba las oleadas en lugar de completar la misión.
+  - Tras derrotar al último enemigo, los proyectiles enemigos restantes podían convertir una victoria en derrota; ahora se desintegran durante una pausa cinemática de victoria (cámara lenta al derribar al jefe).
+  - Los choques con enemigos teletransportaban al jugador; ahora aplican un impulso físico.
+  - El logro *Héroe del Cóndor* (completar las 10 misiones) se otorgaba al terminar la misión 5, y el contador de estrellas indicaba "de 15" en lugar de "de 30".
+  - El logro *Avión mejorado* se otorgaba al empezar sin comprar nada, y *Vuelo con amigos* nunca se otorgaba.
+  - El pulso de la lava se activaba en el nivel 4 (tormenta) en lugar de en los niveles volcánicos.
 
-### Versión 3.1.0
-- **Identidad Oficial "Cóndor Táctico"**:
-  - Renombramiento integral de ensamblados, clases y solución a `CondorTactico`.
-  - Subsistema de streaming de recursos asíncrono en segundo plano (`GestorRecursosAsincrono`) sobre canales `System.Threading.Channels` con política LRU.
+### Versión 5.0.0 — Edición 3D
+- **Salto Completo a Gráficos 3D en Tiempo Real (`motor3d.js` + `VentanaJuego3D.cs`)**:
+  - Integración de **Three.js WebGL 2.0** acelerado por hardware dentro de **Microsoft WebView2** en `.NET 8.0`.
+  - **3 Aviones Esculpidos en 3D**: *Cóndor Dorado X* (inspirado en el logo oficial con alas invertidas y detalles de oro), *Caza F-35 Relámpago* y *Bombardero B-2 Espíritu*, con cabinas de cristal reflectante, misiles bajo las alas y conos de postcombustión en 3D.
+  - **Hangar 3D Interactivo en el Menú Principal**: Cámara orbital alrededor de una plataforma circular iluminada donde el jugador inspecciona su avión 3D y cambia de modelo o pintura en tiempo real.
+  - **5 Mundos 3D y Jefes Finales Colosales** (ampliados a 10 mapas distintos en la v5.1.0): *Valle del Titicaca*, *Cañón de la Tormenta*, *Glaciar Austral*, *Volcán en Erupción* y *Fortaleza Espacial*, con montañas 3D, agua/lava animada, nubes volumétricas y 5 Jefes Finales gigantes en 3D.
+- **Integración del Emblema Oficial (`logo.png`)**:
+  - Procesado con fondo transparente alfa e integrado en la Pantalla de Introducción, la cabecera del Menú Principal y el icono nativo de la ventana de Windows.
+- **Diseño 100% Intuitivo para Cualquier Persona (Cero Tecnicismos)**:
+  - Se eliminaron todos los términos técnicos internos, reemplazándolos por explicaciones claras, amigables y bien organizadas en español para todas las edades.
 
-### Versión 3.0.0
-- **Reingeniería OOP, Big-O y Red**:
-  - Incorporación del bombardero furtivo B-2 Spirit AF 82-1071 con 4x SSAA.
-  - Grilla espacial hash $\mathcal{O}(N+K)$ reduciendo en más del 85% las comparaciones geométricas.
-  - Arquitectura Cliente-Servidor UDP en tiempo real.
-  - Motor de profiling en vivo (`F3` / `F4`).
+### Versiones Anteriores (v3.0.0 – v3.4.0)
+> El motor 2D de estas versiones se retiró en la v5.1.0. Para consultarlo sin tocar tu copia de trabajo: `git worktree add ../CondorTactico-2D c4a1a5f`.
+
+- **v3.4.0**: Motor de FX cinemáticos (`EfectosVisualesCombate.cs`), HUD militar holográfico de 5ª generación (`HudTacticoMilitar.cs`) y sintetizador de audio procedural PCM en memoria (`SintetizadorAudioTactico.cs`).
+- **v3.3.0**: Pantalla de carga e introducción táctica a 60 FPS (`PantallaCarga.cs`), pipeline de precalentamiento asíncrono (`CargadorJuego.cs`) y rasterización paralela (`CacheSpritesAeronaves.cs`).
+- **v3.2.0**: Corrección definitiva de controles desde el arranque (`WndProc`/`ProcessDialogKey`) y subventanas modulares.
+- **v3.0.0 – v3.1.0**: Modelo vectorial B-2 Spirit AF 82-1071 con 4x SSAA, grilla espacial hash $\mathcal{O}(N+K)$, streaming asíncrono con LRU (`GestorRecursosAsincrono.cs`) y profiling en vivo (`ProfilerMotor.cs`).
 
 ---
 
