@@ -5,8 +5,7 @@ CÓNDOR TÁCTICO 3D - ASSETS DE ALTA FIDELIDAD
 Genera:
 1. Textura de roca basáltica con fisuras de magma incandescente para el meteorito.
 2. Mapa de normales tangenciales (RGB) para relieve rocoso 3D hiperrealista.
-3. Texturas de camuflaje stealth militar para F-22, F-35 y B-2 Spirit.
-4. Sprites de partículas suaves (humo volumétrico y chispas de plasma) para explosiones.
+3. Sprites de partículas suaves (humo volumétrico y chispas de plasma) para explosiones.
 =============================================================================
 """
 
@@ -129,50 +128,6 @@ def generar_textura_y_normales_meteoro(directorio_salida):
     img_normal.save(ruta_normal, "PNG", optimize=True)
     print(f"  [OK] Guardado: {ruta_normal}")
 
-def generar_texturas_camuflaje_aeronaves(directorio_salida):
-    print("-> Generando texturas de camuflaje y paneles stealth para F-22, F-35 y B-2...")
-    tamano = 1024
-    
-    # --- F-22 Raptor: Camuflaje bi-tono de superioridad aérea y bordes RAM ---
-    img_f22 = Image.new('RGB', (tamano, tamano), (75, 82, 92))
-    draw_f22 = ImageDraw.Draw(img_f22)
-    
-    # Manchas de camuflaje oscuro en fuselaje y alas
-    np.random.seed(101)
-    for _ in range(12):
-        bx = np.random.randint(200, 824)
-        by = np.random.randint(200, 824)
-        rx = np.random.randint(60, 160)
-        ry = np.random.randint(80, 220)
-        draw_f22.ellipse([bx - rx, by - ry, bx + rx, by + ry], fill=(52, 58, 66))
-    
-    img_f22 = img_f22.filter(ImageFilter.GaussianBlur(radius=18))
-    draw_f22 = ImageDraw.Draw(img_f22)
-    
-    # Líneas de paneles stealth y bahías de armas (RAM tape)
-    for x in range(150, 874, 80):
-        draw_f22.line([(x, 100), (x, 924)], fill=(110, 118, 130), width=2)
-    for y in range(200, 824, 90):
-        draw_f22.line([(150, y), (874, y)], fill=(110, 118, 130), width=2)
-        
-    ruta_f22 = os.path.join(directorio_salida, "textura_camuflaje_f22.png")
-    img_f22.save(ruta_f22, "PNG", optimize=True)
-    print(f"  [OK] Guardado: {ruta_f22}")
-
-    # --- B-2 Spirit: Revestimiento absorbente de radar carbón mate uniforme ---
-    img_b2 = Image.new('RGB', (tamano, tamano), (28, 30, 34))
-    draw_b2 = ImageDraw.Draw(img_b2)
-    
-    # Paneles facetados serrados en bordes
-    for i in range(12):
-        offset = i * 40
-        draw_b2.polygon([(512, 120 + offset), (450 + offset // 2, 400 + offset), (574 - offset // 2, 400 + offset)], outline=(42, 45, 52), fill=(32, 34, 38))
-        
-    img_b2 = img_b2.filter(ImageFilter.GaussianBlur(radius=2))
-    ruta_b2 = os.path.join(directorio_salida, "textura_camuflaje_b2.png")
-    img_b2.save(ruta_b2, "PNG", optimize=True)
-    print(f"  [OK] Guardado: {ruta_b2}")
-
 def generar_sprites_particulas(directorio_salida):
     print("-> Generando sprites de partículas suaves (humo y chispas)...")
     tamano = 256
@@ -215,9 +170,9 @@ def generar_sprites_particulas(directorio_salida):
     print(f"  [OK] Guardado: {ruta_chispa}")
 
 if __name__ == '__main__':
-    directorio = os.path.abspath(r"CondorTactico\wwwroot\assets\texturas")
+    raiz = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+    directorio = os.path.join(raiz, "CondorTactico", "wwwroot", "assets", "texturas")
     asegurar_directorio(directorio)
     generar_textura_y_normales_meteoro(directorio)
-    generar_texturas_camuflaje_aeronaves(directorio)
     generar_sprites_particulas(directorio)
     print("\n¡Todas las texturas y recursos de alta fidelidad fueron generados exitosamente!")

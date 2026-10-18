@@ -21,9 +21,6 @@ window.Motor3D = (function () {
     // Grupo del Mundo 3D de Combate (Relieve Procedural Continuo, Río y Estructuras)
     let grupoMundoCombate = null;
     let chunksTerreno = [];
-    let mallaRio = null;
-    let estructurasEscenario3D = [];
-    let nubes3D = [];
     let ondasExpansivas3D = [];
     let nivelActivoCombate = 1;
 
@@ -49,7 +46,7 @@ window.Motor3D = (function () {
     const CONFIG_NIVELES_CAMPANA = {
         // MAPA 1: VALLE DEL TITICACA (NIVELES 1 Y 2)
         1: {
-            nombreZona: 'Valle del Titicaca - Fase I',
+            nombreZona: 'Valle Sagrado',
             duracionObjetivo: 150,
             totalOleadas: 10,
             velocidadTerreno: 24,
@@ -60,7 +57,7 @@ window.Motor3D = (function () {
             jefeNombre: 'COMANDANTE KUNTUR-I'
         },
         2: {
-            nombreZona: 'Valle del Titicaca - Fase II',
+            nombreZona: 'Lago Titicaca',
             duracionObjetivo: 150,
             totalOleadas: 10,
             velocidadTerreno: 25,
@@ -73,7 +70,7 @@ window.Motor3D = (function () {
 
         // MAPA 2: CAÑÓN DE LA TORMENTA (NIVELES 3 Y 4)
         3: {
-            nombreZona: 'Cañón de la Tormenta - Fase I',
+            nombreZona: 'Cañón de la Tormenta',
             duracionObjetivo: 150,
             totalOleadas: 10,
             velocidadTerreno: 26,
@@ -84,7 +81,7 @@ window.Motor3D = (function () {
             jefeNombre: 'COMANDANTE TEMPESTAD'
         },
         4: {
-            nombreZona: 'Cañón de la Tormenta - Fase II',
+            nombreZona: 'Ojo del Ciclón',
             duracionObjetivo: 150,
             totalOleadas: 10,
             velocidadTerreno: 28,
@@ -97,7 +94,7 @@ window.Motor3D = (function () {
 
         // MAPA 3: GLACIAR AUSTRAL (NIVELES 5 Y 6)
         5: {
-            nombreZona: 'Glaciar Austral - Fase I',
+            nombreZona: 'Glaciar Austral',
             duracionObjetivo: 150,
             totalOleadas: 10,
             velocidadTerreno: 29,
@@ -108,7 +105,7 @@ window.Motor3D = (function () {
             jefeNombre: 'VANGUARDIA ÁRTICA ILLIMANI'
         },
         6: {
-            nombreZona: 'Glaciar Austral - Fase II',
+            nombreZona: 'Fiordo de la Aurora',
             duracionObjetivo: 150,
             totalOleadas: 10,
             velocidadTerreno: 31,
@@ -121,7 +118,7 @@ window.Motor3D = (function () {
 
         // MAPA 4: VOLCÁN EN ERUPCIÓN (NIVELES 7 Y 8)
         7: {
-            nombreZona: 'Volcán en Erupción - Fase I',
+            nombreZona: 'Río de Magma',
             duracionObjetivo: 150,
             totalOleadas: 10,
             velocidadTerreno: 32,
@@ -132,7 +129,7 @@ window.Motor3D = (function () {
             jefeNombre: 'CAZA ÍGNEO QUIMERA'
         },
         8: {
-            nombreZona: 'Volcán en Erupción - Fase II',
+            nombreZona: 'Caldera del Averno',
             duracionObjetivo: 150,
             totalOleadas: 10,
             velocidadTerreno: 34,
@@ -145,7 +142,7 @@ window.Motor3D = (function () {
 
         // MAPA 5: FORTALEZA ESPACIAL (NIVELES 9 Y 10)
         9: {
-            nombreZona: 'Fortaleza Espacial - Fase I',
+            nombreZona: 'Órbita Baja',
             duracionObjetivo: 150,
             totalOleadas: 10,
             velocidadTerreno: 35,
@@ -156,7 +153,7 @@ window.Motor3D = (function () {
             jefeNombre: 'DREADNOUGHT CENTINELA APU'
         },
         10: {
-            nombreZona: 'Fortaleza Espacial - Fase II',
+            nombreZona: 'Trinchera Apu-Supay',
             duracionObjetivo: 150,
             totalOleadas: 10,
             velocidadTerreno: 38,
@@ -199,6 +196,8 @@ window.Motor3D = (function () {
         recursosCompartidos3D.geomAnilloStasis = new THREE.TorusGeometry(1.55, 0.055, 8, 28);
         recursosCompartidos3D.geomAnilloStasis.rotateX(Math.PI / 2);
         recursosCompartidos3D.matBlancoPuro = new THREE.MeshBasicMaterial({ color: 0xffffff });
+        // Núcleo de los proyectiles: sin niebla (no se funde con el horizonte)
+        recursosCompartidos3D.matNucleoProyectil = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
         recursosCompartidos3D.matStasisEMP = new THREE.MeshBasicMaterial({
             color: 0x00e5ff,
             transparent: true,
@@ -223,6 +222,64 @@ window.Motor3D = (function () {
             });
         }
         return recursosCompartidos3D.cacheMaterialesGlow[clave];
+    }
+
+    // Materiales de proyectil: sin niebla ni tone mapping, para que el tono llegue puro a pantalla
+    // (antes el ACES los desaturaba hasta verse blancos y la niebla los teñía con el color del mapa)
+    function obtenerMaterialProyectil(colorHex, opacidad) {
+        asegurarRecursosCompartidos3D();
+        const cache = recursosCompartidos3D.cacheMaterialesProyectil || (recursosCompartidos3D.cacheMaterialesProyectil = {});
+        const clave = `${colorHex}_${opacidad}`;
+        if (!cache[clave]) {
+            cache[clave] = new THREE.MeshBasicMaterial({
+                color: colorHex, transparent: true, opacity: opacidad, blending: THREE.AdditiveBlending,
+                depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false
+            });
+        }
+        return cache[clave];
+    }
+
+    // Contorno oscuro (mezcla normal) bajo los disparos enemigos: la luz aditiva no puede ser más oscura
+    // que el fondo, así que sobre nieve o cielos claros solo el contorno aporta contraste de luminancia
+    function obtenerMaterialContorno(colorHex) {
+        asegurarRecursosCompartidos3D();
+        const cache = recursosCompartidos3D.cacheMaterialesContorno || (recursosCompartidos3D.cacheMaterialesContorno = {});
+        if (!cache[colorHex]) {
+            const c = new THREE.Color(colorHex).multiplyScalar(0.16);
+            cache[colorHex] = new THREE.MeshBasicMaterial({
+                color: c, transparent: true, opacity: 0.62, depthWrite: false, fog: false, toneMapped: false
+            });
+        }
+        return cache[colorHex];
+    }
+
+    // ------------------------------------------------------------------------
+    // TEORÍA DEL COLOR DE LOS DISPAROS
+    // Cada mapa define un único color de amenaza, complementario de su tono dominante
+    // (escenarios.js → amenaza). Todos los disparos enemigos lo usan, de modo que el
+    // jugador aprende "este color = peligro" y lo distingue del paisaje. Los disparos
+    // propios y aliados nunca comparten tono con la amenaza.
+    // ------------------------------------------------------------------------
+    const COLOR_AMENAZA_DEFECTO = 0xff2bd6;
+    const COLOR_DISPARO_SEGURO = 0x00e5ff;
+
+    function colorAmenazaActual() {
+        return (escenarioActivo && escenarioActivo.colorAmenaza) || COLOR_AMENAZA_DEFECTO;
+    }
+
+    function tonoGrados(colorHex) {
+        const hsl = { h: 0, s: 0, l: 0 };
+        new THREE.Color(colorHex).getHSL(hsl);
+        return { h: hsl.h * 360, s: hsl.s };
+    }
+
+    // Color de un disparo amistoso: el de la pintura, salvo que se parezca a la amenaza del mapa
+    function colorDisparoAmistoso(colorHex) {
+        const a = tonoGrados(colorAmenazaActual());
+        const b = tonoGrados(colorHex);
+        const dif = Math.abs(a.h - b.h);
+        const distancia = Math.min(dif, 360 - dif);
+        return (b.s > 0.25 && distancia < 55) ? COLOR_DISPARO_SEGURO : colorHex;
     }
 
     function liberarMallaTemporal(obj, descartarMaterialClonado = false) {
@@ -338,6 +395,7 @@ window.Motor3D = (function () {
     let temporizadorSuministroMulti = 8.0;
     let remotosRed = {};
     let contadorIdEnemigo = 1;
+    let configMultijugador = null;
     let tiempoUltimoEnvioRed = 0;
 
     // Entrada de usuario (Teclado + Ratón)
@@ -508,6 +566,9 @@ window.Motor3D = (function () {
             } else if (tipo === 'dano_jugador') {
                 rafagaRuido(now, 0.22, vol * 0.95, 'bandpass', 1400, 260, 1.2);
                 tipo = 'peligro';
+            } else if (tipo === 'trueno') {
+                rafagaRuido(now, 2.2, vol * 1.15, 'lowpass', 700, 45, 0.5);
+                return;
             } else if (tipo === 'maniobra') {
                 rafagaRuido(now, 0.42, vol * 0.7, 'bandpass', 500, 2600, 1.6);
                 return;
@@ -639,99 +700,23 @@ window.Motor3D = (function () {
     // RECURSOS DE TEXTURAS PBR, ENTORNO HDR PROCEDURAL Y RELIEVE GEOLÓGICO
     // ========================================================================
     const cargadorTexturas = new THREE.TextureLoader();
+    const promesasTexturas = [];
+    function cargarTexturaJuego(ruta) {
+        let resolver;
+        promesasTexturas.push(new Promise(r => { resolver = r; }));
+        // Un fallo de carga no bloquea el arranque: el material queda sin mapa
+        return cargadorTexturas.load(ruta, () => resolver(), undefined, () => resolver());
+    }
     const texturasJuego = {
-        meteoroRoca: cargadorTexturas.load('assets/texturas/textura_meteoro_roca.png'),
-        meteoroNormal: cargadorTexturas.load('assets/texturas/textura_meteoro_normal.png'),
-        camuflajeF22: cargadorTexturas.load('assets/texturas/textura_camuflaje_f22.png'),
-        camuflajeB2: cargadorTexturas.load('assets/texturas/textura_camuflaje_b2.png'),
-        particulaHumo: cargadorTexturas.load('assets/texturas/particula_humo.png'),
-        particulaChispa: cargadorTexturas.load('assets/texturas/particula_chispa.png')
+        meteoroRoca: cargarTexturaJuego('assets/texturas/textura_meteoro_roca.png'),
+        meteoroNormal: cargarTexturaJuego('assets/texturas/textura_meteoro_normal.png'),
+        particulaHumo: cargarTexturaJuego('assets/texturas/particula_humo.png'),
+        particulaChispa: cargarTexturaJuego('assets/texturas/particula_chispa.png')
     };
     texturasJuego.meteoroRoca.wrapS = THREE.RepeatWrapping;
     texturasJuego.meteoroRoca.wrapT = THREE.RepeatWrapping;
     texturasJuego.meteoroNormal.wrapS = THREE.RepeatWrapping;
     texturasJuego.meteoroNormal.wrapT = THREE.RepeatWrapping;
-
-    // Generador de Textura Geológica de Alta Definición para el Terreno (Sin estiramiento ni ruido visual, 100% Seamless C^∞)
-    function obtenerTexturaGeologicaBioma(nivel) {
-        const bioma = Math.max(1, Math.min(5, Math.ceil(nivel / 2)));
-        if (recursosCompartidos3D.cacheTexturasTerreno[bioma]) {
-            return recursosCompartidos3D.cacheTexturasTerreno[bioma];
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = 512;
-        canvas.height = 512;
-        const ctx = canvas.getContext('2d');
-
-        // Fondo base equilibrado para multiplicar con los Vertex Colors sin sobreexposición
-        ctx.fillStyle = '#8494a6';
-        ctx.fillRect(0, 0, 512, 512);
-
-        const OMEGA_TEX = (Math.PI * 2.0) / 512.0;
-
-        // Estratos geológicos periódicos continuos de alto contraste (sin costuras ni saltos de fase en 0 y 512)
-        for (let y = 0; y < 512; y += 8) {
-            const variacion = Math.sin(y * OMEGA_TEX * 4.0) * 7.0 + Math.cos(y * OMEGA_TEX * 8.0) * 3.5;
-            ctx.strokeStyle = (y % 32 === 0)
-                ? 'rgba(10, 18, 30, 0.34)'
-                : 'rgba(22, 34, 48, 0.18)';
-            ctx.lineWidth = (y % 32 === 0) ? 1.6 : 1.0;
-            ctx.beginPath();
-            for (let x = 0; x <= 512; x += 16) {
-                const offset = Math.sin(x * OMEGA_TEX * 3.0 + y * OMEGA_TEX * 2.0) * 5.0
-                    + Math.cos(x * OMEGA_TEX * 6.0 - y * OMEGA_TEX * 4.0) * 2.5 + variacion;
-                if (x === 0) ctx.moveTo(x, y + offset);
-                else ctx.lineTo(x, y + offset);
-            }
-            ctx.stroke();
-        }
-
-        // Micro-fracturas de roca y facetas minerales periódicas (toroide de 512x512)
-        for (let i = 0; i < 240; i++) {
-            const rx = (i * 73) % 512;
-            const ry = (i * 137) % 512;
-            const rw = 8 + (i % 18);
-            const rh = 4 + (i % 10);
-            ctx.fillStyle = (i % 2 === 0) ? 'rgba(255, 255, 255, 0.07)' : 'rgba(8, 14, 24, 0.18)';
-            ctx.fillRect(rx, ry, rw, rh);
-            if (rx + rw > 512) ctx.fillRect(rx - 512, ry, rw, rh);
-            if (ry + rh > 512) ctx.fillRect(rx, ry - 512, rw, rh);
-            if (rx + rw > 512 && ry + rh > 512) ctx.fillRect(rx - 512, ry - 512, rw, rh);
-        }
-
-        // Detalle táctico sutil según bioma (100% armónico C^∞)
-        if (bioma === 4) {
-            // Venas volcánicas incandescentes que se cierran armónicamente sin discontinuidad en los bordes
-            ctx.strokeStyle = 'rgba(255, 110, 30, 0.28)';
-            ctx.lineWidth = 2.4;
-            for (let v = 0; v < 12; v++) {
-                ctx.beginPath();
-                const vx0 = (v * 42.66) % 512;
-                const faseV = v * 1.618;
-                for (let vy = 0; vy <= 512; vy += 16) {
-                    const despX = Math.sin(vy * OMEGA_TEX * 2.0 + faseV) * 14.0
-                        + Math.sin(vy * OMEGA_TEX * 4.0 + faseV * 2.0) * 6.0;
-                    if (vy === 0) ctx.moveTo(vx0 + despX, vy);
-                    else ctx.lineTo(vx0 + despX, vy);
-                }
-                ctx.stroke();
-            }
-        } else if (bioma === 5) {
-            // Retícula de fortaleza orbital
-            ctx.strokeStyle = 'rgba(0, 220, 255, 0.18)';
-            ctx.lineWidth = 1;
-            for (let g = 0; g < 512; g += 64) {
-                ctx.strokeRect(g, 0, 64, 512);
-            }
-        }
-
-        const tex = new THREE.CanvasTexture(canvas);
-        tex.wrapS = THREE.RepeatWrapping;
-        tex.wrapT = THREE.RepeatWrapping;
-        tex.repeat.set(6, 6);
-        recursosCompartidos3D.cacheTexturasTerreno[bioma] = tex;
-        return tex;
-    }
 
     // Generador de Mapa de Entorno PBR (PMREM) calibrado para reflejos metálicos nítidos sin lavar los colores base
     function configurarEntornoReflejosPBR() {
@@ -1077,42 +1062,6 @@ window.Motor3D = (function () {
     }
 
     // ========================================================================
-    // TEXTURA DE CORRIENTE DEL RÍO (FLUJO ANIMADO SIN COSTURAS)
-    // ========================================================================
-    let texturaCorrienteRio = null;
-
-    function obtenerTexturaCorrienteRio() {
-        if (texturaCorrienteRio) return texturaCorrienteRio;
-        const c = document.createElement('canvas');
-        c.width = 128;
-        c.height = 256;
-        const ctx = c.getContext('2d');
-        ctx.fillStyle = '#c4d4e0';
-        ctx.fillRect(0, 0, 128, 256);
-        // Ondas alargadas periódicas (se repiten sin cortes en ambos ejes)
-        for (let i = 0; i < 70; i++) {
-            const x = (i * 37) % 128;
-            const y = (i * 91) % 256;
-            const largo = 18 + (i % 5) * 9;
-            ctx.strokeStyle = (i % 3 === 0) ? 'rgba(255,255,255,0.32)' : 'rgba(40,70,100,0.14)';
-            ctx.lineWidth = (i % 4 === 0) ? 2 : 1;
-            for (let dx = -128; dx <= 128; dx += 128) {
-                for (let dy = -256; dy <= 256; dy += 256) {
-                    ctx.beginPath();
-                    ctx.moveTo(x + dx, y + dy);
-                    ctx.quadraticCurveTo(x + dx + 4, y + dy + largo * 0.5, x + dx, y + dy + largo);
-                    ctx.stroke();
-                }
-            }
-        }
-        texturaCorrienteRio = new THREE.CanvasTexture(c);
-        texturaCorrienteRio.wrapS = THREE.RepeatWrapping;
-        texturaCorrienteRio.wrapT = THREE.RepeatWrapping;
-        texturaCorrienteRio.repeat.set(2, 18);
-        return texturaCorrienteRio;
-    }
-
-    // ========================================================================
     // RETROALIMENTACIÓN DE IMPACTO EN AERONAVES (DESTELLO EMISIVO) Y CACHÉ DE NODOS
     // ========================================================================
     function obtenerNodosCacheados(root) {
@@ -1345,12 +1294,14 @@ window.Motor3D = (function () {
         }
     }
 
-    function precargarModelosGLB() {
+    // Descarga y procesa los 12 GLB en paralelo; resuelve siempre (un modelo fallido usa el respaldo procedural)
+    function precargarModelosGLB(alCargarModelo) {
         if (!cargadorGLTF) {
             console.warn('[GLTF Loader] THREE.GLTFLoader no está definido en tiempo de ejecución.');
-            return;
+            return Promise.resolve();
         }
-        Object.keys(rutasModelosGLB).forEach(id => {
+        const ids = Object.keys(rutasModelosGLB);
+        return Promise.all(ids.map(id => new Promise(resolve => {
             const ruta = rutasModelosGLB[id];
             cargadorGLTF.load(ruta, (gltf) => {
                 const modelo = gltf.scene;
@@ -1367,13 +1318,14 @@ window.Motor3D = (function () {
                     }
                 });
                 cacheModelosGLTF[id] = modelo;
-                if (id === jugador.modeloId && modoEscena === 'HANGAR') {
-                    actualizarNaveHangar3D(jugador.modeloId, jugador.colorSkin);
-                }
+                if (alCargarModelo) alCargarModelo(id, true);
+                resolve();
             }, undefined, (err) => {
                 console.warn('[GLTF Loader] Error al cargar ' + ruta + ':', err);
+                if (alCargarModelo) alCargarModelo(id, false);
+                resolve();
             });
-        });
+        })));
     }
 
     // ========================================================================
@@ -1505,6 +1457,7 @@ window.Motor3D = (function () {
                         node.material.emissive.setHex(0xff5500);
                         node.material.emissiveIntensity = 0.0;
                     }
+                    aplicarTinteMeteoro(node.material);
                 }
             });
             ast.name = 'rocaMeteoro';
@@ -1538,10 +1491,21 @@ window.Motor3D = (function () {
             emissiveIntensity: 0.0
         });
 
+        aplicarTinteMeteoro(matRoca);
         const roca = new THREE.Mesh(geom, matRoca);
         roca.name = 'rocaMeteoro';
         grupo.add(roca);
         return grupo;
+    }
+
+    function aplicarTinteMeteoro(material) {
+        const tinte = escenarioActivo && escenarioActivo.tinteMeteoro;
+        material.userData.emisivoBase = 0;
+        if (!tinte) return;
+        if (tinte.color) material.color.setHex(tinte.color);
+        if (tinte.emisivo && material.emissive) material.emissive.setHex(tinte.emisivo);
+        if (tinte.brillo) { material.emissiveIntensity = tinte.brillo; material.userData.emisivoBase = tinte.brillo; }
+        if (typeof tinte.metal === 'number') { material.metalness = tinte.metal; material.roughness = 0.45; }
     }
 
     function desplegarMeteoro3D(posXForzado = null, posZForzado = null) {
@@ -1586,6 +1550,8 @@ window.Motor3D = (function () {
 
         const elAlerta = document.getElementById('hud-alerta-peligro');
         if (elAlerta) {
+            const txtAlerta = document.getElementById('hud-alerta-peligro-txt');
+            if (txtAlerta) txtAlerta.textContent = (escenarioActivo && escenarioActivo.tinteMeteoro && escenarioActivo.tinteMeteoro.metal) ? 'Chatarra espacial en trayectoria' : 'Meteoro en trayectoria';
             elAlerta.classList.remove('oculta');
             clearTimeout(elAlerta._timer);
             elAlerta._timer = setTimeout(() => elAlerta.classList.add('oculta'), 1600);
@@ -1596,7 +1562,10 @@ window.Motor3D = (function () {
     // ========================================================================
     // INICIALIZACIÓN DEL MOTOR THREE.JS Y ESCENAS 3D
     // ========================================================================
+    const metricasInicializacion = {};
     function inicializar(canvasElement) {
+        let tSeccion = performance.now();
+        const medirSeccion = (nombre) => { const ahora = performance.now(); metricasInicializacion[nombre] = Math.round(ahora - tSeccion); tSeccion = ahora; };
         clock = new THREE.Clock();
         scene = new THREE.Scene();
         scene.background = new THREE.Color(0x040914);
@@ -1620,17 +1589,10 @@ window.Motor3D = (function () {
         renderer.toneMappingExposure = 0.96;
         renderer.shadowMap.enabled = true;
         renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-
-        try {
-            const gl = renderer.getContext();
-            const dbg = gl.getExtension('WEBGL_debug_renderer_info');
-            if (dbg) {
-                const gpu = gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL);
-                console.log('[Cóndor Táctico 3D] Tarjeta Gráfica Activa (GPU):', gpu);
-            }
-        } catch (e) { }
+        medirSeccion('initContextoWebGLMs');
 
         configurarEntornoReflejosPBR();
+        medirSeccion('initReflejosPBRMs');
 
         luzAmbiente = new THREE.HemisphereLight(0xd8ecff, 0x0e1826, 0.85);
         scene.add(luzAmbiente);
@@ -1658,16 +1620,18 @@ window.Motor3D = (function () {
         luzRellenoAeronaves.position.set(-18, 45, 12);
         scene.add(luzRellenoAeronaves);
 
-        precargarModelosGLB();
-
+        medirSeccion('initLucesMs');
         crearPoolParticulas();
         lineasVelocidad = crearLineasVelocidad();
         lineasVelocidad.visible = false;
         scene.add(lineasVelocidad);
         aplicarCalidadGrafica();
 
+        medirSeccion('initParticulasMs');
         construirEscenaHangar3D();
+        medirSeccion('initHangarMs');
         construirEscenaCombate3D(1);
+        medirSeccion('initEscenaCombateMs');
         activarModoHangar();
 
         configurarEventosEntrada();
@@ -1681,6 +1645,195 @@ window.Motor3D = (function () {
         bucleRenderizado();
     }
 
+    // ========================================================================
+    // PRECARGA REAL DEL JUEGO (PANTALLA DE INICIO) Y CALENTAMIENTO DE LA GPU
+    // ========================================================================
+    function obtenerInfoGpu() {
+        const info = { gpu: 'desconocida', fabricante: '', webgl2: false, maxTextura: 0, anisotropia: 0 };
+        try {
+            const gl = renderer.getContext();
+            info.webgl2 = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext;
+            info.maxTextura = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+            info.anisotropia = renderer.capabilities.getMaxAnisotropy();
+            const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+            if (dbg) {
+                info.gpu = gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL);
+                info.fabricante = gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL);
+            }
+        } catch (e) { }
+        return info;
+    }
+
+    // Nombre corto y legible de la GPU a partir de la cadena de ANGLE
+    function nombreGpuLegible(cadena) {
+        const limpia = (cadena || '').replace(/\((R|TM)\)/gi, '');
+        const m = /ANGLE \([^,]*,\s*(.+?)\s*(\(0x|Direct3D|,|$)/.exec(limpia);
+        return (m ? m[1] : limpia).trim();
+    }
+
+    // Cede el hilo hasta el próximo fotograma; con la ventana minimizada u oculta (sin requestAnimationFrame)
+    // continúa a los 100 ms para que la carga nunca se detenga
+    const esperarFotograma = () => new Promise(r => {
+        let hecho = false;
+        const fin = () => { if (!hecho) { hecho = true; r(); } };
+        requestAnimationFrame(fin);
+        setTimeout(fin, 100);
+    });
+
+    // Instancia una muestra de cada modelo, material y efecto del juego, la dibuja una vez fuera de pantalla
+    // (con sombras) y la descarta: los shaders quedan compilados y los buffers/texturas ya están en la GPU,
+    // así no hay tirones al entrar al hangar, al despegar ni en la primera explosión.
+    async function calentarGPU(alProgresar) {
+        const grupo = new THREE.Group();
+        grupo.name = 'calentamientoGPU';
+        const fabricas = [];
+        ['NAVE_CONDOR_X', 'NAVE_F35', 'NAVE_F22', 'NAVE_B2'].forEach(id => fabricas.push(() => crearModeloAeronave3D(id, 0x00dcff, false, false, false)));
+        fabricas.push(() => crearModeloAeronave3D('NAVE_ENEMIGO_LIGERO', 0xff1744, true, false, false));
+        fabricas.push(() => crearModeloAeronave3D('NAVE_ENEMIGO_ATAQUE', 0xff6d00, true, false, false));
+        fabricas.push(() => crearModeloAeronave3D('NAVE_ENEMIGO_PESADO', 0xd500f9, true, false, false));
+        fabricas.push(() => crearModeloAeronave3D('NAVE_ENEMIGO_PESADO', 0xffb800, true, false, true));
+        fabricas.push(() => crearModeloAeronave3D('NAVE_JEFE_VALKIRIA', 0xff1744, true, true, false));
+        fabricas.push(() => crearMallaMeteoro3D(1.6));
+        fabricas.push(() => {
+            const g = new THREE.Group();
+            g.add(crearMallaRayoPlasma(0x00e5ff, 2.0, 0.088, 0.24, true));
+            const rayoEnemigo = crearMallaRayoPlasma(COLOR_AMENAZA_DEFECTO, 1.75, 0.08, 0.24, true, true);
+            rayoEnemigo.position.x = -1.5;
+            g.add(rayoEnemigo);
+            const orbe = crearMallaOrbePlasma(COLOR_AMENAZA_DEFECTO, 0.42);
+            orbe.position.x = 1.5;
+            g.add(orbe);
+            ['ITEM_ESCUDO', 'ITEM_REPARACION', 'MISIL_TACTICO'].forEach((id, k) => {
+                if (!cacheModelosGLTF[id]) return;
+                const it = cacheModelosGLTF[id].clone(true);
+                it.position.x = 3 + k * 2;
+                g.add(it);
+            });
+            asegurarRecursosCompartidos3D();
+            const item = new THREE.Mesh(recursosCompartidos3D.geomOctaedroItem, new THREE.MeshStandardMaterial({ color: 0xd500f9, emissive: 0xd500f9, emissiveIntensity: 0.65, metalness: 0.8, roughness: 0.2 }));
+            item.position.x = -2;
+            g.add(item);
+            g.add(new THREE.Mesh(recursosCompartidos3D.geomAnilloOnda, new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.8, depthWrite: false })));
+            return g;
+        });
+        const estela = crearEstela(0x00dcff);
+        fabricas.push(() => estela.mesh);
+        // Rocas facetadas, rayos y lluvia (tormenta), planeta orbital y trinchera emisiva
+        [4, 9, 10].forEach(n => fabricas.push(() => {
+            const esc = obtenerEscenario(n);
+            const g = new THREE.Group();
+            g.add(esc.grupo);
+            return g;
+        }));
+
+        // Mundo de combate + hangar visibles con la cámara de combate: terreno, río, hitos, nubes, sombras,
+        // partículas del pool y líneas de velocidad entran en la misma pasada
+        emitirParticula(false, 0, 0.5, -8, 0, 0, 0, 30, 1, 1, 0xffffff, 0.9, 0, 0);
+        emitirParticula(true, 2, 0.5, -8, 0, 0, 0, 30, 1, 1, 0x555555, 0.5, 0, 0);
+        const lineasVisiblesAntes = lineasVelocidad ? lineasVelocidad.visible : false;
+        if (lineasVelocidad) lineasVelocidad.visible = true;
+        const hangarVisible = grupoHangar ? grupoHangar.visible : false;
+        const combateVisible = grupoMundoCombate ? grupoMundoCombate.visible : false;
+        if (grupoMundoCombate) grupoMundoCombate.visible = true;
+        if (grupoHangar) grupoHangar.visible = true;
+        scene.add(grupo);
+        const camaraCalentamiento = camera.clone();
+        camaraCalentamiento.position.set(0, 17.2, 16.0);
+        camaraCalentamiento.lookAt(0, 0, -10.5);
+        camaraCalentamiento.updateMatrixWorld();
+        const destino = new THREE.WebGLRenderTarget(256, 256);
+
+        enCalentamiento = true;
+        try {
+            for (let k = 0; k < fabricas.length; k++) {
+                const obj = fabricas[k]();
+                obj.position.set((k % 6 - 2.5) * 5, 0.4, -6 - Math.floor(k / 6) * 7);
+                grupo.add(obj);
+                renderer.setRenderTarget(destino);
+                renderer.render(scene, camaraCalentamiento);
+                renderer.setRenderTarget(null);
+                if (alProgresar) alProgresar((k + 1) / fabricas.length);
+                await esperarFotograma();
+            }
+        } finally {
+            enCalentamiento = false;
+            renderer.setRenderTarget(null);
+            destino.dispose();
+            scene.remove(grupo);
+            estela.mesh.geometry.dispose();
+            estela.mesh.material.dispose();
+            vaciarPoolParticulas();
+            if (lineasVelocidad) lineasVelocidad.visible = lineasVisiblesAntes;
+            if (grupoMundoCombate) grupoMundoCombate.visible = combateVisible;
+            if (grupoHangar) grupoHangar.visible = hangarVisible;
+        }
+        return renderer.info.programs ? renderer.info.programs.length : 0;
+    }
+
+    // Etapas con peso proporcional a su duración típica; alProgresar(fraccion 0..1, textoEtapa)
+    async function precargarJuego(alProgresar, tiemposPrevios) {
+        const t0 = performance.now();
+        const tiempos = Object.assign({}, tiemposPrevios || {});
+        const reportar = (fraccion, texto) => { if (alProgresar) alProgresar(Math.max(0, Math.min(1, fraccion)), texto); };
+        const info = obtenerInfoGpu();
+        const gpuCorta = nombreGpuLegible(info.gpu);
+
+        reportar(0.04, `GPU: ${gpuCorta || 'acelerada por hardware'}`);
+        await esperarFotograma();
+
+        // 1. Texturas, fuentes y modelos en paralelo (E/S)
+        let modelosListos = 0;
+        const totalModelos = Object.keys(rutasModelosGLB).length;
+        const tCarga = performance.now();
+        const fuentes = (document.fonts && document.fonts.ready) ? document.fonts.ready.catch(() => { }) : Promise.resolve();
+        await Promise.all([
+            Promise.all(promesasTexturas),
+            fuentes,
+            precargarModelosGLB(() => {
+                modelosListos++;
+                reportar(0.08 + 0.6 * (modelosListos / totalModelos), `Cargando modelos 3D · ${modelosListos} de ${totalModelos}`);
+            })
+        ]);
+        tiempos.cargaRecursosMs = Math.round(performance.now() - tCarga);
+
+        // 2. Escenas con los modelos definitivos (sin cambios de malla visibles después)
+        reportar(0.72, 'Preparando el hangar y los escenarios…');
+        await esperarFotograma();
+        const tEscenas = performance.now();
+        actualizarNaveHangar3D(jugador.modeloId, jugador.colorSkin);
+        tiempos.escenasMs = Math.round(performance.now() - tEscenas);
+
+        // 3. Compilación de shaders y subida de geometría/texturas a la GPU
+        reportar(0.76, 'Compilando shaders en la GPU…');
+        await esperarFotograma();
+        const tGpu = performance.now();
+        const programas = await calentarGPU(f => reportar(0.76 + 0.22 * f, 'Compilando shaders en la GPU…'));
+        tiempos.calentamientoGpuMs = Math.round(performance.now() - tGpu);
+
+        reportar(1, 'Listo para despegar');
+        tiempos.totalPrecargaMs = Math.round(performance.now() - t0);
+        tiempos.desdeInicioPaginaMs = Math.round(performance.now());
+
+        const resultado = {
+            gpu: info.gpu,
+            gpuCorta,
+            fabricante: info.fabricante,
+            webgl2: info.webgl2,
+            texturaMaxima: info.maxTextura,
+            anisotropia: info.anisotropia,
+            programasShader: programas,
+            modelosCargados: Object.keys(cacheModelosGLTF).length + ' de ' + totalModelos,
+            pixelRatio: renderer.getPixelRatio(),
+            resolucion: `${window.innerWidth}x${window.innerHeight}`,
+            ...metricasInicializacion,
+            ...tiempos
+        };
+        console.log('[Cóndor Táctico 3D] Arranque:', resultado);
+        return resultado;
+    }
+
+    let pixelRatioBase = 1;
+
     // Calidad gráfica: Alta (sombras 2048 + DPR hasta 2), Media (sombras 1024 + DPR 1.25), Baja (sin sombras, DPR 1)
     function aplicarCalidadGrafica() {
         if (!renderer) return;
@@ -1693,7 +1846,8 @@ window.Motor3D = (function () {
         } else {
             ratio = Math.min(dpr, 2); sombras = true; tamSombra = 2048;
         }
-        renderer.setPixelRatio(ratio);
+        pixelRatioBase = ratio;
+        renderer.setPixelRatio(ratio * resolucionDinamica.escala);
         renderer.setSize(window.innerWidth, window.innerHeight);
         if (renderer.shadowMap.enabled !== sombras) {
             renderer.shadowMap.enabled = sombras;
@@ -1853,6 +2007,7 @@ window.Motor3D = (function () {
         if (grupoMundoCombate) grupoMundoCombate.visible = false;
         scene.background = new THREE.Color(0x040915);
         scene.fog = new THREE.FogExp2(0x040915, 0.020);
+        renderer.toneMappingExposure = 0.96;
         if (luzAmbiente) {
             luzAmbiente.color.setHex(0xd8ecff);
             luzAmbiente.groundColor.setHex(0x0a1424);
@@ -1869,423 +2024,51 @@ window.Motor3D = (function () {
     }
 
     // ========================================================================
-    // ESCENA 2: MUNDO 3D DE COMBATE (RELIEVE ESTRATIFICADO, RÍO Y ESTRUCTURAS 3D)
+    // ESCENA 2: MUNDO DE COMBATE (UN ESCENARIO PROPIO POR NIVEL, VER escenarios.js)
     // ========================================================================
-    const temasBiomas = {
-        1: {
-            cielo: 0x0f2847,
-            niebla: 0x18385c,
-            agua: 0x0088cc,
-            aguaEmisiva: 0x003355,
-            ribera: [0.10, 0.24, 0.20],
-            valle: [0.12, 0.26, 0.18],
-            ladera: [0.34, 0.30, 0.25],
-            cumbre: [0.85, 0.92, 0.98],
-            luz: 0xfff6e0,
-            colorEstructura: 0x26384c,
-            acentoEstructura: 0x00e5ff
-        },
-        2: {
-            cielo: 0x0c152c,
-            niebla: 0x142240,
-            agua: 0x00a8cc,
-            aguaEmisiva: 0x003852,
-            ribera: [0.10, 0.16, 0.26],
-            valle: [0.13, 0.19, 0.30],
-            ladera: [0.26, 0.33, 0.46],
-            cumbre: [0.68, 0.78, 0.92],
-            luz: 0xb8d4ff,
-            colorEstructura: 0x1e293b,
-            acentoEstructura: 0x00e5ff
-        },
-        3: {
-            cielo: 0x072236,
-            niebla: 0x0e3854,
-            agua: 0x00d8ff,
-            aguaEmisiva: 0x005577,
-            ribera: [0.08, 0.24, 0.34],
-            valle: [0.10, 0.28, 0.38],
-            ladera: [0.24, 0.48, 0.62],
-            cumbre: [0.92, 0.98, 1.00],
-            luz: 0xa0ffff,
-            colorEstructura: 0x204860,
-            acentoEstructura: 0x80f8ff
-        },
-        4: {
-            cielo: 0x260909,
-            niebla: 0x3e1210,
-            agua: 0xff4500,
-            aguaEmisiva: 0xcc2900,
-            ribera: [0.28, 0.10, 0.06],
-            valle: [0.16, 0.09, 0.09],
-            ladera: [0.32, 0.16, 0.14],
-            cumbre: [0.95, 0.52, 0.18],
-            luz: 0xffa058,
-            colorEstructura: 0x281515,
-            acentoEstructura: 0xff5722
-        },
-        5: {
-            cielo: 0x050718,
-            niebla: 0x0d1130,
-            agua: 0x7928ca,
-            aguaEmisiva: 0x4a148c,
-            ribera: [0.14, 0.08, 0.26],
-            valle: [0.10, 0.09, 0.22],
-            ladera: [0.22, 0.18, 0.42],
-            cumbre: [0.72, 0.58, 0.98],
-            luz: 0xeea8ff,
-            colorEstructura: 0x1a1638,
-            acentoEstructura: 0xd500f9
-        }
-    };
-
     const PERIODO_MAPA_Z = 160.0;
-    const OMEGA_MAPA_Z = (Math.PI * 2.0) / PERIODO_MAPA_Z;
+    const POSICIONES_SECTORES = [0, -160, -320, -480, -640];
+    const cacheEscenarios = {};
+    let escenarioActivo = null;
 
-    function calcularCanyonCenter(z) {
-        // Armónicos exactos del periodo L = 160 para continuidad C^∞ sin costuras entre bloques
-        return Math.sin(z * OMEGA_MAPA_Z) * 2.6 + Math.cos(z * OMEGA_MAPA_Z * 2.0) * 1.15;
-    }
-
-    function calcularElevacionMundo(x, z, nivel) {
-        const centroRio = calcularCanyonCenter(z);
-        const distRio = Math.abs(x - centroRio);
-        const absX = Math.abs(x);
-
-        // Todas las frecuencias en Z son múltiplos enteros exactos de OMEGA_MAPA_Z (2π / 160)
-        const r1 = Math.sin(x * 0.07 + z * OMEGA_MAPA_Z) * 1.6 + Math.cos(x * 0.12 - z * OMEGA_MAPA_Z * 2.0) * 1.1;
-        const r2 = Math.sin(x * 0.24 + z * OMEGA_MAPA_Z * 4.0) * 0.55 + Math.cos(x * 0.38 - z * OMEGA_MAPA_Z * 6.0) * 0.3;
-        const ruido = r1 + r2;
-
-        // 1. CORREDOR DE VUELO SEGURO GARANTIZADO (|x| <= 20.5):
-        // En todo |x| <= 20.5 el terreno permanece entre Y = -9.6 y Y = -4.8
-        if (absX <= CONFIG_MOTOR.MITAD_CORREDOR_SEGURO_X) {
-            const factorCauce = Math.min(1.0, distRio / 8.5);
-            const factorTerraza = absX / CONFIG_MOTOR.MITAD_CORREDOR_SEGURO_X;
-            const elevValle = CONFIG_MOTOR.PROFUNDIDAD_LECHO_RIO_Y
-                + (factorCauce * factorCauce) * 2.2
-                + (factorTerraza * factorTerraza) * 1.8
-                + ruido * 0.25;
-            return Math.min(CONFIG_MOTOR.TECHO_MAXIMO_VALLE_Y, elevValle);
-        }
-
-        // 2. CORDILLERAS EXTERIORES EN LOS FLANCOS (|x| > 20.5)
-        const distFlanco = absX - CONFIG_MOTOR.MITAD_CORREDOR_SEGURO_X;
-        const factorMontana = Math.min(1.0, distFlanco / 38.0);
-        const bioma = Math.max(1, Math.min(5, Math.ceil(nivel / 2)));
-        const escalaBioma = (bioma === 4) ? 1.08 : ((bioma === 3) ? 1.04 : 1.0);
-        const cresta = Math.pow(factorMontana, 1.35) * (10.5 + Math.sin(z * OMEGA_MAPA_Z + x * 0.03) * 2.6) * escalaBioma;
-        const elevFlanco = CONFIG_MOTOR.TECHO_MAXIMO_VALLE_Y + cresta + ruido * 0.48;
-
-        return Math.min(7.8, elevFlanco);
-    }
-
-    function aplicarRelieveYColoresAChunk(geom, chunkOffsetZ, nivel) {
-        const bioma = Math.max(1, Math.min(5, Math.ceil(nivel / 2)));
-        const tema = temasBiomas[bioma] || temasBiomas[1];
-        const pos = geom.attributes.position;
-        const count = pos.count;
-
-        if (!geom.attributes.color) {
-            geom.setAttribute('color', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
-        }
-        if (!geom.attributes.normal) {
-            geom.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
-        }
-        const colAttr = geom.attributes.color;
-        const normAttr = geom.attributes.normal;
-        const eps = 0.25;
-
-        for (let i = 0; i < count; i++) {
-            const localX = pos.getX(i);
-            const localZ = pos.getZ(i);
-            const sampleZ = localZ; // Función 100% periódica de periodo 160 centrada en [-80, +80]
-
-            const elev = calcularElevacionMundo(localX, sampleZ, nivel);
-            pos.setY(i, elev);
-
-            // Normales continuas analíticas por diferencias centrales (sin costura en los bordes ±80)
-            const hL = calcularElevacionMundo(localX - eps, sampleZ, nivel);
-            const hR = calcularElevacionMundo(localX + eps, sampleZ, nivel);
-            const hD = calcularElevacionMundo(localX, sampleZ - eps, nivel);
-            const hU = calcularElevacionMundo(localX, sampleZ + eps, nivel);
-            const nx = hL - hR;
-            const ny = 2.0 * eps;
-            const nz = hD - hU;
-            const invLen = 1.0 / Math.sqrt(nx * nx + ny * ny + nz * nz);
-            normAttr.setXYZ(i, nx * invLen, ny * invLen, nz * invLen);
-
-            // Coloreado estratificado periódico por elevación y distancia al cauce
-            const centroRio = calcularCanyonCenter(sampleZ);
-            const distRio = Math.abs(localX - centroRio);
-            const variacion = Math.sin(localX * 0.15 + sampleZ * OMEGA_MAPA_Z * 3.0) * 0.04;
-
-            let r, g, b;
-            if (distRio < 5.2 && Math.abs(localX) < 12.0) {
-                const t = distRio / 5.2;
-                r = tema.ribera[0] * (1 - t) + tema.valle[0] * t;
-                g = tema.ribera[1] * (1 - t) + tema.valle[1] * t;
-                b = tema.ribera[2] * (1 - t) + tema.valle[2] * t;
-            } else if (elev <= CONFIG_MOTOR.TECHO_MAXIMO_VALLE_Y + 0.35) {
-                const t = Math.max(0, Math.min(1, (elev - CONFIG_MOTOR.PROFUNDIDAD_LECHO_RIO_Y) / 4.8));
-                r = tema.valle[0] * (1 - t * 0.35) + tema.ladera[0] * (t * 0.35);
-                g = tema.valle[1] * (1 - t * 0.35) + tema.ladera[1] * (t * 0.35);
-                b = tema.valle[2] * (1 - t * 0.35) + tema.ladera[2] * (t * 0.35);
-            } else if (elev < 1.8) {
-                const t = Math.max(0, Math.min(1, (elev - CONFIG_MOTOR.TECHO_MAXIMO_VALLE_Y) / 6.6));
-                r = tema.valle[0] * (1 - t) + tema.ladera[0] * t;
-                g = tema.valle[1] * (1 - t) + tema.ladera[1] * t;
-                b = tema.valle[2] * (1 - t) + tema.ladera[2] * t;
-            } else {
-                const t = Math.max(0, Math.min(1, (elev - 1.8) / 5.2));
-                r = tema.ladera[0] * (1 - t) + tema.cumbre[0] * t;
-                g = tema.ladera[1] * (1 - t) + tema.cumbre[1] * t;
-                b = tema.ladera[2] * (1 - t) + tema.cumbre[2] * t;
-            }
-
-            colAttr.setXYZ(
-                i,
-                Math.max(0, Math.min(1, r + variacion)),
-                Math.max(0, Math.min(1, g + variacion)),
-                Math.max(0, Math.min(1, b + variacion))
-            );
-        }
-        pos.needsUpdate = true;
-        colAttr.needsUpdate = true;
-        normAttr.needsUpdate = true;
-    }
-
-    // Construye hitos arquitectónicos y naturales 3D en el fondo del cañón y flancos exteriores
-    // (100% fuera del corredor de vuelo |x| <= 20.5 a Y = 0 para no interferir jamás con la lectura de juego)
-    function crearHitoEscenario3D(nivel, indice, localZ = 0) {
-        const bioma = Math.max(1, Math.min(5, Math.ceil(nivel / 2)));
-        const tema = temasBiomas[bioma] || temasBiomas[1];
-        const grupo = new THREE.Group();
-
-        const matBase = new THREE.MeshStandardMaterial({
-            color: tema.colorEstructura,
-            metalness: 0.65,
-            roughness: 0.35
-        });
-        const matLuz = new THREE.MeshBasicMaterial({
-            color: tema.acentoEstructura
-        });
-
-        if (indice % 2 === 0) {
-            // Esclusas / Pilonos Hidroeléctricos Gemelos en las riberas del río (sin cruzar X=0 para máxima claridad)
-            const cCenter = calcularCanyonCenter(localZ);
-            [-8.4, 8.4].forEach(px => {
-                const signo = Math.sign(px);
-                const elevSuelo = calcularElevacionMundo(cCenter + px, localZ, nivel);
-                const pilar = new THREE.Mesh(new THREE.BoxGeometry(1.4, 3.2, 1.8), matBase);
-                pilar.position.set(px, elevSuelo + 0.6, 0);
-                grupo.add(pilar);
-
-                const contrafuerte = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.45, 1.1), matBase);
-                contrafuerte.position.set(px - signo * 0.9, elevSuelo + 1.6, 0);
-                contrafuerte.rotation.z = -signo * 0.22;
-                grupo.add(contrafuerte);
-
-                const baliza = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), matLuz);
-                baliza.position.set(px - signo * 1.6, elevSuelo + 2.0, 0);
-                grupo.add(baliza);
+    // Los escenarios se construyen una vez y se reutilizan: repetir un nivel no vuelve a generar nada
+    function obtenerEscenario(nivel) {
+        if (!cacheEscenarios[nivel]) {
+            cacheEscenarios[nivel] = window.EscenariosCombate.construir(nivel, {
+                escena: scene,
+                luces: { sol: luzSol, ambiente: luzAmbiente },
+                renderizador: renderer,
+                texturas: texturasJuego,
+                sonar: (tipo) => { if (modoEscena === 'COMBATE' && !estadoJuego.pausado) sonarEfecto(tipo); },
+                sacudir: (t) => agregarTrauma(t),
+                factorClima: calidadGrafica === 'baja' ? 0.4 : (calidadGrafica === 'media' ? 0.7 : 1)
             });
-            grupo.userData.esCauceCentral = true;
-        } else {
-            // Torreta de Radar / Aguja Cristalina / Pilono Energético en los flancos exteriores (|x| >= 24)
-            const lado = (indice % 4 === 1) ? -1 : 1;
-            const posX = lado * (24.5 + (indice % 3) * 2.8);
-            const elevSuelo = calcularElevacionMundo(posX, localZ, nivel);
-            const baseY = elevSuelo;
-
-            if (bioma === 3 || bioma === 4) {
-                // Aguja de hielo glaciar o monolito basáltico volcánico
-                const aguja = new THREE.Mesh(new THREE.ConeGeometry(1.8, 7.5, 6), matBase);
-                aguja.position.set(posX, baseY + 3.4, 0);
-                aguja.rotation.z = -lado * 0.12;
-                grupo.add(aguja);
-
-                const cristal = new THREE.Mesh(new THREE.OctahedronGeometry(0.65, 0), matLuz);
-                cristal.position.set(posX, baseY + 7.2, 0);
-                grupo.add(cristal);
-            } else {
-                // Torre de comunicaciones / Pilono defensivo andino
-                const torre = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 1.1, 6.2, 8), matBase);
-                torre.position.set(posX, baseY + 2.8, 0);
-                grupo.add(torre);
-
-                const anillo = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.12, 8, 20), matLuz);
-                anillo.rotation.x = Math.PI / 2;
-                anillo.position.set(posX, baseY + 5.2, 0);
-                grupo.add(anillo);
-            }
-            grupo.userData.esCauceCentral = false;
         }
-        return grupo;
+        return cacheEscenarios[nivel];
     }
 
     function construirEscenaCombate3D(nivel) {
         asegurarRecursosCompartidos3D();
-        if (grupoMundoCombate) {
-            chunksTerreno.forEach(c => {
-                c.traverse(node => {
-                    if (node.isMesh && node.geometry) node.geometry.dispose();
-                });
-            });
-            nubes3D.forEach(n => {
-                if (n.material) n.material.dispose();
-            });
-            scene.remove(grupoMundoCombate);
-        }
+        if (grupoMundoCombate) scene.remove(grupoMundoCombate);
         grupoMundoCombate = new THREE.Group();
-        chunksTerreno = [];
-        estructurasEscenario3D = [];
-        nubes3D = [];
-        mallaRio = null;
         nivelActivoCombate = nivel;
 
-        const bioma = Math.max(1, Math.min(5, Math.ceil(nivel / 2)));
-        const tema = temasBiomas[bioma] || temasBiomas[1];
-        scene.background = new THREE.Color(tema.cielo);
-        scene.fog = new THREE.FogExp2(tema.niebla, 0.0058);
-        luzSol.color.setHex(tema.luz);
+        escenarioActivo = obtenerEscenario(nivel);
+        escenarioActivo.sectores.forEach((sector, i) => { sector.position.z = POSICIONES_SECTORES[i]; });
+        chunksTerreno = escenarioActivo.sectores;
+        escenarioActivo.aplicarAmbiente();
 
-        if (bioma === 4) {
-            luzAmbiente.color.setHex(0xffb888);
-            luzAmbiente.groundColor.setHex(0x28120a);
-            luzAmbiente.intensity = 0.85;
-            luzSol.intensity = 1.38;
-        } else if (bioma === 3) {
-            luzAmbiente.color.setHex(0xd4f4ff);
-            luzAmbiente.groundColor.setHex(0x162838);
-            luzAmbiente.intensity = 0.88;
-            luzSol.intensity = 1.40;
-        } else if (bioma === 5) {
-            luzAmbiente.color.setHex(0xcca0ff);
-            luzAmbiente.groundColor.setHex(0x140d24);
-            luzAmbiente.intensity = 0.82;
-            luzSol.intensity = 1.35;
-        } else if (bioma === 2) {
-            luzAmbiente.color.setHex(0xaec8ea);
-            luzAmbiente.groundColor.setHex(0x111c2e);
-            luzAmbiente.intensity = 0.84;
-            luzSol.intensity = 1.38;
-        } else {
-            luzAmbiente.color.setHex(0xdceeff);
-            luzAmbiente.groundColor.setHex(0x182622);
-            luzAmbiente.intensity = 0.86;
-            luzSol.intensity = 1.42;
-        }
-
-        // Sol alto y ligeramente detrás de la cámara: la sombra del avión cae por delante y a un lado (siempre legible)
-        luzSol.position.set(16, 46, 12);
+        // La sombra del avión cae por delante y a un lado (siempre legible); el objetivo sigue la zona de juego
         luzSol.target.position.set(0, 0, -16);
         if (!luzSol.target.parent) scene.add(luzSol.target);
-
         if (luzRellenoAeronaves) {
-            luzRellenoAeronaves.intensity = 0.62;
+            luzRellenoAeronaves.intensity = 0.55;
             luzRellenoAeronaves.position.set(-16, 40, 20);
             luzRellenoAeronaves.target.position.set(0, 0, 5);
             if (!luzRellenoAeronaves.target.parent) scene.add(luzRellenoAeronaves.target);
         }
 
-        // 1. Bloques Maestros Periódicos (Terreno + Río + Estructuras solidarios en cada bloque de 160u)
-        const texGeologica = obtenerTexturaGeologicaBioma(bioma);
-        const matTerreno = new THREE.MeshStandardMaterial({
-            map: texGeologica,
-            vertexColors: true,
-            roughness: 0.90,
-            metalness: 0.04,
-            envMapIntensity: 0.10
-        });
-
-        const matRio = new THREE.MeshStandardMaterial({
-            map: obtenerTexturaCorrienteRio(),
-            color: tema.agua,
-            emissive: tema.aguaEmisiva,
-            emissiveIntensity: bioma === 4 ? 1.05 : (bioma === 5 ? 0.85 : 0.32),
-            metalness: bioma === 4 ? 0.20 : 0.68,
-            roughness: bioma === 4 ? 0.42 : 0.22,
-            envMapIntensity: 0.28
-        });
-        mallaRio = { material: matRio };
-
-        const tamanoChunk = PERIODO_MAPA_Z; // 160.0 exacto
-        const segmentosGrid = 96;
-
-        // Geometría periódica maestra de terreno y río (compartida con empalme C^∞ exacto en z = ±80)
-        const geomChunkMaestro = new THREE.PlaneGeometry(190, tamanoChunk, segmentosGrid, segmentosGrid);
-        geomChunkMaestro.rotateX(-Math.PI / 2);
-        aplicarRelieveYColoresAChunk(geomChunkMaestro, 0, nivel);
-
-        const geomRioMaestro = new THREE.PlaneGeometry(13.5, tamanoChunk, 24, 96);
-        geomRioMaestro.rotateX(-Math.PI / 2);
-        const posRio = geomRioMaestro.attributes.position;
-        for (let i = 0; i < posRio.count; i++) {
-            const rz = posRio.getZ(i);
-            const rx = posRio.getX(i);
-            posRio.setX(i, rx + calcularCanyonCenter(rz));
-        }
-        geomRioMaestro.computeVertexNormals();
-
-        // 5 sectores periódicos consecutivos (total 800u: horizonte infinito sin corte visible ni pop)
-        [0, -160, -320, -480, -640].forEach(posZ => {
-            const grupoSector = new THREE.Group();
-            grupoSector.position.set(0, 0, posZ);
-
-            const meshTerreno = new THREE.Mesh(geomChunkMaestro, matTerreno);
-            meshTerreno.renderOrder = 0;
-            meshTerreno.receiveShadow = true;
-            grupoSector.add(meshTerreno);
-
-            const meshRio = new THREE.Mesh(geomRioMaestro, matRio);
-            meshRio.receiveShadow = true;
-            meshRio.position.set(0, -8.45, 0);
-            meshRio.renderOrder = 0;
-            grupoSector.add(meshRio);
-
-            // 4 hitos ambientales por sector de 160u (espaciados cada 40u en localZ = -60, -20, +20, +60)
-            [-60, -20, 20, 60].forEach((localZ, idx) => {
-                const hito = crearHitoEscenario3D(nivel, idx, localZ);
-                const xHito = hito.userData.esCauceCentral ? calcularCanyonCenter(localZ) : 0;
-                hito.position.set(xHito, 0, localZ);
-                grupoSector.add(hito);
-            });
-
-            grupoMundoCombate.add(grupoSector);
-            chunksTerreno.push(grupoSector);
-        });
-
-        // 4. Nubes Volumétricas con disciplina estricta de altitud y flanco
-        for (let i = 0; i < 18; i++) {
-            const matNubeSprite = new THREE.SpriteMaterial({
-                map: texturasJuego.particulaHumo,
-                color: nivel === 4 ? 0xff7043 : (nivel === 3 ? 0xcceeff : 0xd8e6f5),
-                transparent: true,
-                opacity: 0.15,
-                blending: THREE.NormalBlending,
-                depthWrite: false
-            });
-            const spriteNube = new THREE.Sprite(matNubeSprite);
-            const escalaNube = 16.0 + Math.random() * 14.0;
-            spriteNube.scale.set(escalaNube, escalaNube * 0.40, 1);
-
-            const enValleProfundo = (i % 2 === 0);
-            const alturaNube = enValleProfundo
-                ? (-7.0 + (i % 3) * 0.8)
-                : (1.2 + (i % 3) * 1.4);
-            const lado = (i % 4 < 2) ? -1 : 1;
-            const posX = enValleProfundo
-                ? ((Math.random() - 0.5) * 30)
-                : (lado * (32 + Math.random() * 22));
-            const posZ = -180 + i * 18;
-
-            spriteNube.position.set(posX, alturaNube, posZ);
-            spriteNube.renderOrder = 1;
-            grupoMundoCombate.add(spriteNube);
-            nubes3D.push(spriteNube);
-        }
-
+        grupoMundoCombate.add(escenarioActivo.grupo);
         scene.add(grupoMundoCombate);
     }
 
@@ -2327,7 +2110,9 @@ window.Motor3D = (function () {
             else if (en.modeloId === 'NAVE_ENEMIGO_ATAQUE') modClase = 'clase-ataque';
 
             el.className = `barra-enemigo-mundo ${modClase}`.trim();
-            const etiquetaCorta = en.esJefe
+            const etiquetaCorta = (en.esRemotoNet || en.esRivalMultijugador)
+                ? String(en.nombre || 'Rival').slice(0, 14)
+                : en.esJefe
                 ? 'JEFE VALKIRIA'
                 : (en.esElite ? 'ÉLITE GÓLEM' : (en.modeloId === 'NAVE_ENEMIGO_PESADO' ? 'GÓLEM' : (en.modeloId === 'NAVE_ENEMIGO_ATAQUE' ? 'VÍBORA' : 'HALCÓN')));
 
@@ -2494,7 +2279,7 @@ window.Motor3D = (function () {
                 id: 'overdrive',
                 clase: 'chip-overdrive',
                 icono: 'fuego',
-                nombre: 'FUEGO TRIPLE OVERDRIVE',
+                nombre: 'Fuego triple',
                 restante: estadoJuego.tiempoPoderActivo,
                 max: estadoJuego.duracionMaxPoderActivo || 6.0
             });
@@ -2504,7 +2289,7 @@ window.Motor3D = (function () {
                 id: 'escudo',
                 clase: 'chip-escudo',
                 icono: 'escudo',
-                nombre: 'ESCUDO INVENCIBLE',
+                nombre: 'Escudo invencible',
                 restante: estadoJuego.tiempoInvulnerable,
                 max: estadoJuego.duracionMaxInvulnerable || 5.0
             });
@@ -2514,7 +2299,7 @@ window.Motor3D = (function () {
                 id: 'emp',
                 clase: 'chip-emp',
                 icono: 'emp',
-                nombre: 'ONDA EMP · PARÁLISIS',
+                nombre: 'Enemigos paralizados',
                 restante: estadoJuego.tiempoEnemigosParalizados,
                 max: estadoJuego.duracionMaxParalizados || 4.0
             });
@@ -2554,6 +2339,10 @@ window.Motor3D = (function () {
         const nivelCfg = CONFIG_NIVELES_CAMPANA[config.nivel || 1] || CONFIG_NIVELES_CAMPANA[1];
 
         estadoJuego.modalidad = config.modalidad || 'CampanaCasual';
+        configMultijugador = config.multijugador || null;
+        estadoJuego.rivalesAparecidos = false;
+        // Los ids de enemigos deben coincidir entre equipos cooperativos: se reinician en cada partida
+        contadorIdEnemigo = 1;
         estadoJuego.nivel = config.nivel || 1;
         estadoJuego.oleada = 1;
         estadoJuego.totalOleadas = estadoJuego.modalidad === 'CampanaCasual'
@@ -2648,7 +2437,7 @@ window.Motor3D = (function () {
         if (estadoJuego.modalidad === 'TutorialInteractivo') {
             generarSuministro3D(0, 1.5, 'energia');
         } else if (estadoJuego.modalidad === 'Multijugador_1v1' || estadoJuego.modalidad === 'Multijugador_2v2') {
-            desplegarDueloMultijugador3D(estadoJuego.modalidad === 'Multijugador_2v2' ? 2 : 1);
+            desplegarDueloMultijugador3D();
         } else if (estadoJuego.modalidad === 'Multijugador_Cooperativo') {
             desplegarCooperativo3D();
         } else if ((estadoJuego.checkpointJefe || config.forzarJefe) && estadoJuego.modalidad === 'CampanaCasual') {
@@ -2661,14 +2450,34 @@ window.Motor3D = (function () {
         actualizarChipsPotenciadoresDOM();
     }
 
-    function desplegarDueloMultijugador3D(cantidadRivales = 1) {
+    // Avión de otro piloto con su modelo y pintura; el anillo inferior indica el bando (verde aliado, rojo rival)
+    function crearAeronaveDePiloto(naveId, colorHex, esRival) {
+        const raiz = new THREE.Group();
+        const modelo = crearModeloAeronave3D(PERFILES_VUELO[naveId] ? naveId : 'NAVE_CONDOR_X', colorHex || 0x00dcff, false, false, false);
+        if (esRival) modelo.rotation.y = Math.PI;
+        raiz.add(modelo);
+        asegurarRecursosCompartidos3D();
+        const anillo = new THREE.Mesh(recursosCompartidos3D.geomAnilloPoderFino, obtenerMaterialGlowCompartido(esRival ? 0xff3355 : 0x3ddc97, 0.55));
+        anillo.rotation.x = Math.PI / 2;
+        anillo.position.y = -0.3;
+        anillo.scale.set(0.95, 0.95, 1);
+        raiz.add(anillo);
+        if (esRival) adjuntarNodosEfectosAeronave(raiz, 0xff3355, true, false, naveId);
+        raiz.userData.esAeronavePiloto = true;
+        return raiz;
+    }
+
+    function desplegarDueloMultijugador3D() {
         estadoJuego.oleada = 1;
         estadoJuego.totalOleadas = 1;
         estadoJuego.enFaseJefe = false;
 
+        const rivalesIA = (configMultijugador && configMultijugador.rivalesIA) || [];
+        const cantidadRivales = rivalesIA.length;
         for (let i = 0; i < cantidadRivales; i++) {
-            const modelo = (i === 0) ? 'NAVE_F35' : 'NAVE_B2';
-            const meshRival = crearModeloAeronave3D(modelo, 0xff1744, true, false, false);
+            const bot = rivalesIA[i];
+            const modelo = PERFILES_VUELO[bot.nave] ? bot.nave : 'NAVE_F35';
+            const meshRival = crearAeronaveDePiloto(modelo, bot.color, true);
             const posX = (i - (cantidadRivales - 1) / 2) * 7.5;
             const posZ = -98 - i * 5.5;
             meshRival.position.set(posX, 0.4, posZ);
@@ -2697,30 +2506,37 @@ window.Motor3D = (function () {
                 esJefe: false,
                 esRivalMultijugador: true,
                 cooldown: 2.5 + i * 0.5,
-                nombre: cantidadRivales === 1 ? 'Rival en Línea: Escuadrón Fénix' : `Rival Bravo ${i + 1}`
+                nombre: bot.nombre || `Piloto IA ${i + 1}`
             });
         }
+        if (cantidadRivales > 0) estadoJuego.rivalesAparecidos = true;
+        desplegarAliadoIA();
         actualizarHudDOM();
+    }
+
+    // Compañero de IA (solo si se añadió en la sala): vuela en formación y dispara al frente
+    function desplegarAliadoIA() {
+        const aliados = (configMultijugador && configMultijugador.aliadosIA) || [];
+        if (!aliados.length) return;
+        const bot = aliados[0];
+        const meshAliado = crearAeronaveDePiloto(bot.nave, bot.color, false);
+        meshAliado.position.set(3.8, 0, 2.0);
+        grupoMundoCombate.add(meshAliado);
+        remotosRed['aliado_coop'] = {
+            mesh: meshAliado,
+            x: 3.8,
+            z: 2.0,
+            vida: 120,
+            nombre: bot.nombre || 'Compañero IA',
+            cooldownDisparo: 0.25
+        };
     }
 
     function desplegarCooperativo3D() {
         estadoJuego.oleada = 1;
         estadoJuego.totalOleadas = 6;
         estadoJuego.enFaseJefe = false;
-
-        const meshAliado = crearModeloAeronave3D('NAVE_CONDOR_X', 0x00e676, false, false, false);
-        meshAliado.position.set(3.8, 0, 2.0);
-        grupoMundoCombate.add(meshAliado);
-
-        remotosRed['aliado_coop'] = {
-            mesh: meshAliado,
-            x: 3.8,
-            z: 2.0,
-            vida: 120,
-            nombre: 'Compañero Aliado: Cóndor-02',
-            cooldownDisparo: 0.25
-        };
-
+        desplegarAliadoIA();
         desplegarOleadaEnemiga3D(1, false);
     }
 
@@ -2932,23 +2748,41 @@ window.Motor3D = (function () {
     // ========================================================================
     // GENERADORES DE PROYECTILES Y FÍSICAS VECTORIALES NORMALIZADAS + CCD
     // ========================================================================
-    function crearMallaRayoPlasma(colorHex, longitud = 1.8, radioCore = 0.085, radioGlow = 0.23, conPunta = false) {
+    function crearMallaRayoPlasma(colorHex, longitud = 1.8, radioCore = 0.085, radioGlow = 0.23, conPunta = false, conContorno = false) {
         asegurarRecursosCompartidos3D();
         const grupo = new THREE.Group();
 
-        const core = new THREE.Mesh(recursosCompartidos3D.geomCilindroUnitario, recursosCompartidos3D.matBlancoPuro);
+        if (conContorno) {
+            const matContorno = obtenerMaterialContorno(colorHex);
+            const contorno = new THREE.Mesh(recursosCompartidos3D.geomCilindroUnitario, matContorno);
+            contorno.scale.set(radioGlow * 1.7, radioGlow * 1.7, longitud * 1.25);
+            contorno.renderOrder = 1;
+            grupo.add(contorno);
+            if (conPunta) {
+                const puntaContorno = new THREE.Mesh(recursosCompartidos3D.geomEsferaUnitaria, matContorno);
+                puntaContorno.scale.set(radioGlow * 2.1, radioGlow * 2.1, radioGlow * 2.5);
+                puntaContorno.position.set(0, 0, longitud * 0.42);
+                puntaContorno.renderOrder = 1;
+                grupo.add(puntaContorno);
+            }
+        }
+
+        const core = new THREE.Mesh(recursosCompartidos3D.geomCilindroUnitario, recursosCompartidos3D.matNucleoProyectil);
         core.scale.set(radioCore, radioCore, longitud);
+        core.renderOrder = 3;
         grupo.add(core);
 
-        const matGlow = obtenerMaterialGlowCompartido(colorHex, 0.90);
+        const matGlow = obtenerMaterialProyectil(colorHex, 0.95);
         const glow = new THREE.Mesh(recursosCompartidos3D.geomCilindroUnitario, matGlow);
         glow.scale.set(radioGlow, radioGlow, longitud * 1.15);
+        glow.renderOrder = 2;
         grupo.add(glow);
 
         if (conPunta) {
             const flare = new THREE.Mesh(recursosCompartidos3D.geomEsferaUnitaria, matGlow);
             flare.scale.set(radioGlow * 1.35, radioGlow * 1.35, radioGlow * 1.8);
             flare.position.set(0, 0, longitud * 0.42);
+            flare.renderOrder = 2;
             grupo.add(flare);
         }
 
@@ -2959,14 +2793,21 @@ window.Motor3D = (function () {
         asegurarRecursosCompartidos3D();
         const grupo = new THREE.Group();
 
-        const core = new THREE.Mesh(recursosCompartidos3D.geomEsferaUnitaria, recursosCompartidos3D.matBlancoPuro);
-        const rCore = radio * 0.58;
+        const contorno = new THREE.Mesh(recursosCompartidos3D.geomEsferaUnitaria, obtenerMaterialContorno(colorHex));
+        contorno.scale.set(radio * 1.5, radio * 1.5, radio * 1.5);
+        contorno.renderOrder = 1;
+        grupo.add(contorno);
+
+        const core = new THREE.Mesh(recursosCompartidos3D.geomEsferaUnitaria, recursosCompartidos3D.matNucleoProyectil);
+        const rCore = radio * 0.45;
         core.scale.set(rCore, rCore, rCore);
+        core.renderOrder = 3;
         grupo.add(core);
 
-        const matGlow = obtenerMaterialGlowCompartido(colorHex, 0.92);
+        const matGlow = obtenerMaterialProyectil(colorHex, 0.95);
         const glow = new THREE.Mesh(recursosCompartidos3D.geomEsferaUnitaria, matGlow);
         glow.scale.set(radio, radio, radio);
+        glow.renderOrder = 2;
         grupo.add(glow);
 
         const halo = new THREE.Mesh(recursosCompartidos3D.geomHaloOrbe, matGlow);
@@ -3060,7 +2901,7 @@ window.Motor3D = (function () {
             }
         }
 
-        const colorLaser = sobrecarga ? 0xffd54f : jugador.colorSkin;
+        const colorLaser = colorDisparoAmistoso(sobrecarga ? 0xffd54f : jugador.colorSkin);
         const offsets = (jugador.modeloId === 'NAVE_B2' || sobrecarga)
             ? [-1.1, 0, 1.1]
             : [-0.85, 0.85];
@@ -3126,20 +2967,20 @@ window.Motor3D = (function () {
             estadoJuego.duracionMaxParalizados = 4.0;
             estadoJuego.tiempoEnemigosParalizados = 4.0;
             crearOndaExpansiva3D(jugador.x, jugador.z, 0x00e5ff, 28);
-            if (window.InterfazJuego) window.InterfazJuego.mostrarToast('ONDA EMP ACTIVA: PROYECTILES ANULADOS Y ENEMIGOS CONGELADOS [4.0s]');
+            if (window.InterfazJuego) window.InterfazJuego.mostrarToast('Onda paralizante: disparos anulados y enemigos congelados');
         } else if (poderId === 'PODER_ESCUDO') {
             sonarEfecto('poder_escudo');
             estadoJuego.duracionMaxInvulnerable = 5.0;
             estadoJuego.tiempoInvulnerable = 5.0;
             jugador.escudo = Math.min(jugador.escudoMax, jugador.escudo + 35);
             crearOndaExpansiva3D(jugador.x, jugador.z, 0x00e676, 20);
-            if (window.InterfazJuego) window.InterfazJuego.mostrarToast('ESCUDO INVENCIBLE ACTIVO: INMUNIDAD TOTAL Y +35 ESCUDO [5.0s]');
+            if (window.InterfazJuego) window.InterfazJuego.mostrarToast('Escudo invencible: inmunidad total durante 5 s');
         } else if (poderId === 'PODER_OVERDRIVE') {
             sonarEfecto('poder_overdrive');
             estadoJuego.duracionMaxPoderActivo = 6.0;
             estadoJuego.tiempoPoderActivo = 6.0;
             crearOndaExpansiva3D(jugador.x, jugador.z, 0xffb800, 20);
-            if (window.InterfazJuego) window.InterfazJuego.mostrarToast('SOBRECARGA DE ARMAS: FUEGO TRIPLE RÁPIDO ACTIVO [6.0s]');
+            if (window.InterfazJuego) window.InterfazJuego.mostrarToast('Fuego triple activo durante 6 s');
         } else {
             sonarEfecto('poder_solar');
             crearOndaExpansiva3D(0, -10, 0xff3d57, 34);
@@ -3148,7 +2989,7 @@ window.Motor3D = (function () {
                 en.tiempoImpactoReciente = 0.25;
                 crearExplosion3D(en.x, en.z, 0xff9100, 16);
             });
-            if (window.InterfazJuego) window.InterfazJuego.mostrarToast('EXPLOSIÓN SOLAR TERMOBÁRICA: IMPACTO MASIVO EN EL SECTOR');
+            if (window.InterfazJuego) window.InterfazJuego.mostrarToast('Explosión solar: daño a todos los enemigos');
         }
 
         actualizarHudDOM();
@@ -3275,12 +3116,37 @@ window.Motor3D = (function () {
     // ========================================================================
     // ACTUALIZACIÓN DEL GAME LOOP 3D A 60 FPS
     // ========================================================================
-    let fpsPromedio = 60;
+    let enCalentamiento = false;
+
+    // Resolución dinámica: si la GPU no sostiene ~50 FPS, la resolución interna baja por pasos (hasta 70 %)
+    // y se recupera cuando sobra margen. En GPU dedicadas no llega a activarse.
+    const resolucionDinamica = { escala: 1, minimo: 0.7, promedio: 1 / 60, desdeCambio: 0, ultimaBajada: -100, reloj: 0 };
+
+    function ajustarResolucionDinamica(dtCrudo) {
+        const r = resolucionDinamica;
+        if (!estadoJuego.enCurso || estadoJuego.pausado || dtCrudo <= 0 || dtCrudo > 0.25) return;
+        r.reloj += dtCrudo;
+        r.desdeCambio += dtCrudo;
+        r.promedio += (dtCrudo - r.promedio) * 0.05;
+        if (r.desdeCambio < 1.5) return;
+        if (r.promedio > 1 / 50 && r.escala > r.minimo) {
+            r.escala = Math.max(r.minimo, r.escala - 0.1);
+            r.ultimaBajada = r.reloj;
+            aplicarEscalaResolucion();
+        } else if (r.promedio < 1 / 58 && r.escala < 1 && r.reloj - r.ultimaBajada > 8 && r.desdeCambio > 5) {
+            r.escala = Math.min(1, r.escala + 0.05);
+            aplicarEscalaResolucion();
+        }
+    }
+
+    function aplicarEscalaResolucion() {
+        resolucionDinamica.desdeCambio = 0;
+        renderer.setPixelRatio(pixelRatioBase * resolucionDinamica.escala);
+    }
 
     function bucleRenderizado() {
         requestAnimationFrame(bucleRenderizado);
         const dtCrudo = clock.getDelta();
-        if (dtCrudo > 0) fpsPromedio += ((1 / dtCrudo) - fpsPromedio) * 0.05;
         const dtReal = Math.min(dtCrudo, 0.05);
         const elapsed = clock.getElapsedTime();
         uniformsGlobalesShader.uTime.value = elapsed;
@@ -3298,12 +3164,13 @@ window.Motor3D = (function () {
                 escalaTiempo += (1.0 - escalaTiempo) * Math.min(1, dtReal * 4.0);
             }
             actualizarEscenaCombate(dtReal * escalaTiempo, elapsed);
+            ajustarResolucionDinamica(dtCrudo);
             const enVuelo = estadoJuego.enCurso && !estadoJuego.pausado && !estadoJuego.terminado;
             const factorVel = jugador.velocidadBase > 0 ? Math.min(1.4, Math.hypot(jugador.vx, jugador.vz) / jugador.velocidadBase) : 0;
             actualizarMotorAudio(enVuelo, factorVel, jugador.tiempoManiobra > 0);
         }
 
-        renderer.render(scene, camera);
+        if (!enCalentamiento) renderer.render(scene, camera);
     }
 
     function actualizarEscenaHangar(dt, elapsed) {
@@ -3474,27 +3341,8 @@ window.Motor3D = (function () {
                 sector.position.z -= cicloTotalZ;
             }
         });
-        if (texturaCorrienteRio) {
-            // Corriente del río algo más rápida que el terreno: el agua fluye con vida propia
-            texturaCorrienteRio.offset.y = (texturaCorrienteRio.offset.y + dt * 0.55) % 1;
-        }
+        if (escenarioActivo) escenarioActivo.actualizar(dt, elapsed, desplazamientoMundoZ);
 
-        if (mallaRio && mallaRio.material && nivelActivoCombate === 4) {
-            mallaRio.material.emissiveIntensity = 0.95 + 0.35 * Math.sin(elapsed * 4.0);
-        }
-
-        nubes3D.forEach(nube => {
-            nube.position.z += dt * 34;
-            if (nube.position.z > 35) {
-                nube.position.z = -240;
-                if (nube.position.y < -3.0) {
-                    nube.position.x = (Math.random() - 0.5) * 30;
-                } else {
-                    const lado = Math.random() < 0.5 ? -1 : 1;
-                    nube.position.x = lado * (32 + Math.random() * 22);
-                }
-            }
-        });
 
         // 2. Temporizadores de potenciadores activos con aviso auditivo y visual de expiración
         if (estadoJuego.tiempoInvulnerable > 0) {
@@ -3760,15 +3608,17 @@ window.Motor3D = (function () {
                 en.x += (en.xMeta - en.x) * Math.min(1.0, dt * 18.0);
                 en.z += (en.zMeta - en.z) * Math.min(1.0, dt * 18.0);
                 en.mesh.position.set(en.x, 0.4, en.z);
-                en.mesh.rotation.y = Math.PI;
                 const rollTarget = Math.max(-0.45, Math.min(0.45, -(en.x - (en.prevX || en.x)) * 14.0));
                 en.mesh.rotation.z += (rollTarget - en.mesh.rotation.z) * 8.0 * dt;
                 en.prevX = en.x;
                 en.prevZ = en.z;
-                continue;
+                if (en.tiempoDestello > 0) {
+                    en.tiempoDestello = Math.max(0, en.tiempoDestello - dt);
+                }
+                if (en.vida > 0) continue;
             }
 
-            if (!paralizadosEMP) {
+            if (!paralizadosEMP && !en.esRemotoNet) {
                 en.tiempoEstado = (en.tiempoEstado || 0) + dt;
                 en.tiempoPatrulla = (en.tiempoPatrulla || 0) + dt;
 
@@ -3951,6 +3801,10 @@ window.Motor3D = (function () {
 
             // Verificar si el enemigo fue destruido
             if (en.vida <= 0) {
+                if (estadoJuego.modalidad === 'Multijugador_Cooperativo' && !en.esRemotoNet && en.ultimoDanoLocal) {
+                    enviarRed('enemigoDerribadoRed', { objetivo: 'E' + en.id });
+                }
+                const recompensaPropia = !en.derribadoPorCompanero;
                 sonarEfecto(en.esJefe || en.esElite ? 'explosion_grande' : 'explosion');
                 crearExplosion3D(en.x, en.z, en.esJefe ? 0xffb800 : 0xff5252, en.esJefe ? 28 : 18);
                 crearOndaExpansiva3D(en.x, en.z, en.esJefe ? 0xffd54f : 0xff5252, en.esJefe ? 22 : 10);
@@ -3963,11 +3817,14 @@ window.Motor3D = (function () {
                     }
                 }
 
-                estadoJuego.bajas++;
-                estadoJuego.monedasPartida += en.esJefe ? 150 : (en.esElite ? 50 : 20);
-                estadoJuego.puntos += Math.round((en.esJefe ? 1500 : (en.esElite ? 450 : 200)) * estadoJuego.combo * modDificultad().puntos);
+                if (recompensaPropia) {
+                    estadoJuego.bajas++;
+                    const esPiloto = en.esRivalMultijugador || en.esRemotoNet;
+                    estadoJuego.monedasPartida += en.esJefe ? 150 : (en.esElite || esPiloto ? 50 : 20);
+                    estadoJuego.puntos += Math.round((en.esJefe ? 1500 : (en.esElite || esPiloto ? 450 : 200)) * estadoJuego.combo * modDificultad().puntos);
+                }
 
-                if (en.esJefe || en.esElite || Math.random() < 0.45) {
+                if (recompensaPropia && !en.esRemotoNet && (en.esJefe || en.esElite || Math.random() < 0.45)) {
                     generarSuministro3D(en.x, en.z, en.esElite ? 'escudo' : null);
                 }
 
@@ -4014,6 +3871,8 @@ window.Motor3D = (function () {
                 continue;
             }
 
+            if (p.esVisual) continue;
+
             if (!p.esEnemigo) {
                 // A. Proyectil del Jugador -> Colisión continua contra Enemigos
                 let impacto = false;
@@ -4023,6 +3882,12 @@ window.Motor3D = (function () {
                     const distSeg = distanciaPuntoASegmento(p.prevX, p.prevZ, p.x, p.z, en.x, en.z);
                     if (distSeg <= radioHit + (p.radioColision || 0.22)) {
                         en.vida -= p.dano;
+                        en.ultimoDanoLocal = true;
+                        if (en.esRemotoNet && en.idRed) {
+                            enviarRed('impactoRed', { objetivo: en.idRed, dano: p.dano });
+                        } else if (estadoJuego.modalidad === 'Multijugador_Cooperativo') {
+                            enviarRed('impactoRed', { objetivo: 'E' + en.id, dano: p.dano });
+                        }
                         en.tiempoImpactoReciente = 0.16;
                         en.tiempoDestello = 0.09;
                         sonarEfecto('impacto');
@@ -4151,7 +4016,7 @@ window.Motor3D = (function () {
                 if (m.tiempoImpactoFlash <= 0) {
                     m.mesh.traverse(child => {
                         if (child.isMesh && child.material && child.material.emissiveIntensity !== undefined) {
-                            child.material.emissiveIntensity = 0.0;
+                            child.material.emissiveIntensity = child.material.userData.emisivoBase || 0;
                         }
                     });
                 }
@@ -4214,7 +4079,7 @@ window.Motor3D = (function () {
                     al.cooldownDisparo -= dt;
                     if (al.cooldownDisparo <= 0 && enemigos.length > 0) {
                         al.cooldownDisparo = 0.32;
-                        const laser = crearMallaRayoPlasma(0x00e676, 1.5, 0.07, 0.18, true);
+                        const laser = crearMallaRayoPlasma(colorDisparoAmistoso(0x00e676), 1.5, 0.07, 0.18, true);
                         laser.position.set(al.x, 0.45, al.z - 1.2);
                         laser.rotation.y = Math.PI;
                         grupoMundoCombate.add(laser);
@@ -4458,14 +4323,13 @@ window.Motor3D = (function () {
 
     function crearProyectilEnemigo3D(x, z, vx, vz, dano, tipo = 'laser') {
         const esOrbe = tipo === 'orbe_plasma';
-        let colorProy = 0xff1744;
-        if (esOrbe || tipo === 'laser_pesado') colorProy = 0xff0055;
-        else if (tipo === 'haz_pesado') colorProy = 0xff3d00;
-        else if (tipo === 'laser_estandar') colorProy = 0xff6d00;
+        // Un único tono de amenaza por mapa; los tipos se distinguen por forma y tamaño
+        const colorProy = colorAmenazaActual();
+        const esPesado = tipo === 'haz_pesado' || tipo === 'laser_pesado';
 
         const mesh = esOrbe
             ? crearMallaOrbePlasma(colorProy, 0.42)
-            : crearMallaRayoPlasma(colorProy, tipo === 'haz_pesado' ? 2.4 : 1.75, 0.09, 0.24, true);
+            : crearMallaRayoPlasma(colorProy, tipo === 'haz_pesado' ? 2.4 : 1.75, esPesado ? 0.1 : 0.08, esPesado ? 0.27 : 0.24, true, true);
 
         mesh.position.set(x, 0.50, z);
         mesh.rotation.y = Math.atan2(vx, vz);
@@ -4514,7 +4378,7 @@ window.Motor3D = (function () {
                 estadoJuego.tiempoInvulnerable = 3.0;
                 crearOndaExpansiva3D(jugador.x, jugador.z, 0x00e676, 16);
                 if (window.InterfazJuego) {
-                    window.InterfazJuego.mostrarToast('¡NAVE DE RESERVA DESPLEGADA! ESCUDO AL 100%');
+                    window.InterfazJuego.mostrarToast('Nave de reserva desplegada');
                 }
             } else {
                 jugador.vida = 0;
@@ -4538,32 +4402,32 @@ window.Motor3D = (function () {
             estadoJuego.tiempoEfectoReparacion = 1.1;
             estadoJuego.colorEfectoReparacion = 0x00e676;
             crearOndaExpansiva3D(jugador.x, jugador.z, 0x00e676, 9);
-            if (window.InterfazJuego) window.InterfazJuego.mostrarToast('NANORREPARACIÓN: +30 INTEGRIDAD DE CASCO');
+            if (window.InterfazJuego) window.InterfazJuego.mostrarToast('Reparación: +30 de casco');
         } else if (tipo === 'escudo') {
             sonarEfecto('item_escudo');
             jugador.escudo = Math.min(jugador.escudoMax, jugador.escudo + 25);
             estadoJuego.tiempoEfectoReparacion = 1.1;
             estadoJuego.colorEfectoReparacion = 0x00e5ff;
             crearOndaExpansiva3D(jugador.x, jugador.z, 0x00e5ff, 9);
-            if (window.InterfazJuego) window.InterfazJuego.mostrarToast('CELDA DE ESCUDO: +25 BARRERA DEFLECTORA');
+            if (window.InterfazJuego) window.InterfazJuego.mostrarToast('Escudo: +25');
         } else if (tipo === 'energia') {
             sonarEfecto('poder_escudo');
             estadoJuego.cargaPoder = 100;
             estadoJuego.tiempoEfectoReparacion = 1.1;
             estadoJuego.colorEfectoReparacion = 0xd500f9;
             crearOndaExpansiva3D(jugador.x, jugador.z, 0xd500f9, 10);
-            if (window.InterfazJuego) window.InterfazJuego.mostrarToast('REACTOR AL 100%: ¡SUPERPODER LISTO [TECLA Q]!');
+            if (window.InterfazJuego) window.InterfazJuego.mostrarToast('Superpoder listo: pulsa Q');
         } else if (tipo === 'monedas') {
             sonarEfecto('item');
             estadoJuego.monedasPartida += 50;
             crearOndaExpansiva3D(jugador.x, jugador.z, 0xffd54f, 8);
-            if (window.InterfazJuego) window.InterfazJuego.mostrarToast('SUMINISTRO DE ORO: +50 MONEDAS TÁCTICAS');
+            if (window.InterfazJuego) window.InterfazJuego.mostrarToast('+50 monedas');
         } else if (tipo === 'fuego') {
             sonarEfecto('item_fuego');
             estadoJuego.duracionMaxPoderActivo = 5.0;
             estadoJuego.tiempoPoderActivo = 5.0;
             crearOndaExpansiva3D(jugador.x, jugador.z, 0xffb800, 11);
-            if (window.InterfazJuego) window.InterfazJuego.mostrarToast('POTENCIADOR DE CAÑONES: FUEGO TRIPLE ACTIVO [5.0s]');
+            if (window.InterfazJuego) window.InterfazJuego.mostrarToast('Fuego triple activo durante 5 s');
         }
 
         actualizarHudDOM();
@@ -4571,6 +4435,9 @@ window.Motor3D = (function () {
     }
 
     function verificarProgresoMision(dt = 0.016) {
+        // Duelo: no hay victoria posible hasta que aparezca algún rival (humano o IA)
+        const esDuelo = estadoJuego.modalidad === 'Multijugador_1v1' || estadoJuego.modalidad === 'Multijugador_2v2';
+        if (esDuelo && !estadoJuego.rivalesAparecidos) return;
         if (enemigos.length > 0 || estadoJuego.refuerzosPendientes > 0) {
             estadoJuego.temporizadorTransicionOleada = CONFIG_MOTOR.TIEMPO_TRANSICION_OLEADA_SEG;
             return;
@@ -4622,6 +4489,7 @@ window.Motor3D = (function () {
 
     function finalizarMision(victoria, motivoDerrota = null) {
         if (estadoJuego.terminado) return;
+        if (!victoria && estadoJuego.modalidad && estadoJuego.modalidad.startsWith('Multijugador')) enviarRed('derribadoRed', {});
         estadoJuego.terminado = true;
         estadoJuego.enCurso = false;
         limpiarBarrasSaludEnemigosDOM();
@@ -4688,51 +4556,50 @@ window.Motor3D = (function () {
         elTxtVida.textContent = pctVida + '%';
         elEscudo.style.width = pctEsc + '%';
         elTxtEscudo.textContent = pctEsc + '%';
-        elVidasExtra.textContent = 'RESERVA: ' + estadoJuego.vidasReserva;
+        elVidasExtra.textContent = estadoJuego.vidasReserva > 0 ? `Nave de reserva: ${estadoJuego.vidasReserva}` : 'Sin nave de reserva';
 
         elPuntos.textContent = estadoJuego.puntos.toLocaleString();
         elCombo.textContent = 'x' + estadoJuego.combo;
-        const icoMon = window.IconosJuego ? window.IconosJuego.obtener('moneda', 'ico-inline') : '';
-        elMonedas.innerHTML = `${icoMon} +${estadoJuego.monedasPartida}`;
+        elMonedas.textContent = `+${estadoJuego.monedasPartida}`;
 
         elPoderFill.style.width = Math.round(estadoJuego.cargaPoder) + '%';
-        const icoPod = window.IconosJuego ? window.IconosJuego.obtener('poder', 'ico-inline') : '';
-        elPoderTxt.innerHTML = estadoJuego.cargaPoder >= 100
-            ? `${icoPod} ¡SUPERPODER LISTO! [TECLA Q]`
-            : `${icoPod} CARGANDO PODER: ${Math.round(estadoJuego.cargaPoder)}%`;
+        const poderListo = estadoJuego.cargaPoder >= 100;
+        elPoderTxt.textContent = poderListo ? 'Superpoder listo' : `Superpoder ${Math.round(estadoJuego.cargaPoder)}%`;
+        const elCajaPoder = document.getElementById('hud-caja-superpoder');
+        if (elCajaPoder) elCajaPoder.classList.toggle('listo', poderListo);
 
         const txtReloj = formatearTiempoMMSS(estadoJuego.tiempoMision);
 
         if (estadoJuego.modalidad === 'TutorialInteractivo') {
-            elMision.textContent = 'TUTORIAL PASO ' + estadoJuego.pasoTutorial + ' DE 5';
+            elMision.textContent = `Tutorial · paso ${estadoJuego.pasoTutorial} de 5`;
             elBannerTut.classList.remove('oculta');
             const mensajesTut = {
-                1: 'Paso 1: Usa las Flechas o las teclas W, A, S, D para pilotar tu avión 3D.',
-                2: 'Paso 2: Presiona ESPACIO o Haz Clic Izquierdo 5 veces para disparar tus cañones.',
-                3: 'Paso 3: Vuela hacia el cristal brillante en el centro para recoger suministros.',
-                4: 'Paso 4: ¡Tu Superpoder está al 100%! Presiona la tecla Q o Clic Derecho para activarlo.',
-                5: 'Paso 5: ¡Excelente! Derriba las naves de prueba. Truco: SHIFT hace un tonel que esquiva los disparos.'
+                1: 'Pilota con W A S D o las flechas.',
+                2: 'Dispara con Espacio o clic izquierdo (5 veces).',
+                3: 'Vuela hacia el cristal brillante para recoger el suministro.',
+                4: 'Tu superpoder está cargado: actívalo con Q o clic derecho.',
+                5: 'Derriba las naves de prueba. Consejo: Shift hace un tonel que esquiva los disparos.'
             };
             elBannerTut.textContent = mensajesTut[estadoJuego.pasoTutorial] || '';
         } else if (estadoJuego.modalidad === 'Multijugador_1v1' || estadoJuego.modalidad === 'Multijugador_2v2') {
             elBannerTut.classList.add('oculta');
-            elMision.textContent = `DUELO MULTIJUGADOR 3D · ${txtReloj}`;
+            elMision.textContent = `${estadoJuego.modalidad === 'Multijugador_2v2' ? '2 vs 2' : 'Duelo'} · ${txtReloj}`;
         } else if (estadoJuego.modalidad === 'Multijugador_Cooperativo') {
             elBannerTut.classList.add('oculta');
-            elMision.textContent = `COOPERATIVO 3D · OLEADA ${estadoJuego.oleada}/${estadoJuego.totalOleadas} · ${txtReloj}`;
+            elMision.textContent = `Cooperativo · oleada ${estadoJuego.oleada}/${estadoJuego.totalOleadas} · ${txtReloj}`;
         } else {
             elBannerTut.classList.add('oculta');
             if (estadoJuego.enFaseJefe) {
-                elMision.textContent = `MISIÓN ${estadoJuego.nivel} · ¡ALERTA DE JEFE FINAL (FASE ${estadoJuego.faseJefeActual})! · ${txtReloj}`;
+                elMision.textContent = `${estadoJuego.modalidad === 'BatallaLibre' ? 'Batalla libre' : 'Misión ' + estadoJuego.nivel} · jefe final, fase ${estadoJuego.faseJefeActual} · ${txtReloj}`;
             } else {
-                elMision.textContent = `MISIÓN ${estadoJuego.nivel} · OLEADA ${estadoJuego.oleada} DE ${estadoJuego.totalOleadas} · ${txtReloj}`;
+                elMision.textContent = `${estadoJuego.modalidad === 'BatallaLibre' ? 'Batalla libre' : 'Misión ' + estadoJuego.nivel} · oleada ${estadoJuego.oleada}/${estadoJuego.totalOleadas} · ${txtReloj}`;
             }
         }
 
         const jefe = enemigos.find(e => e.esJefe || e.esRivalMultijugador);
         if (jefe) {
             elCajaJefe.classList.remove('oculta');
-            const icoJefe = window.IconosJuego ? window.IconosJuego.obtener(jefe.esRivalMultijugador ? 'multijugador' : 'jefe', 'ico-inline') : '';
+            const icoJefe = window.IconosJuego ? window.IconosJuego.obtener(jefe.esRivalMultijugador ? 'multijugador' : 'jefe') : '';
             elJefeNombre.innerHTML = `${icoJefe} ${jefe.nombre}`;
             elJefeFill.style.width = Math.max(0, Math.min(100, (jefe.vida / jefe.vidaMax) * 100)) + '%';
         } else {
@@ -4815,98 +4682,109 @@ window.Motor3D = (function () {
         }
     }
 
+    function enviarRed(accion, datos) {
+        if (window.InterfazJuego && window.InterfazJuego.enviarAccionRed) window.InterfazJuego.enviarAccionRed(accion, datos);
+    }
+
     function sincronizarRed(paquetes, modalidad) {
         if (!paquetes || !paquetes.length || !estadoJuego.enCurso) return;
         const nombreLocal = (window.InterfazJuego && window.InterfazJuego.obtenerNombrePiloto) ? window.InterfazJuego.obtenerNombrePiloto() : '';
         const modActual = modalidad || estadoJuego.modalidad || 'Multijugador_1v1';
-        const esDuelo = (modActual === 'Multijugador_1v1' || modActual === 'Multijugador_2v2');
+        const esCooperativo = modActual === 'Multijugador_Cooperativo';
+        const equipoLocal = (configMultijugador && configMultijugador.equipoLocal) || 1;
+        const pilotos = (configMultijugador && configMultijugador.pilotos) || {};
 
         for (let i = 0; i < paquetes.length; i++) {
             const p = paquetes[i];
-            if (!p || !p.id) continue;
-            if (p.piloto === nombreLocal) continue;
+            if (!p || !p.id || p.piloto === nombreLocal) continue;
 
-            const esRival = esDuelo || (p.equipo && p.equipo !== 1);
+            // Impactos dirigidos a mí o a un enemigo compartido (cooperativo)
+            if (p.tipo === 'HIT') {
+                if (p.objetivo === nombreLocal && !jugadorIntangible()) {
+                    recibirDanoJugador(Math.max(1, p.dano | 0));
+                } else if (esCooperativo && p.objetivo && p.objetivo[0] === 'E') {
+                    const en = enemigos.find(e => 'E' + e.id === p.objetivo);
+                    if (en) { en.vida -= Math.max(0, p.dano | 0); en.ultimoDanoLocal = false; en.tiempoImpactoReciente = 0.16; }
+                }
+                continue;
+            }
+            if (p.tipo === 'KILL') {
+                const en = enemigos.find(e => 'E' + e.id === p.objetivo);
+                if (en && en.vida > 0) { en.vida = 0; en.derribadoPorCompanero = true; }
+                continue;
+            }
+            if (p.tipo === 'LOBBY' || p.tipo === 'READY' || p.tipo === 'UNREADY' || p.tipo === 'JOIN' || p.tipo === 'START') continue;
+
+            const datosPiloto = pilotos[p.piloto] || {};
+            const equipoRemoto = p.equipo || datosPiloto.equipo || 2;
+            const esRival = !esCooperativo && equipoRemoto !== equipoLocal;
+            // Los rivales se reflejan: cada jugador ve su propio avión abajo y al rival de frente
             const posX = esRival ? -p.x : p.x;
             const posZ = esRival ? (-p.z - 26.0) : p.z;
 
             let rem = remotosRed[p.id];
-            if (!rem) {
-                const modelo = esRival ? 'NAVE_F35' : 'NAVE_CONDOR_X';
-                const color = esRival ? 0xff1744 : 0x00e676;
-                const mesh = crearModeloAeronave3D(modelo, color, esRival, false, false);
-                mesh.position.set(posX, esRival ? 0.4 : 0.0, posZ);
-                if (esRival) {
-                    mesh.rotation.y = Math.PI;
+            if (p.tipo === 'DISCONNECT' || p.tipo === 'DOWN') {
+                if (rem) {
+                    rem.vida = 0;
+                    if (!rem.esRival) {
+                        crearExplosion3D(rem.x, rem.z, 0xff9100, 18);
+                        grupoMundoCombate.remove(rem.mesh);
+                        delete remotosRed[p.id];
+                    }
+                    if (window.InterfazJuego) window.InterfazJuego.mostrarToast(p.tipo === 'DOWN' ? `${rem.nombre} fue derribado` : `${rem.nombre} se desconectó`);
                 }
-                grupoMundoCombate.add(mesh);
+                continue;
+            }
 
+            if (!rem) {
+                const nave = p.nave || datosPiloto.nave || 'NAVE_CONDOR_X';
+                const color = p.color || datosPiloto.color || 0x00dcff;
+                const mesh = crearAeronaveDePiloto(nave, color, esRival);
+                mesh.position.set(posX, esRival ? 0.4 : 0.0, posZ);
+                grupoMundoCombate.add(mesh);
                 rem = {
                     id: contadorIdEnemigo++,
                     idRed: p.id,
-                    nombre: p.piloto || (esRival ? 'Rival en Red' : 'Aliado en Red'),
-                    mesh: mesh,
-                    modeloId: modelo,
-                    x: posX,
-                    z: posZ,
-                    prevX: posX,
-                    prevZ: posZ,
-                    xMeta: posX,
-                    zMeta: posZ,
-                    yaw: esRival ? Math.PI : 0,
+                    nombre: p.piloto || (esRival ? 'Rival' : 'Aliado'),
+                    mesh,
+                    modeloId: nave,
+                    x: posX, z: posZ, prevX: posX, prevZ: posZ, xMeta: posX, zMeta: posZ,
+                    yaw: 0,
                     vida: p.vida || 100,
                     vidaMax: 100,
                     vidaVisualLag: p.vida || 100,
-                    esRival: esRival,
+                    esRival,
                     esRemotoNet: true,
+                    esRivalMultijugador: esRival,
                     esJefe: false,
                     esAliado: !esRival,
                     cooldown: 0
                 };
                 remotosRed[p.id] = rem;
-
                 if (esRival) {
                     enemigos.push(rem);
-                    sonarEfecto('peligro');
-                } else {
-                    sonarEfecto('item');
+                    estadoJuego.rivalesAparecidos = true;
                 }
             } else {
                 rem.xMeta = posX;
                 rem.zMeta = posZ;
-                rem.vida = p.vida;
+                if (typeof p.vida === 'number' && rem.vida > 0) rem.vida = p.vida;
             }
 
             if (p.disparo || p.tipo === 'FIRE') {
                 const dirVz = esRival ? 42 : -42;
-                const laser = crearMallaRayoPlasma(esRival ? 0xff1744 : 0x00e676, 1.5, 0.07, 0.18, true);
-                laser.position.set(rem.x, 0.45, rem.z + (esRival ? 1.2 : -1.2));
+                const color = esRival ? colorAmenazaActual() : colorDisparoAmistoso(p.color || 0x3ddc97);
+                const laser = crearMallaRayoPlasma(color, 1.5, 0.07, 0.18, true, esRival);
+                const z0 = rem.z + (esRival ? 1.2 : -1.2);
+                laser.position.set(rem.x, 0.45, z0);
                 laser.rotation.y = esRival ? 0 : Math.PI;
                 grupoMundoCombate.add(laser);
-
+                // El daño de los disparos rivales lo calcula su dueño (mensaje HIT): aquí son solo visuales
                 proyectiles.push({
-                    mesh: laser,
-                    x: rem.x,
-                    z: rem.z + (esRival ? 1.2 : -1.2),
-                    prevX: rem.x,
-                    prevZ: rem.z + (esRival ? 1.2 : -1.2),
-                    vx: 0,
-                    vz: dirVz,
-                    radioColision: 0.22,
-                    tiempoVida: 0,
-                    tiempoVidaMax: 2.5,
-                    activo: true,
-                    esEnemigo: esRival,
-                    dano: 12
+                    mesh: laser, x: rem.x, z: z0, prevX: rem.x, prevZ: z0, vx: 0, vz: dirVz,
+                    radioColision: 0.22, tiempoVida: 0, tiempoVidaMax: 2.5, activo: true,
+                    esEnemigo: false, esVisual: true, dano: 0
                 });
-                sonarEfecto('laser_enemigo');
-            }
-
-            if (p.tipo === 'DISCONNECT') {
-                if (rem.mesh) grupoMundoCombate.remove(rem.mesh);
-                if (rem.elBarraDOM) rem.elBarraDOM.remove();
-                delete remotosRed[p.id];
-                enemigos = enemigos.filter(e => e.idRed !== p.id);
             }
         }
     }
@@ -4921,43 +4799,6 @@ window.Motor3D = (function () {
         activarSuperpoderJugador,
         alternarPausa,
         sonarEfecto,
-        posicionarJugador3D: function (x, z = 2.0) {
-            jugador.x = Math.max(-CONFIG_MOTOR.LIMITE_X_JUGADOR, Math.min(CONFIG_MOTOR.LIMITE_X_JUGADOR, x));
-            jugador.z = Math.max(CONFIG_MOTOR.LIMITE_Z_MIN_JUGADOR, Math.min(CONFIG_MOTOR.LIMITE_Z_MAX_JUGADOR, z));
-            if (jugador.mesh) {
-                jugador.mesh.position.set(jugador.x, 0, jugador.z);
-            }
-            jugador.vx = 0;
-            jugador.vz = 0;
-            reiniciarCamaraCombate();
-            actualizarBarrasSaludEnemigosDOM(0.016);
-        },
-        obtenerTelemetriaCombate: function () {
-            const elevDebajo = calcularElevacionMundo(jugador.x, jugador.z, estadoJuego.nivel);
-            return {
-                nivel: estadoJuego.nivel,
-                oleada: estadoJuego.oleada,
-                totalOleadas: estadoJuego.totalOleadas,
-                duracionObjetivoSegundos: estadoJuego.duracionObjetivoMision,
-                enemigosActivos: enemigos.length,
-                barrasSaludRenderizadas: enemigos.filter(e => !!e.elBarraDOM).length,
-                proyectilesActivos: proyectiles.length,
-                particulasActivas: poolChispas.items.filter(p => p.activo).length + poolHumo.items.filter(p => p.activo).length,
-                fps: Math.round(fpsPromedio),
-                jugadorVx: Number(jugador.vx.toFixed(2)),
-                jugadorVz: Number(jugador.vz.toFixed(2)),
-                perfilVuelo: jugador.modeloId,
-                dificultad: dificultadActual,
-                calidadGrafica: calidadGrafica,
-                llamadasDibujo: renderer ? renderer.info.render.calls : 0,
-                jugadorX: jugador.x,
-                jugadorY: 0.0,
-                jugadorZ: jugador.z,
-                elevacionTerrenoBajoAvion: Number(elevDebajo.toFixed(3)),
-                margenVerticalLibre: Number((0.0 - elevDebajo).toFixed(3)),
-                avionVisibleSinSuperposicion: elevDebajo <= CONFIG_MOTOR.TECHO_MAXIMO_VALLE_Y
-            };
-        },
         configurarPreferencias: function (volEfectos, silenciado, controlRaton, extras) {
             volumenEfectos = volEfectos;
             audioSilenciado = silenciado;
@@ -4973,6 +4814,9 @@ window.Motor3D = (function () {
             if (audioSilenciado) actualizarMotorAudio(false, 0, false);
         },
         ejecutarManiobraEvasiva,
+        obtenerAvionLocal: () => ({ nave: jugador.modeloId, color: jugador.colorSkin }),
+        obtenerVidaJugador: () => ({ vida: Math.round(jugador.vida), escudo: Math.round(jugador.escudo) }),
+        precargarJuego,
         reintentarMision: function (desdeCheckpoint) {
             if (!desdeCheckpoint) estadoJuego.checkpointJefe = false;
             if (window.InterfazJuego) window.InterfazJuego.relanzarMisionActual();
@@ -4981,13 +4825,6 @@ window.Motor3D = (function () {
             estadoJuego.checkpointJefe = false;
             estadoJuego.nivel = Math.min(10, estadoJuego.nivel + 1);
             if (window.InterfazJuego) window.InterfazJuego.relanzarMisionActual(estadoJuego.nivel);
-        },
-        obtenerEstadoModelosGLTF: function () {
-            return {
-                cargadorExiste: !!cargadorGLTF,
-                modelosEnCache: Object.keys(cacheModelosGLTF),
-                rutas: rutasModelosGLB
-            };
         }
     };
 })();

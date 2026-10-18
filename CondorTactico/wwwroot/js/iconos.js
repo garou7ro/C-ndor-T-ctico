@@ -1,124 +1,66 @@
 // ============================================================================
-// CÓNDOR TÁCTICO 3D - SISTEMA DE ICONOGRAFÍA VECTORIAL PROPIA (CERO EMOJIS)
-// Emblemas SVG multicapa diseñados a medida con gradientes metálicos y neón
+// CÓNDOR TÁCTICO 3D - ICONOGRAFÍA VECTORIAL PROPIA
+// Iconos lineales de trazo uniforme (24 px) que heredan el color del texto
+// (currentColor), para una interfaz coherente y legible. Solo la moneda y las
+// estrellas conservan color propio porque comunican valor.
 // ============================================================================
 
 window.IconosJuego = (function () {
-    const svgDefs = `
-        <svg style="position:absolute; width:0; height:0; overflow:hidden;" aria-hidden="true">
-            <defs>
-                <linearGradient id="grad-oro" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stop-color="#fff3b0" />
-                    <stop offset="45%" stop-color="#ffb800" />
-                    <stop offset="100%" stop-color="#c67c00" />
-                </linearGradient>
-                <linearGradient id="grad-cian" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stop-color="#b8ffff" />
-                    <stop offset="50%" stop-color="#00e5ff" />
-                    <stop offset="100%" stop-color="#0066cc" />
-                </linearGradient>
-                <linearGradient id="grad-verde" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stop-color="#b9f6ca" />
-                    <stop offset="50%" stop-color="#00e676" />
-                    <stop offset="100%" stop-color="#008c4a" />
-                </linearGradient>
-                <linearGradient id="grad-rojo" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stop-color="#ff8a80" />
-                    <stop offset="50%" stop-color="#ff1744" />
-                    <stop offset="100%" stop-color="#9b0020" />
-                </linearGradient>
-                <linearGradient id="grad-violeta" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stop-color="#ea80fc" />
-                    <stop offset="50%" stop-color="#d500f9" />
-                    <stop offset="100%" stop-color="#6a0080" />
-                </linearGradient>
-            </defs>
-        </svg>
-    `;
+    const trazo = (contenido) => `<svg viewBox="0 0 24 24" class="ico-svg" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${contenido}</svg>`;
 
     const catalogo = {
-        jugar: `<svg viewBox="0 0 32 32" class="ico-svg"><polygon points="6,4 28,16 6,28 11,16" fill="url(#grad-verde)"/><polygon points="11,11 21,16 11,21 13,16" fill="#ffffff" opacity="0.85"/><path d="M2,10 L7,16 L2,22" fill="none" stroke="#00e676" stroke-width="2"/></svg>`,
-
-        campana: `<svg viewBox="0 0 32 32" class="ico-svg"><polygon points="16,3 29,10 29,22 16,29 3,22 3,10" fill="none" stroke="url(#grad-cian)" stroke-width="2"/><polygon points="7,21 13,11 18,18 21,13 26,21" fill="url(#grad-cian)" opacity="0.85"/><circle cx="16" cy="8" r="2" fill="url(#grad-oro)"/></svg>`,
-
-        multijugador: `<svg viewBox="0 0 32 32" class="ico-svg"><path d="M10,6 L16,18 L10,15 L4,18 Z" fill="url(#grad-cian)"/><path d="M22,10 L28,22 L22,19 L16,22 Z" fill="url(#grad-oro)"/><path d="M6,25 C12,21 20,21 26,25" fill="none" stroke="#00e5ff" stroke-width="2" stroke-dasharray="3,2"/></svg>`,
-
-        tienda: `<svg viewBox="0 0 32 32" class="ico-svg"><polygon points="16,2 28,8 28,24 16,30 4,24 4,8" fill="none" stroke="url(#grad-oro)" stroke-width="2"/><polygon points="16,7 23,11 16,15 9,11" fill="url(#grad-oro)"/><polygon points="9,13 15,17 15,25 9,21" fill="url(#grad-cian)" opacity="0.85"/><polygon points="23,13 17,17 17,25 23,21" fill="url(#grad-cian)" opacity="0.55"/></svg>`,
-
-        hangar: `<svg viewBox="0 0 32 32" class="ico-svg"><path d="M16,2 L19,11 L29,7 L23,18 L27,26 L19,23 L16,29 L13,23 L5,26 L9,18 L3,7 L13,11 Z" fill="url(#grad-cian)"/><polygon points="16,7 18,14 16,22 14,14" fill="url(#grad-oro)"/></svg>`,
-
-        progreso: `<svg viewBox="0 0 32 32" class="ico-svg"><polyline points="5,24 16,17 27,24" fill="none" stroke="url(#grad-cian)" stroke-width="2.6"/><polyline points="5,18 16,11 27,18" fill="none" stroke="url(#grad-oro)" stroke-width="2.6"/><polygon points="16,3 18.2,7.5 23,8.2 19.5,11.6 20.3,16.4 16,14.1 11.7,16.4 12.5,11.6 9,8.2 13.8,7.5" fill="url(#grad-oro)"/></svg>`,
-
-        ajustes: `<svg viewBox="0 0 32 32" class="ico-svg"><circle cx="16" cy="16" r="5" fill="none" stroke="url(#grad-oro)" stroke-width="2.5"/><path d="M16,3 L18,6 L14,6 Z M16,29 L18,26 L14,26 Z M3,16 L6,18 L6,14 Z M29,16 L26,18 L26,14 Z M6.8,6.8 L9.5,8 L8,9.5 Z M25.2,25.2 L22.5,24 L24,22.5 Z M25.2,6.8 L24,9.5 L22.5,8 Z M6.8,25.2 L8,22.5 L9.5,24 Z" fill="url(#grad-cian)"/><circle cx="16" cy="16" r="9.5" fill="none" stroke="url(#grad-cian)" stroke-width="1.8" stroke-dasharray="4,3"/></svg>`,
-
-        logros: `<svg viewBox="0 0 32 32" class="ico-svg"><path d="M9,5 H23 V13 C23,17.5 19.8,20.5 16,20.5 C12.2,20.5 9,17.5 9,13 Z" fill="url(#grad-oro)"/><path d="M9,7 H4 V12 C4,14.5 6,16 9,16 M23,7 H28 V12 C28,14.5 26,16 23,16" fill="none" stroke="url(#grad-cian)" stroke-width="2"/><rect x="13" y="20.5" width="6" height="4.5" fill="url(#grad-oro)"/><polygon points="9,25 23,25 25,28 7,28" fill="url(#grad-cian)"/></svg>`,
-
-        salir: `<svg viewBox="0 0 32 32" class="ico-svg"><path d="M12,5 H6 V27 H12" fill="none" stroke="url(#grad-rojo)" stroke-width="2.5"/><path d="M11,16 H27 M21,10 L27,16 L21,22" fill="none" stroke="url(#grad-rojo)" stroke-width="2.5"/></svg>`,
-
-        moneda: `<svg viewBox="0 0 32 32" class="ico-svg"><polygon points="16,2 28,9 28,23 16,30 4,23 4,9" fill="url(#grad-oro)" stroke="#fff3b0" stroke-width="1.2"/><polygon points="16,6 24,11 24,21 16,26 8,21 8,11" fill="#1a1200" opacity="0.35"/><path d="M16,8 L18.5,14 L23,11 L19.5,18 L16,24 L12.5,18 L9,11 L13.5,14 Z" fill="#fff3b0"/></svg>`,
-
-        regalo: `<svg viewBox="0 0 32 32" class="ico-svg"><polygon points="6,13 26,13 24,28 8,28" fill="#1a1200" stroke="url(#grad-oro)" stroke-width="2"/><rect x="4" y="9" width="24" height="4" fill="url(#grad-oro)"/><rect x="14" y="9" width="4" height="19" fill="url(#grad-cian)"/><path d="M16,9 C12,3 7,5 9,9 C11,9 14,9 16,9 C18,9 21,9 23,9 C25,5 20,3 16,9 Z" fill="none" stroke="#fff3b0" stroke-width="2"/></svg>`,
-
-        vida: `<svg viewBox="0 0 32 32" class="ico-svg"><polygon points="16,3 28,9 28,23 16,29 4,23 4,9" fill="none" stroke="url(#grad-rojo)" stroke-width="2"/><path d="M13,9 H19 V13 H23 V19 H19 V23 H13 V19 H9 V13 H13 Z" fill="url(#grad-rojo)"/></svg>`,
-
-        escudo: `<svg viewBox="0 0 32 32" class="ico-svg"><path d="M16,2 L28,7 V16 C28,23 22.5,27.8 16,30 C9.5,27.8 4,23 4,16 V7 Z" fill="none" stroke="url(#grad-cian)" stroke-width="2.2"/><path d="M16,6 L24,9.5 V15.5 C24,20.5 20.5,24 16,26 C11.5,24 8,20.5 8,15.5 V9.5 Z" fill="url(#grad-cian)" opacity="0.75"/></svg>`,
-
-        velocidad: `<svg viewBox="0 0 32 32" class="ico-svg"><polygon points="18,2 7,17 16,17 13,30 25,14 16,14" fill="url(#grad-oro)"/></svg>`,
-
-        fuego: `<svg viewBox="0 0 32 32" class="ico-svg"><polygon points="11,4 13,4 14,22 10,22" fill="url(#grad-cian)"/><polygon points="19,4 21,4 22,22 18,22" fill="url(#grad-cian)"/><polygon points="7,22 25,22 23,28 9,28" fill="url(#grad-oro)"/></svg>`,
-
-        poder: `<svg viewBox="0 0 32 32" class="ico-svg"><circle cx="16" cy="16" r="12" fill="none" stroke="url(#grad-cian)" stroke-width="1.8" stroke-dasharray="5,3"/><polygon points="16,4 19,13 28,16 19,19 16,28 13,19 4,16 13,13" fill="url(#grad-oro)"/><circle cx="16" cy="16" r="3.5" fill="#ffffff"/></svg>`,
-
-        estrellaLlena: `<svg viewBox="0 0 32 32" class="ico-svg"><polygon points="16,2 20,11 30,12 22.5,19 24.5,29 16,24 7.5,29 9.5,19 2,12 12,11" fill="url(#grad-oro)" stroke="#fff3b0" stroke-width="1"/></svg>`,
-
-        estrellaVacia: `<svg viewBox="0 0 32 32" class="ico-svg"><polygon points="16,2 20,11 30,12 22.5,19 24.5,29 16,24 7.5,29 9.5,19 2,12 12,11" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.28)" stroke-width="1.5"/></svg>`,
-
-        jefe: `<svg viewBox="0 0 32 32" class="ico-svg"><polygon points="2,8 10,13 16,5 22,13 30,8 26,22 16,29 6,22" fill="url(#grad-rojo)"/><polygon points="10,16 15,18 11,21" fill="#ffffff"/><polygon points="22,16 17,18 21,21" fill="#ffffff"/></svg>`,
-
-        candado: `<svg viewBox="0 0 32 32" class="ico-svg"><rect x="7" y="14" width="18" height="14" rx="2" fill="none" stroke="rgba(255,255,255,0.5)" stroke-width="2"/><path d="M11,14 V10 C11,7 13,5 16,5 C19,5 21,7 21,10 V14" fill="none" stroke="rgba(255,255,255,0.5)" stroke-width="2"/><circle cx="16" cy="21" r="2" fill="url(#grad-oro)"/></svg>`,
-
-        check: `<svg viewBox="0 0 32 32" class="ico-svg"><polyline points="5,17 13,25 27,8" fill="none" stroke="url(#grad-verde)" stroke-width="3.5"/></svg>`,
-
-        cerrar: `<svg viewBox="0 0 32 32" class="ico-svg"><path d="M7,7 L25,25 M25,7 L7,25" fill="none" stroke="currentColor" stroke-width="3"/></svg>`,
-
-        pausa: `<svg viewBox="0 0 32 32" class="ico-svg"><rect x="8" y="6" width="5" height="20" fill="url(#grad-cian)"/><rect x="19" y="6" width="5" height="20" fill="url(#grad-cian)"/></svg>`,
-
-        copiar: `<svg viewBox="0 0 32 32" class="ico-svg"><rect x="10" y="8" width="16" height="19" fill="none" stroke="url(#grad-cian)" stroke-width="2"/><path d="M6,22 V4 H21" fill="none" stroke="url(#grad-oro)" stroke-width="2"/></svg>`,
-
-        wifi: `<svg viewBox="0 0 32 32" class="ico-svg"><path d="M3,12 C10,5 22,5 29,12 M7,17 C12,12 20,12 25,17 M11,22 C14,19 18,19 21,22" fill="none" stroke="url(#grad-cian)" stroke-width="2.5"/><circle cx="16" cy="26" r="2.5" fill="url(#grad-oro)"/></svg>`,
-
-        internet: `<svg viewBox="0 0 32 32" class="ico-svg"><circle cx="16" cy="16" r="12" fill="none" stroke="url(#grad-cian)" stroke-width="2"/><ellipse cx="16" cy="16" rx="6" ry="12" fill="none" stroke="url(#grad-oro)" stroke-width="1.6"/><line x1="4" y1="16" x2="28" y2="16" stroke="url(#grad-cian)" stroke-width="1.6"/></svg>`,
-
-        rotar: `<svg viewBox="0 0 32 32" class="ico-svg"><path d="M6,16 C6,10.5 10.5,6 16,6 C20,6 23.5,8.5 25,12 M26,16 C26,21.5 21.5,26 16,26 C12,26 8.5,23.5 7,20" fill="none" stroke="url(#grad-cian)" stroke-width="2.4"/><polygon points="26,6 27,14 19,12" fill="url(#grad-oro)"/><polygon points="6,26 5,18 13,20" fill="url(#grad-oro)"/></svg>`,
-
-        meteoro: `<svg viewBox="0 0 32 32" class="ico-svg"><polygon points="12,3 24,7 29,18 21,29 9,27 4,16 6,7" fill="url(#grad-rojo)" stroke="#ffb800" stroke-width="1.5"/><circle cx="12" cy="14" r="2.5" fill="#ffd54f"/><circle cx="20" cy="20" r="1.8" fill="#ffd54f"/><path d="M4,28 L10,22 M2,20 L6,18 M8,30 L12,25" stroke="#ff3d00" stroke-width="2"/></svg>`,
-
-        alerta: `<svg viewBox="0 0 32 32" class="ico-svg"><polygon points="16,3 30,27 2,27" fill="none" stroke="url(#grad-oro)" stroke-width="2.5"/><line x1="16" y1="11" x2="16" y2="19" stroke="url(#grad-oro)" stroke-width="2.8" stroke-linecap="round"/><circle cx="16" cy="23.5" r="1.5" fill="#ffd54f"/></svg>`,
-
-        pantalla: `<svg viewBox="0 0 32 32" class="ico-svg"><path d="M4,11 V4 H11 M21,4 H28 V11 M28,21 V28 H21 M11,28 H4 V21" fill="none" stroke="url(#grad-cian)" stroke-width="2.5" stroke-linecap="round"/><rect x="8" y="8" width="16" height="16" rx="1.5" fill="none" stroke="url(#grad-oro)" stroke-width="1.6"/></svg>`,
-
-        usuario: `<svg viewBox="0 0 32 32" class="ico-svg"><circle cx="16" cy="10" r="6" fill="url(#grad-cian)"/><path d="M5,28 C5,20 10,18 16,18 C22,18 27,20 27,28 Z" fill="url(#grad-cian)" opacity="0.85"/></svg>`,
-
-        emp: `<svg viewBox="0 0 32 32" class="ico-svg"><circle cx="16" cy="16" r="12" fill="none" stroke="url(#grad-cian)" stroke-width="2" stroke-dasharray="6,3"/><circle cx="16" cy="16" r="7" fill="none" stroke="url(#grad-violeta)" stroke-width="2"/><polygon points="17,6 11,16 16,16 15,26 21,16 16,16" fill="#ffffff"/></svg>`,
-
-        radar: `<svg viewBox="0 0 32 32" class="ico-svg"><circle cx="16" cy="16" r="13" fill="none" stroke="url(#grad-cian)" stroke-width="2"/><circle cx="16" cy="16" r="8" fill="none" stroke="rgba(0,229,255,0.45)" stroke-width="1.4"/><line x1="16" y1="16" x2="26" y2="9" stroke="url(#grad-verde)" stroke-width="2.4"/><circle cx="21" cy="11" r="2.2" fill="url(#grad-rojo)"/><circle cx="16" cy="16" r="2" fill="url(#grad-cian)"/></svg>`,
-
-        diana: `<svg viewBox="0 0 32 32" class="ico-svg"><path d="M4,10 V4 H10 M22,4 H28 V10 M28,22 V28 H22 M10,28 H4 V22" fill="none" stroke="url(#grad-rojo)" stroke-width="2.2"/><circle cx="16" cy="16" r="5" fill="none" stroke="url(#grad-oro)" stroke-width="1.8"/><circle cx="16" cy="16" r="1.8" fill="#ff1744"/></svg>`
+        jugar: trazo('<path d="M7 4.5v15l12-7.5z" fill="currentColor" stroke="none"/>'),
+        campana: trazo('<path d="M3 20l6-9 4 5 3-4 5 8z"/><circle cx="16" cy="6" r="2"/>'),
+        multijugador: trazo('<circle cx="8" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M2.5 19c.8-3.4 3-5 5.5-5s4.7 1.6 5.5 5M14 14.6c.9-.4 1.9-.6 3-.6 2.2 0 3.9 1.4 4.5 4"/>'),
+        tienda: trazo('<path d="M4 8h16l-1.2 11.2a1 1 0 0 1-1 .8H6.2a1 1 0 0 1-1-.8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>'),
+        hangar: trazo('<path d="M12 3l2.2 6.3L21 11l-6.8 1.7L12 21l-2.2-8.3L3 11l6.8-1.7z"/>'),
+        avion: trazo('<path d="M12 2.5c.9 0 1.5 1.2 1.5 3v4.2l7.5 4.3v2l-7.5-2.2v4.4l2.5 1.8v1.5L12 20.3 8 21.5V20l2.5-1.8v-4.4L3 16v-2l7.5-4.3V5.5c0-1.8.6-3 1.5-3z"/>'),
+        progreso: trazo('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
+        ajustes: trazo('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/>'),
+        logros: trazo('<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5v1.5A3.5 3.5 0 0 0 8.5 11M16 6h3v1.5A3.5 3.5 0 0 1 15.5 11M12 13v4M8.5 20h7M10 17h4"/>'),
+        salir: trazo('<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10"/>'),
+        moneda: '<svg viewBox="0 0 24 24" class="ico-svg ico-moneda" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="#ffc23d"/><circle cx="12" cy="12" r="6.6" fill="none" stroke="#9a6a00" stroke-width="1.4"/><path d="M12 8.2l1.2 2.5 2.7.4-2 1.9.5 2.7-2.4-1.3-2.4 1.3.5-2.7-2-1.9 2.7-.4z" fill="#fff2c2"/></svg>',
+        regalo: trazo('<rect x="3.5" y="9" width="17" height="11" rx="1"/><path d="M2.5 9h19M12 9v11M12 9c-1.8-3.6-5.5-3.6-5.5-1.3S9.6 9 12 9zm0 0c1.8-3.6 5.5-3.6 5.5-1.3S14.4 9 12 9z"/>'),
+        vida: trazo('<path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.2 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/>'),
+        escudo: trazo('<path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.2-7.5 9.5-4.3-1.3-7.5-4.9-7.5-9.5V6z"/>'),
+        velocidad: trazo('<path d="M13 2.5L5 13.5h6l-1 8 8-11h-6z"/>'),
+        fuego: trazo('<path d="M8 3v11M12 3v11M16 3v11M5 14h14l-1.5 6h-11z"/>'),
+        poder: trazo('<path d="M12 2.5l2.4 6.6 6.6 2.4-6.6 2.4L12 20.5l-2.4-6.6-6.6-2.4 6.6-2.4z"/>'),
+        estrellaLlena: '<svg viewBox="0 0 24 24" class="ico-svg ico-estrella llena" aria-hidden="true"><path d="M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9z" fill="#ffc23d"/></svg>',
+        estrellaVacia: '<svg viewBox="0 0 24 24" class="ico-svg ico-estrella vacia" aria-hidden="true"><path d="M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9z" fill="none" stroke="currentColor" stroke-width="1.4" opacity="0.45"/></svg>',
+        jefe: trazo('<path d="M3 8l4.5 3L12 4l4.5 7L21 8l-2 10H5z"/><path d="M5 21h14"/>'),
+        candado: trazo('<rect x="5" y="11" width="14" height="9.5" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
+        check: trazo('<path d="M4.5 12.5l5 5L20 7"/>'),
+        cerrar: trazo('<path d="M6 6l12 12M18 6L6 18"/>'),
+        pausa: trazo('<path d="M8.5 5v14M15.5 5v14"/>'),
+        copiar: trazo('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>'),
+        wifi: trazo('<path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1" fill="currentColor"/>'),
+        internet: trazo('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.7 5.5 3.7 9s-1.2 6.5-3.7 9c-2.5-2.5-3.7-5.5-3.7-9S9.5 5.5 12 3z"/>'),
+        rotar: trazo('<path d="M20 11a8 8 0 0 0-14.3-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.5L20 16M20 20v-4h-4"/>'),
+        meteoro: trazo('<circle cx="15" cy="9" r="5"/><path d="M11.5 12.5L3 21M9 9.5L4 14.5M14.5 14.5L9.5 19.5"/>'),
+        alerta: trazo('<path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.3" r=".6" fill="currentColor"/>'),
+        pantalla: trazo('<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>'),
+        usuario: trazo('<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.9-4 3.8-6 7.5-6s6.6 2 7.5 6"/>'),
+        emp: trazo('<circle cx="12" cy="12" r="9" stroke-dasharray="3 2.5"/><path d="M13 6l-4 7h3l-1 5 4-7h-3z"/>'),
+        radar: trazo('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6-5"/>'),
+        diana: trazo('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>'),
+        mapa: trazo('<path d="M3 6.5l6-2.5 6 2.5 6-2.5v13.5l-6 2.5-6-2.5-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/>'),
+        reloj: trazo('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>'),
+        sonido: trazo('<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>'),
+        grafico: trazo('<rect x="3" y="4.5" width="18" height="12" rx="1.5"/><path d="M8.5 20.5h7M12 16.5v4"/>'),
+        mando: trazo('<path d="M7 7h10a5 5 0 0 1 4.9 6l-.8 4a2.5 2.5 0 0 1-4.3 1.2L14.5 16h-5l-2.3 2.2a2.5 2.5 0 0 1-4.3-1.2l-.8-4A5 5 0 0 1 7 7z"/><path d="M8 10v4M6 12h4"/><circle cx="16" cy="11" r=".8" fill="currentColor"/><circle cx="17.5" cy="13.5" r=".8" fill="currentColor"/>'),
+        flecha: trazo('<path d="M9 5l7 7-7 7"/>'),
+        objetivo: trazo('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/>')
     };
 
     function inyectarDefs() {
-        if (!document.getElementById('svg-defs-condor')) {
-            const div = document.createElement('div');
-            div.id = 'svg-defs-condor';
-            div.innerHTML = svgDefs;
-            document.body.prepend(div);
-        }
+        // Se conserva por compatibilidad: los iconos ya no dependen de definiciones globales
     }
 
     function obtener(nombre, claseExtra = '') {
         const svg = catalogo[nombre] || catalogo.poder;
         if (!claseExtra) return svg;
-        return svg.replace('class="ico-svg"', `class="ico-svg ${claseExtra}"`);
+        return svg.replace('class="ico-svg', `class="ico-svg ${claseExtra}`);
     }
 
     return {

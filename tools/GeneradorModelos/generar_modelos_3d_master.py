@@ -17,15 +17,10 @@ import math
 import os
 from mathutils import Vector, Matrix
 
-PROJECT_ROOT = r"C:\Users\kreiv\OneDrive\Documentos\JuegoAviones"
+# Única fuente de verdad: el juego carga los GLB desde wwwroot (la compilación los copia a bin)
+PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 WWWROOT_MODELOS = os.path.join(PROJECT_ROOT, "CondorTactico", "wwwroot", "assets", "modelos")
-ASSETS_MODELOS = os.path.join(PROJECT_ROOT, "assets", "modelos")
-WWWROOT_TEXTURAS = os.path.join(PROJECT_ROOT, "CondorTactico", "wwwroot", "assets", "texturas")
-BIN_DEBUG_MODELOS = os.path.join(PROJECT_ROOT, "tools", "CapturadorRemoto", "bin", "Debug", "net8.0-windows", "wwwroot", "assets", "modelos")
-CONDOR_BIN_MODELOS = os.path.join(PROJECT_ROOT, "CondorTactico", "bin", "Debug", "net8.0-windows", "wwwroot", "assets", "modelos")
-
-for d in [WWWROOT_MODELOS, ASSETS_MODELOS, WWWROOT_TEXTURAS, BIN_DEBUG_MODELOS, CONDOR_BIN_MODELOS]:
-    os.makedirs(d, exist_ok=True)
+os.makedirs(WWWROOT_MODELOS, exist_ok=True)
 
 
 def limpiar_escena():
@@ -246,15 +241,13 @@ def crear_tobera_con_flama(nombre, x, y, z, radio, largo, radio_llama, largo_lla
 
 
 def exportar_glb(nombre_base):
-    for carpeta in [WWWROOT_MODELOS, ASSETS_MODELOS, BIN_DEBUG_MODELOS, CONDOR_BIN_MODELOS]:
-        out_path = os.path.join(carpeta, f"{nombre_base}.glb")
-        bpy.ops.export_scene.gltf(
-            filepath=out_path,
-            export_format='GLB',
-            use_selection=False,
-            export_apply=True,
-            export_materials='EXPORT'
-        )
+    bpy.ops.export_scene.gltf(
+        filepath=os.path.join(WWWROOT_MODELOS, f"{nombre_base}.glb"),
+        export_format='GLB',
+        use_selection=False,
+        export_apply=True,
+        export_materials='EXPORT'
+    )
     tam = os.path.getsize(os.path.join(WWWROOT_MODELOS, f"{nombre_base}.glb"))
     print(f"[EXPORTADO GLB MASTER] {nombre_base}.glb -> {tam:,} bytes")
 
