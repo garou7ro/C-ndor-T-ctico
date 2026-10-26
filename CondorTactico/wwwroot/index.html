@@ -50,7 +50,8 @@
                     <span data-ico="regalo"></span>
                     <span>Regalo diario</span>
                 </button>
-                <div class="chip-piloto">
+                <button id="ui-mmr-piloto" class="chip-boton chip-mmr" onclick="InterfazJuego.abrirModal('progreso', 'competitivo')" title="Rango competitivo (MMR)"></button>
+                <div class="chip-piloto" onclick="InterfazJuego.abrirModal('progreso')" title="Tu progreso">
                     <span class="chip-piloto-avatar" data-ico="usuario"></span>
                     <div class="chip-piloto-datos">
                         <span id="ui-nombre-piloto" class="chip-piloto-nombre">CÓNDOR-01</span>
@@ -80,7 +81,7 @@
                 <div class="nav-lista">
                     <button class="nav-item" onclick="InterfazJuego.abrirModal('multijugador')">
                         <span class="nav-item-icono" data-ico="multijugador"></span>
-                        <span class="nav-item-texto"><strong>Multijugador</strong><small>Red local o código de sala</small></span>
+                        <span class="nav-item-texto"><strong>Multijugador</strong><small>Deathmatch 3D, 2 vs 2, duelo y cooperativo</small></span>
                     </button>
                     <button class="nav-item" onclick="InterfazJuego.abrirModal('inventario')">
                         <span class="nav-item-icono" data-ico="hangar"></span>
@@ -173,6 +174,8 @@
     <div id="hud-combate" class="oculta">
         <div id="hud-vineta-dano" class="hud-vineta-dano"></div>
         <div id="hud-barras-enemigos-mundo" class="capa-barras-enemigos-mundo"></div>
+        <!-- Mundo 3D abierto (arena3d.js): retícula, marcadores, radar, marcador y avisos -->
+        <div id="hud-arena" class="oculta"></div>
         <div id="hud-aviso-combate" class="hud-aviso-combate" role="status" aria-live="polite"></div>
 
         <div class="hud-superior">
@@ -255,6 +258,8 @@
     <script src="lib/GLTFLoader.js"></script>
     <script src="js/iconos.js"></script>
     <script src="js/escenarios.js"></script>
+    <script src="js/poderes.js"></script>
+    <script src="js/arena3d.js"></script>
     <script src="js/motor3d.js"></script>
     <script src="js/interfaz.js"></script>
     <script>
@@ -287,7 +292,14 @@
                 'Rozar proyectiles durante el tonel recarga el superpoder.',
                 'Los enemigos brillan justo antes de disparar.',
                 'Cada avión tiene su propio manejo: prueba el F-35 si buscas agilidad.',
-                'Destruir meteoros a distancia da más puntos que esquivarlos.'
+                'Destruir meteoros a distancia da más puntos que esquivarlos.',
+                'En el Deathmatch 3D puedes volar en cualquier dirección: S sube el morro y Shift activa el turbo.',
+                'Las mejoras son de cada avión: elige en la tienda cuál quieres mejorar.',
+                'Ganar partidas competitivas entre humanos sube tu MMR y tu liga.',
+                'Los poderes cargables se cargan manteniendo la tecla: suéltala cuando la barra llegue al máximo.',
+                'Dicen que a veces un Cóndor Dorado cruza el cielo del mundo 3D. Vuela a través de él.',
+                'Algunas partidas traen fenómenos raros: auroras, eclipses, tormentas... Apúntalos en tu bitácora.',
+                'Si ves un suministro con los colores del arcoíris, ¡recógelo! Es un Núcleo Prismático.'
             ];
             let indiceConsejo = Math.floor(Math.random() * consejos.length);
             txtConsejo.textContent = consejos[indiceConsejo];
@@ -318,7 +330,7 @@
                 pantallaCarga.classList.add('oculta');
                 menuPrincipal.classList.remove('oculta');
                 if (window.Motor3D) Motor3D.sonarEfecto('poder');
-                // Primera vez: pedir el nombre del piloto
+                // Iniciar sesión o crear la cuenta (o, en el navegador, pedir el nombre)
                 if (window.InterfazJuego && InterfazJuego.comprobarPrimerInicio) setTimeout(InterfazJuego.comprobarPrimerInicio, 450);
             }
 

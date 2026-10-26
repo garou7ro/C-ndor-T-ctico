@@ -1,0 +1,2614 @@
+// ============================================================================
+// CÓNDOR TÁCTICO 3D - MUNDO 3D ABIERTO (DEATHMATCH Y 2 VS 2)
+//
+// A diferencia de la campaña (vista cenital con avance continuo), aquí se vuela
+// libremente en cualquier dirección: subir, bajar, girar, hacer loopings...
+//
+//   · Vuelo arcade: W/S cabeceo, A/D giro con inclinación automática, Q/E
+//     alabeo fino, Shift turbo, Ctrl freno, F tonel evasivo, R superpoder.
+//   · Mundo: relieve procedural de 3,6 km con agua o lava, columnas de roca,
+//     nubes y anillo de montañas; 5 ambientaciones (valle, cañón, glaciar,
+//     volcán y órbita con asteroides). Chocar contra el suelo derriba.
+//   · Red: cada piloto envía posición, altura, orientación (cuaternión) y
+//     velocidad a 20 Hz; los demás interpolan y extrapolan. Quien dispara
+//     informa del impacto (HIT) y el avión solo cae cuando su dueño lo confirma
+//     (DOWN), igual que en el modo clásico. El ANFITRIÓN lleva el marcador
+//     oficial (SCORE cada segundo) y decide el final (END).
+//   · Reaparición a los 3 s. Mientras está caído, el piloto envía un latido
+//     (SPEC) para que el anfitrión no lo dé por desconectado.
+//   · Pilotos IA solo para practicar sin humanos (no cuentan para el MMR).
+// ============================================================================
+
+window.Arena3D = (function () {
+    'use strict';
+
+    let S = null;          // servicios del motor (THREE, escena, cámara, modelos, partículas, audio...)
+    let activo = false;
+
+    // ------------------------------------------------------------------ Constantes
+    const RADIO_ARENA = 1300;          // a partir de aquí el avión vuelve solo (antes del anillo de montañas)
+    const TECHO = 950;
+    const ESCALA_AVION = 2.0;          // los aviones se ven a más distancia en un mundo grande
+    const RADIO_IMPACTO = 7.5;
+    const VEL_LASER = 560;
+    const VIDA_LASER = 1.45;
+    const DANO_LASER = 9;
+    const SEG_REAPARICION = 3;
+    const SEG_INVULNERABLE = 3;
+    const SEG_SIN_SENAL = 6;
+    const DURACION_TONEL = 0.55;
+    const DIST_FIJAR = 1100;
+
+    // Manejo de cada avión en el mundo 3D (velocidades en m/s; giros en rad/s)
+    const PERFILES = {
+        NAVE_CONDOR_X: { crucero: 95, max: 150, min: 52, giro: 1.15, cabeceo: 1.35, alabeo: 2.7, cadencia: 0.15, laseres: 2, cdTonel: 2.0 },
+        NAVE_F35: { crucero: 100, max: 155, min: 52, giro: 1.40, cabeceo: 1.60, alabeo: 3.3, cadencia: 0.13, laseres: 2, cdTonel: 1.6 },
+        NAVE_F22: { crucero: 112, max: 178, min: 58, giro: 1.25, cabeceo: 1.45, alabeo: 2.9, cadencia: 0.15, laseres: 2, cdTonel: 1.8 },
+        NAVE_B2: { crucero: 86, max: 132, min: 48, giro: 0.85, cabeceo: 1.00, alabeo: 1.9, cadencia: 0.17, laseres: 3, cdTonel: 2.6 },
+        // v5.3 (factorDano: daño por láser · factorCarga: llenado del superpoder · regenEscudo: por segundo)
+        NAVE_HALCON: { crucero: 118, max: 192, min: 60, giro: 1.48, cabeceo: 1.68, alabeo: 3.7, cadencia: 0.13, laseres: 2, cdTonel: 0.9 },
+        NAVE_VIBORA: { crucero: 104, max: 165, min: 54, giro: 1.32, cabeceo: 1.50, alabeo: 3.1, cadencia: 0.14, laseres: 2, cdTonel: 1.5, factorCarga: 1.4 },
+        NAVE_TITAN: { crucero: 82, max: 125, min: 46, giro: 0.80, cabeceo: 0.95, alabeo: 1.7, cadencia: 0.19, laseres: 3, cdTonel: 2.8, factorDano: 1.25 },
+        NAVE_VALKIRIA: { crucero: 108, max: 170, min: 55, giro: 1.30, cabeceo: 1.50, alabeo: 3.0, cadencia: 0.14, laseres: 3, cdTonel: 1.6, regenEscudo: 4 }
+    };
+
+    // Ambientaciones (el mapa de la sala elige una: niveles 1-2 valle, 3-4 cañón...)
+    const BIOMAS = {
+        1: { nombre: 'Valle Sagrado', cielo: [0x2f6fc4, 0xbfe3ff], niebla: [0xaed2ec, 500, 3400], sol: [0xfff2dc, 1.35], amb: [0xd8ecff, 0x3a4a2a, 0.75], terreno: [0x3f6a2a, 0x5f8a3a, 0x8a7a5a, 0xeef3f6], alturaMax: 380, agua: { y: 38, color: 0x2a6aa0, lava: false }, rocas: 0x6e6252, nubes: 0.65 },
+        2: { nombre: 'Cañón de la Tormenta', cielo: [0x4f6f94, 0xf0c49a], niebla: [0xd8a982, 450, 3200], sol: [0xffe0b8, 1.3], amb: [0xffe8d0, 0x5a3420, 0.7], terreno: [0x8a4a2a, 0xb06a38, 0xc99a6e, 0x7a3820], alturaMax: 430, agua: { y: 22, color: 0x3a6870, lava: false }, rocas: 0x9a5a34, nubes: 0.45 },
+        3: { nombre: 'Glaciar Austral', cielo: [0x5684bc, 0xeaf5ff], niebla: [0xd6e8f6, 450, 3200], sol: [0xffffff, 1.4], amb: [0xe8f4ff, 0x6a8aa8, 0.85], terreno: [0x7fa8cc, 0xcfe2f2, 0xf6fbff, 0xffffff], alturaMax: 420, agua: { y: 30, color: 0x16324c, lava: false }, rocas: 0xa8c4dc, nubes: 0.7 },
+        4: { nombre: 'Volcán en Erupción', cielo: [0x140a0c, 0x7a2e14], niebla: [0x3c1a12, 380, 2800], sol: [0xffa060, 1.15], amb: [0xff9a70, 0x1a0c08, 0.6], terreno: [0x221c1a, 0x34292a, 0x4a3a32, 0x2a1a14], alturaMax: 460, agua: { y: 26, color: 0xff5a12, lava: true }, rocas: 0x3a2e2a, nubes: 0.35 },
+        5: { nombre: 'Órbita Baja', cielo: [0x01030a, 0x0c1a38], niebla: [0x050b1c, 900, 5200], sol: [0xf4f8ff, 1.5], amb: [0xaac8ff, 0x0a0a14, 0.55], espacio: true, rocas: 0x6a6a72, nubes: 0 }
+    };
+
+    // ------------------------------------------------------------------ Estado
+    let THREE = null;
+    let mundo = null;                 // escena construida para el bioma actual
+    const cacheMundos = {};
+    let cfg = null;                   // configuración de la partida (desde interfaz.js)
+    let yo = null;                    // avión local
+    let remotos = {};                 // pilotos humanos remotos por id
+    let bots = [];                    // pilotos IA (solo práctica)
+    let proyectiles = [];
+    let marcador = {};                // nombre -> { derribos, muertes, equipo, mmr, esBot, salio }
+    let bajasVistas = new Set();      // "victima#secuencia" (evita contar dos veces el mismo derribo)
+    let feed = [];
+    let tiempoRestante = 300;
+    let tiempoPartida = 0;
+    let tiempoEnvioRed = 0;
+    let tiempoEnvioMarcador = 0;
+    let ultimoMarcadorRecibido = 0;
+    let terminado = false;
+    let menuAbierto = false;
+    let mostrarTabla = false;
+    let disparoPendiente = 0;
+    let rafagaPendiente = 0;
+    let secuenciaMuerte = 0;
+    let estadisticas = { disparos: 0, impactos: 0 };
+    const estadIA = { disparos: 0, impactos: 0 };
+    let trauma = 0;
+    let objetivoFijado = null;
+    let huboRivales = false;
+    let tiempoSinRivales = 0;
+    let bonusMonedas = 0;             // monedas extra de la partida (Cóndor Dorado)
+    const dom = {};
+
+    // Vectores temporales (sin crear objetos por fotograma)
+    let V = null;
+
+    // ========================================================================
+    // RUIDO DETERMINISTA PARA EL RELIEVE (mismo mundo en todos los equipos)
+    // ========================================================================
+    function hash2(ix, iz, semilla) {
+        let h = (Math.imul(ix, 374761393) + Math.imul(iz, 668265263) + Math.imul(semilla, 1442695041)) | 0;
+        h = Math.imul(h ^ (h >>> 13), 1274126177);
+        h = h ^ (h >>> 16);
+        return (h >>> 0) / 4294967295;
+    }
+
+    function ruidoValor(x, z, semilla) {
+        const ix = Math.floor(x), iz = Math.floor(z);
+        const fx = x - ix, fz = z - iz;
+        const u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
+        const a = hash2(ix, iz, semilla), b = hash2(ix + 1, iz, semilla);
+        const c = hash2(ix, iz + 1, semilla), d = hash2(ix + 1, iz + 1, semilla);
+        return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+    }
+
+    function fbm(x, z, semilla, octavas = 5) {
+        let suma = 0, amp = 1, frec = 1, norma = 0;
+        for (let i = 0; i < octavas; i++) {
+            suma += amp * ruidoValor(x * frec, z * frec, semilla + i * 101);
+            norma += amp;
+            amp *= 0.5;
+            frec *= 2.03;
+        }
+        return suma / norma;
+    }
+
+    const suave = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const limitar = (v, a, b) => Math.max(a, Math.min(b, v));
+
+    // Altura del suelo en (x, z). Valles en el centro, crestas y un anillo de montañas que cierra la arena.
+    function alturaTerreno(x, z) {
+        if (!mundo || mundo.bioma.espacio) return -100000;
+        const b = mundo.bioma, s = mundo.semilla;
+        const n = fbm(x / 540, z / 540, s);
+        const cresta = 1 - Math.abs(2 * fbm(x / 310 + 7.3, z / 310 - 2.1, s + 7, 4) - 1);
+        let h = Math.pow(n, 1.7) * b.alturaMax * 0.95 + Math.pow(cresta, 3) * b.alturaMax * 0.42 - 40;
+        const r = Math.hypot(x, z);
+        h += suave(1250, 1850, r) * 640;
+        // Centro algo más despejado para los primeros segundos de combate
+        h -= (1 - suave(0, 520, r)) * 60;
+        return h;
+    }
+
+    function alturaSuelo(x, z) {
+        if (!mundo || mundo.bioma.espacio) return -100000;
+        const h = alturaTerreno(x, z);
+        return mundo.bioma.agua ? Math.max(h, mundo.bioma.agua.y) : h;
+    }
+
+    // ========================================================================
+    // CONSTRUCCIÓN DEL MUNDO (una vez por mapa; se reutiliza al repetir)
+    // ========================================================================
+    function texturaSuave(colorCentro, colorBorde) {
+        const c = document.createElement('canvas');
+        c.width = c.height = 128;
+        const g = c.getContext('2d');
+        const grad = g.createRadialGradient(64, 64, 4, 64, 64, 62);
+        grad.addColorStop(0, colorCentro);
+        grad.addColorStop(1, colorBorde);
+        g.fillStyle = grad;
+        g.fillRect(0, 0, 128, 128);
+        const tex = new THREE.CanvasTexture(c);
+        return tex;
+    }
+
+    function construirMundo(mapa) {
+        const idBioma = limitar(Math.ceil(mapa / 2), 1, 5);
+        const clave = 'm' + mapa;
+        if (cacheMundos[clave]) return cacheMundos[clave];
+
+        const bioma = BIOMAS[idBioma];
+        const grupo = new THREE.Group();
+        grupo.name = 'mundoArena';
+        const m = { grupo, bioma, idBioma, semilla: 1000 + mapa * 37, columnas: [], asteroides: [], nubes: [] };
+        mundo = m; // alturaTerreno lo necesita durante la construcción
+
+        // Cielo: degradado vertical
+        const cieloGeo = new THREE.SphereGeometry(7000, 32, 16);
+        const cieloMat = new THREE.ShaderMaterial({
+            side: THREE.BackSide, depthWrite: false, fog: false,
+            uniforms: { cArriba: { value: new THREE.Color(bioma.cielo[0]) }, cHorizonte: { value: new THREE.Color(bioma.cielo[1]) } },
+            vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+            fragmentShader: 'uniform vec3 cArriba; uniform vec3 cHorizonte; varying vec3 vP; void main(){ float t = smoothstep(-0.05, 0.55, vP.y); gl_FragColor = vec4(mix(cHorizonte, cArriba, t), 1.0); }'
+        });
+        const cielo = new THREE.Mesh(cieloGeo, cieloMat);
+        cielo.renderOrder = -10;
+        m.cielo = cielo;
+        grupo.add(cielo);
+
+        if (!bioma.espacio) {
+            // Relieve con colores por altura y pendiente
+            const tam = 3600, seg = 180;
+            const geo = new THREE.PlaneGeometry(tam, tam, seg, seg);
+            geo.rotateX(-Math.PI / 2);
+            const pos = geo.attributes.position;
+            const colores = new Float32Array(pos.count * 3);
+            const c0 = new THREE.Color(bioma.terreno[0]), c1 = new THREE.Color(bioma.terreno[1]);
+            const c2 = new THREE.Color(bioma.terreno[2]), c3 = new THREE.Color(bioma.terreno[3]);
+            const col = new THREE.Color();
+            for (let i = 0; i < pos.count; i++) {
+                const x = pos.getX(i), z = pos.getZ(i);
+                const h = alturaTerreno(x, z);
+                pos.setY(i, h);
+                const t = (h + 40) / (bioma.alturaMax + 420);
+                const ruido = (hash2(Math.floor(x / 7), Math.floor(z / 7), 3) - 0.5) * 0.08;
+                if (t < 0.25) col.copy(c0).lerp(c1, t / 0.25);
+                else if (t < 0.6) col.copy(c1).lerp(c2, (t - 0.25) / 0.35);
+                else col.copy(c2).lerp(c3, Math.min(1, (t - 0.6) / 0.4));
+                col.offsetHSL(0, 0, ruido);
+                colores[i * 3] = col.r; colores[i * 3 + 1] = col.g; colores[i * 3 + 2] = col.b;
+            }
+            geo.setAttribute('color', new THREE.BufferAttribute(colores, 3));
+            geo.computeVertexNormals();
+            const terreno = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0.02 }));
+            terreno.receiveShadow = false;
+            grupo.add(terreno);
+
+            // Agua o lava
+            const ag = bioma.agua;
+            const matAgua = ag.lava
+                ? new THREE.MeshStandardMaterial({ color: ag.color, emissive: 0xff3a00, emissiveIntensity: 0.9, roughness: 0.6 })
+                : new THREE.MeshStandardMaterial({ color: ag.color, roughness: 0.18, metalness: 0.35, transparent: true, opacity: 0.92 });
+            const agua = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), matAgua);
+            agua.rotation.x = -Math.PI / 2;
+            agua.position.y = ag.y;
+            m.agua = agua;
+            grupo.add(agua);
+
+            // Columnas de roca: referencias de orientación y obstáculos para volar entre ellas
+            const geoCol = new THREE.CylinderGeometry(0.75, 1, 1, 9, 1);
+            geoCol.translate(0, 0.5, 0);
+            const cantidad = 46;
+            const inst = new THREE.InstancedMesh(geoCol, new THREE.MeshStandardMaterial({ color: bioma.rocas, roughness: 0.9, flatShading: true }), cantidad);
+            const mat4 = new THREE.Matrix4(), q = new THREE.Quaternion(), esc = new THREE.Vector3(), p = new THREE.Vector3();
+            for (let i = 0; i < cantidad; i++) {
+                let x, z, intentos = 0;
+                do {
+                    const ang = hash2(i, 1, m.semilla) * Math.PI * 2;
+                    const r = 260 + hash2(i, 2, m.semilla + intentos) * 860;
+                    x = Math.cos(ang) * r; z = Math.sin(ang) * r;
+                    intentos++;
+                } while (intentos < 4 && m.columnas.some(c => Math.hypot(c.x - x, c.z - z) < 120));
+                const radio = 14 + hash2(i, 3, m.semilla) * 26;
+                const base = alturaTerreno(x, z) - 30;
+                const alto = Math.max(160, (alturaSuelo(x, z) - base) + 140 + hash2(i, 4, m.semilla) * 300);
+                p.set(x, base, z);
+                q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), hash2(i, 5, m.semilla) * 6.28);
+                esc.set(radio, alto, radio);
+                mat4.compose(p, q, esc);
+                inst.setMatrixAt(i, mat4);
+                m.columnas.push({ x, z, r: radio * 0.95, tope: base + alto });
+            }
+            inst.instanceMatrix.needsUpdate = true;
+            grupo.add(inst);
+        } else {
+            // Órbita: planeta bajo la arena, estrellas y campo de asteroides
+            const planeta = new THREE.Mesh(new THREE.SphereGeometry(5200, 64, 32), new THREE.MeshStandardMaterial({ color: 0x1f5a9a, emissive: 0x08223a, roughness: 0.8 }));
+            planeta.position.set(0, -6400, -1500);
+            grupo.add(planeta);
+            const atm = new THREE.Mesh(new THREE.SphereGeometry(5420, 64, 32), new THREE.MeshBasicMaterial({ color: 0x5ab8ff, transparent: true, opacity: 0.12, side: THREE.BackSide, depthWrite: false, fog: false }));
+            atm.position.copy(planeta.position);
+            grupo.add(atm);
+
+            const nEstrellas = 1800;
+            const pe = new Float32Array(nEstrellas * 3);
+            for (let i = 0; i < nEstrellas; i++) {
+                const u = hash2(i, 9, 5) * 2 - 1, th = hash2(i, 10, 5) * Math.PI * 2, rr = 6500;
+                const sq = Math.sqrt(1 - u * u);
+                pe[i * 3] = Math.cos(th) * sq * rr; pe[i * 3 + 1] = Math.abs(u) * rr * 0.9 + 200; pe[i * 3 + 2] = Math.sin(th) * sq * rr;
+            }
+            const ge = new THREE.BufferGeometry();
+            ge.setAttribute('position', new THREE.BufferAttribute(pe, 3));
+            grupo.add(new THREE.Points(ge, new THREE.PointsMaterial({ color: 0xb8c8e8, size: 2.2, sizeAttenuation: false, fog: false })));
+
+            const cantidad = 70;
+            const geoAst = new THREE.IcosahedronGeometry(1, 1);
+            const inst = new THREE.InstancedMesh(geoAst, new THREE.MeshStandardMaterial({ color: 0x4a4850, roughness: 1, metalness: 0.05, flatShading: true }), cantidad);
+            const mat4 = new THREE.Matrix4(), q = new THREE.Quaternion(), esc = new THREE.Vector3(), p = new THREE.Vector3(), eje = new THREE.Vector3();
+            for (let i = 0; i < cantidad; i++) {
+                const ang = hash2(i, 1, m.semilla) * Math.PI * 2;
+                const r = 200 + hash2(i, 2, m.semilla) * 1150;
+                const y = 80 + hash2(i, 3, m.semilla) * 760;
+                const radio = 12 + Math.pow(hash2(i, 4, m.semilla), 2) * 70;
+                p.set(Math.cos(ang) * r, y, Math.sin(ang) * r);
+                eje.set(hash2(i, 5, 1) - 0.5, hash2(i, 6, 1) - 0.5, hash2(i, 7, 1) - 0.5).normalize();
+                q.setFromAxisAngle(eje, hash2(i, 8, 1) * 6.28);
+                esc.set(radio, radio * (0.7 + hash2(i, 9, 1) * 0.5), radio);
+                mat4.compose(p, q, esc);
+                inst.setMatrixAt(i, mat4);
+                m.asteroides.push({ x: p.x, y: p.y, z: p.z, r: radio * 0.9 });
+            }
+            inst.instanceMatrix.needsUpdate = true;
+            grupo.add(inst);
+        }
+
+        // Nubes (sprites suaves)
+        if (bioma.nubes > 0) {
+            const texNube = texturaSuave('rgba(255,255,255,0.95)', 'rgba(255,255,255,0)');
+            for (let i = 0; i < 44; i++) {
+                const mat = new THREE.SpriteMaterial({ map: texNube, color: idBioma === 4 ? 0x5a4038 : 0xffffff, transparent: true, opacity: bioma.nubes * (0.45 + hash2(i, 2, 77) * 0.4), depthWrite: false });
+                const sp = new THREE.Sprite(mat);
+                const ang = hash2(i, 3, 77) * Math.PI * 2, r = hash2(i, 4, 77) * 1700;
+                const tamN = 220 + hash2(i, 5, 77) * 380;
+                sp.position.set(Math.cos(ang) * r, 520 + hash2(i, 6, 77) * 420, Math.sin(ang) * r);
+                sp.scale.set(tamN * 1.6, tamN, 1);
+                grupo.add(sp);
+                m.nubes.push(sp);
+            }
+        }
+
+        cacheMundos[clave] = m;
+        return m;
+    }
+
+    function aplicarAmbiente() {
+        const b = mundo.bioma;
+        S.scene.background = new THREE.Color(b.cielo[1]);
+        S.scene.fog = new THREE.Fog(b.niebla[0], b.niebla[1], b.niebla[2]);
+        const L = S.luces;
+        if (L.sol) {
+            L.sol.color.setHex(b.sol[0]);
+            L.sol.intensity = b.sol[1];
+            L.sol.position.set(600, 1100, 450);
+            L.sol.target.position.set(0, 0, 0);
+            if (!L.sol.target.parent) S.scene.add(L.sol.target);
+            mundo._sombraAntes = L.sol.castShadow;
+            L.sol.castShadow = false; // el mapa de sombras cubre ~70 m: en un mundo de 3,6 km no aporta
+        }
+        if (L.ambiente) {
+            L.ambiente.color.setHex(b.amb[0]);
+            L.ambiente.groundColor.setHex(b.amb[1]);
+            L.ambiente.intensity = b.amb[2];
+        }
+        if (L.relleno) L.relleno.intensity = 0.35;
+        if (L.puntoJugador) L.puntoJugador.intensity = 0;
+        S.renderer.toneMappingExposure = 1.0;
+    }
+
+    // ========================================================================
+    // AVIONES (LOCAL, REMOTOS E IA)
+    // ========================================================================
+    function crearMeshAvion(nave, color) {
+        const raiz = new THREE.Group();
+        const modelo = S.crearModelo(PERFILES[nave] ? nave : 'NAVE_CONDOR_X', color || 0x00dcff);
+        modelo.scale.multiplyScalar(ESCALA_AVION);
+        raiz.add(modelo);
+        raiz.userData.modelo = modelo;
+        // Luz de navegación del color del piloto (se distingue de lejos)
+        const luz = new THREE.Mesh(new THREE.SphereGeometry(0.6, 8, 6), new THREE.MeshBasicMaterial({ color: color || 0x00dcff, fog: false, toneMapped: false }));
+        luz.position.set(0, 1.2, 3.5);
+        raiz.add(luz);
+        return raiz;
+    }
+
+    function crearEstelaArena(color) {
+        const N = 12;
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 2 * 3), 3));
+        geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(N * 2 * 3), 3));
+        const idx = [];
+        for (let i = 0; i < N - 1; i++) { const a = i * 2, b = a + 1, c = a + 2, d = a + 3; idx.push(a, b, c, b, d, c); }
+        geo.setIndex(idx);
+        const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false }));
+        mesh.frustumCulled = false;
+        S.scene.add(mesh);
+        return { mesh, N, puntos: [], color: new THREE.Color(color) };
+    }
+
+    function actualizarEstelaArena(e, centro, arriba, intensidad) {
+        // Un punto cada ~2,2 m (independiente de los FPS): estela corta de unos 25 m
+        const ult = e.puntos[0];
+        const nuevo = { x: centro.x, y: centro.y, z: centro.z, ux: arriba.x, uy: arriba.y, uz: arriba.z };
+        if (!ult || (ult.x - nuevo.x) ** 2 + (ult.y - nuevo.y) ** 2 + (ult.z - nuevo.z) ** 2 > 4.8) e.puntos.unshift(nuevo);
+        else e.puntos[0] = nuevo;
+        if (e.puntos.length > e.N) e.puntos.length = e.N;
+        const pos = e.mesh.geometry.attributes.position.array, col = e.mesh.geometry.attributes.color.array;
+        const n = e.puntos.length;
+        for (let i = 0; i < e.N; i++) {
+            const p = e.puntos[Math.min(i, n - 1)];
+            const t = i / (e.N - 1), w = 0.4 * (1 - t), k = i * 6;
+            pos[k] = p.x - p.ux * w; pos[k + 1] = p.y - p.uy * w; pos[k + 2] = p.z - p.uz * w;
+            pos[k + 3] = p.x + p.ux * w; pos[k + 4] = p.y + p.uy * w; pos[k + 5] = p.z + p.uz * w;
+            const br = (i < n ? (1 - t) * (1 - t) : 0) * intensidad;
+            col[k] = col[k + 3] = e.color.r * br; col[k + 1] = col[k + 4] = e.color.g * br; col[k + 2] = col[k + 5] = e.color.b * br;
+        }
+        e.mesh.geometry.attributes.position.needsUpdate = true;
+        e.mesh.geometry.attributes.color.needsUpdate = true;
+    }
+
+    function liberarEstela(e) {
+        if (!e) return;
+        S.scene.remove(e.mesh);
+        e.mesh.geometry.dispose();
+        e.mesh.material.dispose();
+    }
+
+    function puntoAparicion(equipo, indice) {
+        let ang;
+        if (cfg.modalidad === 'Multijugador_2v2_Arena') ang = (equipo === 1 ? 0 : Math.PI) + (indice % 2 === 0 ? -0.22 : 0.22) + (Math.random() - 0.5) * 0.25;
+        else ang = Math.random() * Math.PI * 2;
+        const r = 880 + Math.random() * 120;
+        const x = Math.cos(ang) * r, z = Math.sin(ang) * r;
+        let y = mundo.bioma.espacio ? 380 + Math.random() * 160 : Math.max(300, alturaSuelo(x, z) + 260);
+        // Nunca dentro de una columna de roca ni de un asteroide
+        mundo.columnas.forEach(c => { if (Math.hypot(c.x - x, c.z - z) < c.r + 30) y = Math.max(y, c.tope + 50); });
+        mundo.asteroides.forEach(s => { if (Math.hypot(s.x - x, s.y - y, s.z - z) < s.r + 30) y = s.y + s.r + 50; });
+        const pos = new THREE.Vector3(x, y, z);
+        // Mirando al centro de la arena
+        const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, -1), new THREE.Vector3(-x, 0, -z).normalize());
+        return { pos, quat: q };
+    }
+
+    function crearPiloto(datos) {
+        const perfil = PERFILES[datos.nave] || PERFILES.NAVE_CONDOR_X;
+        const ap = puntoAparicion(datos.equipo, datos.indice || 0);
+        const p = {
+            nombre: datos.nombre,
+            nave: PERFILES[datos.nave] ? datos.nave : 'NAVE_CONDOR_X',
+            color: datos.color || 0x00dcff,
+            equipo: datos.equipo || 1,
+            perfil,
+            factorVel: datos.factorVel || 1,
+            factorCadencia: datos.factorCadencia || 1,
+            pos: ap.pos, quat: ap.quat,
+            vel: perfil.crucero * (datos.factorVel || 1),
+            vidaMax: datos.vidaMax || 220, escudoMax: datos.escudoMax || 100,
+            vida: 0, escudo: 0,
+            turbo: 1, cooldownDisparo: 0, cooldownTonel: 0, tonel: 0, dirTonel: 1,
+            muerto: false, tiempoMuerto: 0, invulnerable: SEG_INVULNERABLE,
+            ultimoAtacante: '', tiempoAtacante: 0,
+            mesh: crearMeshAvion(datos.nave, datos.color)
+        };
+        p.vida = p.vidaMax;
+        p.escudo = p.escudoMax;
+        p.mesh.position.copy(p.pos);
+        p.mesh.quaternion.copy(p.quat);
+        mundo.grupo.add(p.mesh);
+        p.estelas = [crearEstelaArena(colorDisparo(p.color)), crearEstelaArena(colorDisparo(p.color))];
+        return p;
+    }
+
+    const colorDisparo = (c) => (S.colorDisparo ? S.colorDisparo(c) : c);
+
+    function eliminarPiloto(p) {
+        if (!p) return;
+        if (p.mesh && p.mesh.parent) p.mesh.parent.remove(p.mesh);
+        (p.estelas || []).forEach(liberarEstela);
+        if (p.marcadorDom) p.marcadorDom.remove();
+    }
+
+    // ========================================================================
+    // FÍSICA DE VUELO ARCADE (JUGADOR E IA)
+    // entrada: cabeceo (+ morro arriba), giro (+ derecha), alabeo (+ derecha), turbo, freno
+    // ========================================================================
+    function simularVuelo(e, ent, dt) {
+        const P = e.perfil;
+        const fwd = V.fwd.set(0, 0, -1).applyQuaternion(e.quat);
+
+        // 1. Giro respecto a la vertical del mundo: A/D siempre giran a la izquierda/derecha en pantalla
+        const agil = e.vel < P.crucero * e.factorVel * 0.75 ? 1.12 : 1.0; // lento = más maniobrable
+        V.q.setFromAxisAngle(V.EJE_Y, -ent.giro * P.giro * agil * dt);
+        e.quat.premultiply(V.q);
+
+        // 2. Cabeceo alrededor del ala (eje X local)
+        V.q.setFromAxisAngle(V.EJE_X, ent.cabeceo * P.cabeceo * agil * dt);
+        e.quat.multiply(V.q);
+
+        // 3. Alabeo: manual (Q/E) o inclinación automática según el giro; también endereza si vuela invertido
+        fwd.set(0, 0, -1).applyQuaternion(e.quat);
+        const arriba = V.up.set(0, 1, 0).applyQuaternion(e.quat);
+        if (e.tonel > 0) {
+            const paso = (Math.PI * 2 / DURACION_TONEL) * dt * e.dirTonel;
+            V.q.setFromAxisAngle(fwd, paso);
+            e.quat.premultiply(V.q);
+        } else if (ent.alabeo !== 0) {
+            V.q.setFromAxisAngle(fwd, ent.alabeo * P.alabeo * dt);
+            e.quat.premultiply(V.q);
+        } else if (Math.abs(fwd.y) < 0.93) {
+            // Vertical "ideal": el arriba del mundo sin la componente del morro, inclinado hacia el giro
+            const obj = V.obj.copy(V.EJE_Y).addScaledVector(fwd, -fwd.y).normalize();
+            V.q.setFromAxisAngle(fwd, ent.giro * 0.85);
+            obj.applyQuaternion(V.q);
+            V.cruz.crossVectors(arriba, obj);
+            const ang = Math.atan2(V.cruz.dot(fwd), arriba.dot(obj));
+            V.q.setFromAxisAngle(fwd, limitar(ang, -1.2, 1.2) * 3.4 * dt);
+            e.quat.premultiply(V.q);
+        }
+
+        // 4. Asistencia suave: sin cabeceo, el morro tiende a nivelarse si está casi horizontal
+        if (ent.cabeceo === 0 && Math.abs(fwd.y) < 0.35 && e.tonel <= 0) {
+            const der = V.der.set(1, 0, 0).applyQuaternion(e.quat);
+            V.q.setFromAxisAngle(der, -Math.asin(fwd.y) * 0.7 * dt);
+            e.quat.premultiply(V.q);
+        }
+        e.quat.normalize();
+        fwd.set(0, 0, -1).applyQuaternion(e.quat);
+
+        // 5. Velocidad: turbo, freno y gravedad (subir frena, picar acelera)
+        let objetivo = P.crucero * e.factorVel;
+        if (ent.turbo && e.turbo > 0.02) { objetivo = P.max * e.factorVel; e.turbo = Math.max(0, e.turbo - dt * 0.32); }
+        else { e.turbo = Math.min(1, e.turbo + dt * 0.14); }
+        if (ent.freno) objetivo = P.min * e.factorVel;
+        e.vel += (objetivo - e.vel) * (1 - Math.exp(-(ent.turbo ? 1.4 : 0.9) * dt));
+        e.vel -= fwd.y * 26 * dt;
+        e.vel = limitar(e.vel, P.min * 0.7 * e.factorVel, P.max * 1.2 * e.factorVel);
+
+        // 6. Avance (+ desplazamiento lateral durante el tonel)
+        e.pos.addScaledVector(fwd, e.vel * dt);
+        if (e.tonel > 0) {
+            const prog = 1 - e.tonel / DURACION_TONEL;
+            const der = V.der.set(1, 0, 0).applyQuaternion(e.quat);
+            der.y = 0; der.normalize();
+            e.pos.addScaledVector(der, e.dirTonel * 55 * (1 - prog) * dt);
+            e.tonel = Math.max(0, e.tonel - dt);
+        }
+        if (e.cooldownTonel > 0) e.cooldownTonel = Math.max(0, e.cooldownTonel - dt);
+    }
+
+    // Asistencia de límites: fuera de la zona o por encima del techo, el avión vuelve solo
+    function asistenciaLimites(e, ent) {
+        const r = Math.hypot(e.pos.x, e.pos.z);
+        let fuera = false;
+        if (r > RADIO_ARENA) {
+            fuera = true;
+            const fwd = V.fwd.set(0, 0, -1).applyQuaternion(e.quat);
+            const haciaCentro = Math.atan2(-e.pos.x, -e.pos.z);
+            const rumbo = Math.atan2(fwd.x, fwd.z);
+            let dif = haciaCentro - rumbo;
+            while (dif > Math.PI) dif -= Math.PI * 2;
+            while (dif < -Math.PI) dif += Math.PI * 2;
+            const fuerza = suave(RADIO_ARENA, RADIO_ARENA + 250, r);
+            ent.giro = limitar(ent.giro * (1 - fuerza) + (dif > 0 ? -1 : 1) * fuerza, -1, 1);
+        }
+        const techo = mundo.bioma.espacio ? TECHO + 200 : TECHO;
+        if (e.pos.y > techo) {
+            fuera = true;
+            ent.cabeceo = Math.min(ent.cabeceo, -suave(techo, techo + 150, e.pos.y));
+        }
+        if (mundo.bioma.espacio && e.pos.y < -150) {
+            fuera = true;
+            ent.cabeceo = Math.max(ent.cabeceo, suave(-150, -300, e.pos.y));
+        }
+        return fuera;
+    }
+
+    // Choque contra el suelo, el agua/lava, una columna o un asteroide
+    function detectarChoque(e) {
+        const radio = 3.2;
+        if (!mundo.bioma.espacio) {
+            if (e.pos.y - radio < alturaSuelo(e.pos.x, e.pos.z)) return mundo.bioma.agua && e.pos.y < mundo.bioma.agua.y + 4 ? (mundo.bioma.agua.lava ? 'la lava' : 'el agua') : 'el suelo';
+            for (let i = 0; i < mundo.columnas.length; i++) {
+                const c = mundo.columnas[i];
+                if (e.pos.y < c.tope && Math.hypot(e.pos.x - c.x, e.pos.z - c.z) < c.r + radio) return 'una columna de roca';
+            }
+        } else {
+            for (let i = 0; i < mundo.asteroides.length; i++) {
+                const a = mundo.asteroides[i];
+                const dx = e.pos.x - a.x, dy = e.pos.y - a.y, dz = e.pos.z - a.z;
+                if (dx * dx + dy * dy + dz * dz < (a.r + radio) * (a.r + radio)) return 'un asteroide';
+            }
+        }
+        return null;
+    }
+
+    // ========================================================================
+    // DISPAROS
+    // ========================================================================
+    let poolLaser = [];
+    let geoLaser = null;
+    const matsLaser = {};
+
+    function materialLaser(color) {
+        if (!matsLaser[color]) matsLaser[color] = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false });
+        return matsLaser[color];
+    }
+
+    function obtenerMallaLaser(color) {
+        if (!geoLaser) { geoLaser = new THREE.CylinderGeometry(0.42, 0.42, 12, 6, 1, true); geoLaser.rotateX(Math.PI / 2); }
+        let m = poolLaser.pop();
+        if (!m) m = new THREE.Mesh(geoLaser, materialLaser(color));
+        m.material = materialLaser(color);
+        m.visible = true;
+        mundo.grupo.add(m);
+        return m;
+    }
+
+    function liberarProyectil(pr) {
+        if (pr.mesh) { pr.mesh.visible = false; if (pr.mesh.parent) pr.mesh.parent.remove(pr.mesh); poolLaser.push(pr.mesh); }
+    }
+
+    // Origen, dirección y ráfaga (2 láseres, 3 del B-2 o abanico del fuego triple)
+    const COLOR_AMENAZA = 0xff2b6a;
+
+    function lanzarRafaga(piloto, cantidad, abanico, dueno, propio, esVisual, objetivoAsistido) {
+        const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(piloto.quat);
+        const der = new THREE.Vector3(1, 0, 0).applyQuaternion(piloto.quat);
+        // Disparo rival = siempre el mismo color de amenaza (se aprende a reconocerlo); propio/aliado = su pintura
+        const esAmenaza = !propio && (piloto.esBot ? esRivalDe(piloto.equipo, yo ? yo.equipo : 1) : piloto.esRival);
+        const color = esAmenaza ? COLOR_AMENAZA : colorDisparo(piloto.color);
+        const offsets = cantidad === 3 ? [-2.6, 0, 2.6] : [-2.0, 2.0];
+        let dirBase = fwd.clone();
+        if (objetivoAsistido) dirBase = objetivoAsistido.clone().sub(piloto.pos).normalize();
+        offsets.forEach((ox, i) => {
+            const dir = dirBase.clone();
+            if (abanico && cantidad === 3) dir.applyAxisAngle(new THREE.Vector3(0, 1, 0).applyQuaternion(piloto.quat), (i - 1) * 0.05);
+            const origen = piloto.pos.clone().addScaledVector(fwd, 7).addScaledVector(der, ox);
+            const vel = dir.multiplyScalar(VEL_LASER + piloto.vel);
+            const mesh = obtenerMallaLaser(color);
+            mesh.position.copy(origen);
+            mesh.lookAt(V.tmp.copy(origen).add(vel));
+            const danoBase = cantidad === 3 ? DANO_LASER * 0.8 : DANO_LASER;
+            proyectiles.push({ mesh, pos: origen, prev: origen.clone(), vel, vida: VIDA_LASER, dueno, propio, visual: esVisual, dano: Math.round(danoBase * factorDano(piloto)), equipo: piloto.equipo });
+        });
+    }
+
+    function poderActivo(nombre) { return yo && yo.poder && yo.poder.id === nombre && yo.poder.tiempo > 0; }
+
+    function dispararLocal() {
+        if (!yo || yo.muerto || yo.cooldownDisparo > 0 || menuAbierto || terminado) return;
+        const triple = poderActivo('PODER_OVERDRIVE');
+        yo.cooldownDisparo = yo.perfil.cadencia / yo.factorCadencia * (triple ? 0.6 : 1);
+        const cantidad = triple ? 3 : yo.perfil.laseres;
+        // Ayuda de puntería: si hay un rival casi en la mira, los láseres van al punto de interceptación
+        const asistido = objetivoFijado && objetivoFijado.angulo < 0.07 ? objetivoFijado.punto : null;
+        lanzarRafaga(yo, cantidad, triple, cfg.nombreLocal, true, false, asistido);
+        estadisticas.disparos += cantidad;
+        disparoPendiente = 1;
+        rafagaPendiente = cantidad + (triple ? 10 : 0);
+        S.sonar(triple ? 'disparo_overdrive' : 'disparo');
+    }
+
+    function actualizarProyectiles(dt) {
+        for (let i = proyectiles.length - 1; i >= 0; i--) {
+            const pr = proyectiles[i];
+            pr.prev.copy(pr.pos);
+            pr.pos.addScaledVector(pr.vel, dt);
+            pr.mesh.position.copy(pr.pos);
+            pr.vida -= dt;
+            let fin = pr.vida <= 0;
+            if (!fin && !mundo.bioma.espacio && pr.pos.y < alturaSuelo(pr.pos.x, pr.pos.z)) {
+                fin = true;
+                chispas(pr.pos, 0xffc070, 4, 1.4);
+            }
+            if (!fin && !pr.visual) fin = comprobarImpacto(pr);
+            if (fin) { liberarProyectil(pr); proyectiles.splice(i, 1); }
+        }
+    }
+
+    // Distancia mínima entre el segmento recorrido en el fotograma y el centro del avión
+    function distSegmento(a, b, c) {
+        const abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z;
+        const acx = c.x - a.x, acy = c.y - a.y, acz = c.z - a.z;
+        const len = abx * abx + aby * aby + abz * abz;
+        const t = len > 0 ? limitar((acx * abx + acy * aby + acz * abz) / len, 0, 1) : 0;
+        const dx = a.x + abx * t - c.x, dy = a.y + aby * t - c.y, dz = a.z + abz * t - c.z;
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    function comprobarImpacto(pr) {
+        if (pr.propio) {
+            // Mis disparos contra rivales humanos (informo; el dueño aplica el daño) y contra la IA
+            for (const id in remotos) {
+                const r = remotos[id];
+                if (r.muerto || !r.esRival || r.tonel > 0) continue;
+                if (distSegmento(pr.prev, pr.pos, r.pos) < RADIO_IMPACTO) {
+                    enviarRed('impactoRed', { objetivo: r.nombre, dano: pr.dano });
+                    marcarImpacto(r, pr.dano);
+                    return true;
+                }
+            }
+            for (const b of bots) {
+                if (b.muerto || !esRivalDe(b.equipo, yo.equipo, b.nombre) || b.tonel > 0) continue;
+                if (distSegmento(pr.prev, pr.pos, b.pos) < RADIO_IMPACTO) {
+                    marcarImpacto(b, pr.dano);
+                    danarPiloto(b, pr.dano, cfg.nombreLocal);
+                    return true;
+                }
+            }
+            return false;
+        }
+        // Disparos de la IA: contra mí y contra otras IA
+        if (yo && !yo.muerto && pr.dueno !== cfg.nombreLocal && esRivalDe(pr.equipo, yo.equipo, pr.dueno) && distSegmento(pr.prev, pr.pos, yo.pos) < RADIO_IMPACTO) {
+            estadIA.impactos++;
+            recibirDano(pr.dano, pr.dueno);
+            return true;
+        }
+        for (const b of bots) {
+            if (b.muerto || b.nombre === pr.dueno || !esRivalDe(pr.equipo, b.equipo, pr.dueno)) continue;
+            if (distSegmento(pr.prev, pr.pos, b.pos) < RADIO_IMPACTO) { estadIA.impactos++; danarPiloto(b, pr.dano, pr.dueno); return true; }
+        }
+        return false;
+    }
+
+    // En deathmatch todos son rivales; en 2 vs 2, los del otro equipo
+    function esRivalDe(equipoA, equipoB, nombreA) {
+        if (cfg.modalidad === 'Multijugador_Deathmatch') return nombreA !== undefined ? true : true;
+        return equipoA !== equipoB;
+    }
+
+    function marcarImpacto(objetivo, dano) {
+        estadisticas.impactos++;
+        yo.cargaPoder = Math.min(100, (yo.cargaPoder || 0) + 4 * (yo.perfil.factorCarga || 1));
+        objetivo.destello = 0.12;
+        S.sonar('impacto');
+        chispas(objetivo.pos, 0x9be8ff, 5, 2);
+        mostrarMarcaImpacto(dano);
+    }
+
+    // ========================================================================
+    // DAÑO, DERRIBOS Y REAPARICIÓN
+    // ========================================================================
+    function invulnerable(p) { return p.invulnerable > 0 || p.tonel > 0 || (p === yo && poderActivo('PODER_ESCUDO')); }
+
+    function aplicarDanoA(p, dano) {
+        p.tiempoSinDano = 0;
+        if (p.escudo > 0) {
+            const abs = Math.min(p.escudo, Math.ceil(dano * 0.7));
+            p.escudo -= abs;
+            p.vida -= dano - abs;
+        } else p.vida -= dano;
+    }
+
+    // Impacto recibido por el avión local (de un humano vía HIT o de una IA)
+    function recibirDano(dano, atacante) {
+        if (!yo || yo.muerto || terminado || invulnerable(yo)) return;
+        aplicarDanoA(yo, Math.max(1, dano | 0));
+        yo.ultimoAtacante = atacante || '';
+        yo.tiempoAtacante = 6;
+        trauma = Math.min(1, trauma + 0.28);
+        S.sonar('dano_jugador');
+        if (S.flashDano) S.flashDano(0.6);
+        if (yo.vida <= 0) morirLocal(atacante || '', null);
+    }
+
+    function danarPiloto(b, dano, atacante) {
+        if (b.muerto || invulnerable(b)) return;
+        aplicarDanoA(b, dano);
+        b.ultimoAtacante = atacante;
+        b.tiempoAtacante = 6;
+        if (b.vida <= 0) morirBot(b, atacante, null);
+    }
+
+    function explosion(pos, color) {
+        S.sonar('explosion_grande');
+        for (let i = 0; i < 34; i++) {
+            const v = V.tmp.set(Math.random() - 0.5, Math.random() - 0.3, Math.random() - 0.5).normalize().multiplyScalar(20 + Math.random() * 55);
+            S.emitirParticula(false, pos.x, pos.y, pos.z, v.x, v.y, v.z, 0.5 + Math.random() * 0.6, 3.5 + Math.random() * 3, 0.5, i % 3 ? color : 0xffe2a0, 0.95, 1.4, 9);
+        }
+        for (let i = 0; i < 14; i++) {
+            S.emitirParticula(true, pos.x + (Math.random() - 0.5) * 6, pos.y + (Math.random() - 0.5) * 6, pos.z + (Math.random() - 0.5) * 6,
+                (Math.random() - 0.5) * 10, 4 + Math.random() * 6, (Math.random() - 0.5) * 10, 1.8 + Math.random(), 8, 26, 0x3a3634, 0.55, 0.6, -1.5);
+        }
+    }
+
+    function chispas(pos, color, n, tam) {
+        for (let i = 0; i < n; i++) {
+            S.emitirParticula(false, pos.x, pos.y, pos.z, (Math.random() - 0.5) * 30, (Math.random() - 0.5) * 30, (Math.random() - 0.5) * 30, 0.25, tam, 0.2, color, 0.9, 2, 0);
+        }
+    }
+
+    function nombreCausa(motivo) { return motivo || ''; }
+
+    function morirLocal(asesino, choqueCon) {
+        if (yo.muerto) return;
+        yo.muerto = true;
+        yo.vida = 0;
+        yo.tiempoMuerto = 0;
+        yo.mesh.visible = false;
+        explosion(yo.pos, 0xff7a1a);
+        trauma = 1;
+        secuenciaMuerte++;
+        const killer = choqueCon && yo.tiempoAtacante > 0 ? yo.ultimoAtacante : (choqueCon ? '' : asesino);
+        // El aviso de derribo se repite (UDP puede perder un paquete); el anfitrión lo cuenta una sola vez
+        yo.ultimoKiller = killer || '';
+        const datos = { objetivo: killer || '', dano: secuenciaMuerte };
+        enviarRed('derribadoRed', datos);
+        setTimeout(() => enviarRed('derribadoRed', datos), 180);
+        setTimeout(() => enviarRed('derribadoRed', datos), 520);
+        registrarBaja(cfg.nombreLocal, killer || '', secuenciaMuerte, choqueCon);
+        avisar(choqueCon ? `Te estrellaste contra ${choqueCon}` : (killer ? `Te derribó ${killer}` : 'Te derribaron'), 'peligro', 2.8);
+    }
+
+    function morirBot(b, asesino, choqueCon) {
+        if (b.muerto) return;
+        b.muerto = true;
+        b.vida = 0;
+        b.tiempoMuerto = 0;
+        b.mesh.visible = false;
+        b.seq = (b.seq || 0) + 1;
+        explosion(b.pos, 0xff5a3a);
+        const killer = choqueCon ? (b.tiempoAtacante > 0 ? b.ultimoAtacante : '') : asesino;
+        registrarBaja(b.nombre, killer || '', b.seq, choqueCon);
+        if (killer === cfg.nombreLocal) { S.sonar('explosion'); avisar(`¡Derribaste a ${b.nombre}!`, 'exito', 2); }
+    }
+
+    function reaparecer(p, esLocal) {
+        const ap = puntoAparicion(p.equipo, Math.floor(Math.random() * 2));
+        p.pos.copy(ap.pos);
+        p.quat.copy(ap.quat);
+        p.vel = p.perfil.crucero * p.factorVel;
+        p.vida = p.vidaMax;
+        p.escudo = p.escudoMax;
+        p.turbo = 1;
+        p.muerto = false;
+        p.invulnerable = SEG_INVULNERABLE;
+        p.tonel = 0;
+        p.ultimoAtacante = '';
+        p.tiempoAtacante = 0;
+        p.mesh.visible = true;
+        p.mesh.position.copy(p.pos);
+        p.mesh.quaternion.copy(p.quat);
+        (p.estelas || []).forEach(e => { e.puntos.length = 0; });
+        if (esLocal) {
+            V.camPos.copy(p.pos).addScaledVector(V.tmp.set(0, 0, 1).applyQuaternion(p.quat), 30).y += 9;
+            avisar('¡De vuelta al combate!', 'exito', 1.6);
+        }
+    }
+
+    // ========================================================================
+    // MARCADOR (oficial en el anfitrión; los demás lo reciben cada segundo)
+    // ========================================================================
+    function entradaMarcador(nombre) {
+        if (!marcador[nombre]) marcador[nombre] = { derribos: 0, muertes: 0, equipo: 1, mmr: 1000, esBot: false, salio: false };
+        return marcador[nombre];
+    }
+
+    function registrarBaja(victima, asesino, secuencia, choque) {
+        const clave = victima + '#' + secuencia;
+        if (bajasVistas.has(clave)) return;
+        bajasVistas.add(clave);
+        entradaMarcador(victima).muertes++;
+        if (asesino && asesino !== victima) {
+            const ev = entradaMarcador(victima), ea = entradaMarcador(asesino);
+            // En 2 vs 2 no hay fuego amigo; por si acaso, no se premia derribar a un compañero
+            if (cfg.modalidad === 'Multijugador_Deathmatch' || ev.equipo !== ea.equipo) ea.derribos++;
+        }
+        anadirFeed(choque ? `${victima} se estrelló` : (asesino ? `${asesino} derribó a ${victima}` : `${victima} cayó`), victima === cfg.nombreLocal || asesino === cfg.nombreLocal);
+        if (cfg.esHost) { tiempoEnvioMarcador = 0; comprobarFinAnfitrion(); }
+    }
+
+    const cod = (t) => encodeURIComponent(t);
+
+    function textoMarcador(final) {
+        const partes = ['T=' + Math.max(0, Math.round(tiempoRestante))];
+        if (final) partes.push('F=1');
+        Object.keys(marcador).forEach(n => { const e = marcador[n]; partes.push(`${cod(n)}:${e.derribos}:${e.muertes}`); });
+        return partes.join(';');
+    }
+
+    function leerMarcador(texto) {
+        const res = { tiempo: null, final: false, filas: {} };
+        String(texto || '').split(';').forEach(p => {
+            if (p.startsWith('T=')) res.tiempo = parseInt(p.slice(2), 10);
+            else if (p === 'F=1') res.final = true;
+            else {
+                const [n, k, d] = p.split(':');
+                if (n !== undefined && k !== undefined) {
+                    try { res.filas[decodeURIComponent(n)] = { derribos: parseInt(k, 10) || 0, muertes: parseInt(d, 10) || 0 }; } catch (e) { }
+                }
+            }
+        });
+        return res;
+    }
+
+    function puntosEquipo(eq) {
+        return Object.keys(marcador).reduce((s, n) => s + (marcador[n].equipo === eq ? marcador[n].derribos : 0), 0);
+    }
+
+    function comprobarFinAnfitrion() {
+        if (!cfg.esHost || terminado) return;
+        let fin = tiempoRestante <= 0;
+        if (cfg.modalidad === 'Multijugador_Deathmatch') fin = fin || Object.keys(marcador).some(n => marcador[n].derribos >= cfg.limiteDerribos);
+        else fin = fin || puntosEquipo(1) >= cfg.limiteDerribos || puntosEquipo(2) >= cfg.limiteDerribos;
+        if (fin) terminarPartida('LIMITE');
+    }
+
+    function enviarMarcador(final) {
+        enviarRed('marcadorRed', { objetivo: textoMarcador(final), final: !!final });
+    }
+
+    // ========================================================================
+    // RED
+    // ========================================================================
+    function enviarRed(accion, datos) {
+        if (cfg && cfg.practica) return; // partida solo contra IA
+        if (window.InterfazJuego && window.InterfazJuego.enviarAccionRed) window.InterfazJuego.enviarAccionRed(accion, datos);
+    }
+
+    function enviarEstado() {
+        if (!yo || cfg.practica) return;
+        const vidaPct = Math.round((Math.max(0, yo.vida) + Math.max(0, yo.escudo)) / Math.max(1, yo.vidaMax + yo.escudoMax) * 100);
+        if (window.InterfazJuego && window.InterfazJuego.enviarEstadoRed3D) {
+            window.InterfazJuego.enviarEstadoRed3D({
+                x: yo.pos.x, y: yo.pos.y, z: yo.pos.z,
+                qx: yo.quat.x, qy: yo.quat.y, qz: yo.quat.z, qw: yo.quat.w,
+                vel: yo.vel, vida: vidaPct, disparo: !!(disparoPendiente || eventoPendiente), rafaga: eventoPendiente || rafagaPendiente,
+                maniobra: yo.tonel > 0 ? yo.dirTonel : 0
+            });
+        }
+        disparoPendiente = 0;
+        rafagaPendiente = 0;
+        eventoPendiente = 0;
+    }
+
+    function sincronizarRed(paquetes) {
+        if (!activo || !paquetes) return;
+        const ahora = performance.now();
+        for (let i = 0; i < paquetes.length; i++) {
+            const p = paquetes[i];
+            if (!p || !p.piloto || p.piloto === cfg.nombreLocal) continue;
+            const datosSala = cfg.pilotos[p.piloto] || {};
+
+            if (p.tipo === 'HIT') {
+                if (p.objetivo === cfg.nombreLocal) recibirDano(p.dano, p.piloto);
+                continue;
+            }
+            if (p.tipo === 'SCORE' || p.tipo === 'END') {
+                if (cfg.esHost) continue;
+                const m = leerMarcador(p.objetivo);
+                ultimoMarcadorRecibido = relojRed;
+                Object.keys(m.filas).forEach(n => { const e = entradaMarcador(n); e.derribos = m.filas[n].derribos; e.muertes = m.filas[n].muertes; });
+                if (m.tiempo != null) tiempoRestante = m.tiempo;
+                if (p.tipo === 'END' || m.final) terminarPartida('LIMITE');
+                continue;
+            }
+            if (['LOBBY', 'READY', 'UNREADY', 'JOIN', 'START', 'REMATCH', 'NOREMATCH', 'KILL'].includes(p.tipo)) continue;
+
+            let r = remotos[p.id];
+            // Latido nativo (ventana minimizada): sigue conectado
+            if (p.tipo === 'ALIVE') { if (r) r.ultimoPaquete = relojRed; continue; }
+            if (p.tipo === 'DISCONNECT') {
+                if (r) { anadirFeed(`${r.nombre} abandonó la partida`, false); eliminarPiloto(r); delete remotos[p.id]; }
+                entradaMarcador(p.piloto).salio = true;
+                continue;
+            }
+            if (p.tipo === 'DOWN' || p.tipo === 'SPEC') {
+                // SPEC: latido del piloto caído; si aún lo veíamos en el aire, su DOWN se perdió
+                registrarBaja(p.piloto, p.objetivo || '', p.dano || 0, false);
+                if (r && !r.muerto) {
+                    r.muerto = true;
+                    r.tiempoMuerto = ahora;
+                    r.mesh.visible = false;
+                    explosion(r.pos, 0xff5a3a);
+                    if (p.objetivo === cfg.nombreLocal) { avisar(`¡Derribaste a ${r.nombre}!`, 'exito', 2); S.sonar('explosion'); }
+                }
+                if (r) r.ultimoPaquete = relojRed;
+                continue;
+            }
+            if (p.tipo !== 'STATE' && p.tipo !== 'FIRE') continue;
+
+            if (!r) {
+                const equipo = p.equipo || datosSala.equipo || 2;
+                r = remotos[p.id] = {
+                    id: p.id, nombre: p.piloto, nave: p.nave || datosSala.nave || 'NAVE_CONDOR_X', color: p.color || datosSala.color || 0x00dcff,
+                    equipo, esRival: cfg.modalidad === 'Multijugador_Deathmatch' || equipo !== yo.equipo,
+                    perfil: PERFILES[p.nave] || PERFILES.NAVE_CONDOR_X,
+                    pos: new THREE.Vector3(p.x, p.y, p.z), quat: new THREE.Quaternion(p.qx || 0, p.qy || 0, p.qz || 0, p.qw || 1).normalize(),
+                    objPos: new THREE.Vector3(p.x, p.y, p.z), objQuat: new THREE.Quaternion(p.qx || 0, p.qy || 0, p.qz || 0, p.qw || 1).normalize(),
+                    vel: p.vel || 90, vida: p.vida || 100, muerto: false, tonel: 0, destello: 0,
+                    mmr: p.mmr || datosSala.mmr || 1000, ultimoPaquete: relojRed, tiempoPaquete: ahora
+                };
+                r.mesh = crearMeshAvion(r.nave, r.color);
+                r.mesh.position.copy(r.pos);
+                r.mesh.quaternion.copy(r.quat);
+                mundo.grupo.add(r.mesh);
+                r.estelas = [crearEstelaArena(colorDisparo(r.color)), crearEstelaArena(colorDisparo(r.color))];
+                const e = entradaMarcador(r.nombre);
+                e.equipo = equipo; e.mmr = r.mmr; e.salio = false;
+                if (r.esRival) huboRivales = true;
+            }
+            // Reaparición tras un derribo (se ignoran paquetes atrasados del avión ya caído)
+            if (r.muerto) {
+                if (ahora - r.tiempoMuerto < 900) continue;
+                r.muerto = false;
+                r.mesh.visible = true;
+                r.pos.set(p.x, p.y, p.z);
+                r.quat.set(p.qx || 0, p.qy || 0, p.qz || 0, p.qw || 1).normalize();
+                r.estelas.forEach(e => { e.puntos.length = 0; });
+            }
+            r.objPos.set(p.x, p.y, p.z);
+            r.objQuat.set(p.qx || 0, p.qy || 0, p.qz || 0, p.qw || 1).normalize();
+            r.vel = p.vel || r.vel;
+            if (typeof p.vida === 'number') r.vida = limitar(p.vida, 1, 100);
+            r.ultimoPaquete = relojRed;
+            r.tiempoPaquete = ahora;
+            r.ping = p.ping || 0;
+            if (p.mmr) r.mmr = p.mmr;
+            const man = Math.round(p.angulo || 0);
+            if (man !== 0 && !(r.tonel > 0) && !r.tonelEnviado) { r.tonel = DURACION_TONEL; r.dirTonel = man; }
+            r.tonelEnviado = man !== 0;
+            if (p.disparo || p.tipo === 'FIRE') {
+                const rafaga = p.dano | 0;
+                const ev = PC ? PC.decodificarEvento(rafaga) : null;
+                if (ev) { mostrarPoderRemoto(r, ev); continue; }
+                lanzarRafaga(r, (rafaga % 10) || r.perfil.laseres, rafaga >= 10, r.nombre, false, true, null);
+            }
+        }
+    }
+
+    function actualizarRemotos(dt) {
+        const ahora = performance.now();
+        for (const id in remotos) {
+            const r = remotos[id];
+            if (relojRed - r.ultimoPaquete > SEG_SIN_SENAL) {
+                anadirFeed(`Se perdió la conexión con ${r.nombre}`, false);
+                entradaMarcador(r.nombre).salio = true;
+                eliminarPiloto(r);
+                delete remotos[id];
+                continue;
+            }
+            if (r.muerto) continue;
+            // Extrapolación con su velocidad desde el último paquete + acercamiento suave
+            const fwd = V.fwd.set(0, 0, -1).applyQuaternion(r.objQuat);
+            const tPred = Math.min(0.25, (ahora - r.tiempoPaquete) / 1000);
+            V.obj.copy(r.objPos).addScaledVector(fwd, r.vel * tPred);
+            r.pos.lerp(V.obj, 1 - Math.exp(-12 * dt));
+            r.quat.slerp(r.objQuat, 1 - Math.exp(-14 * dt));
+            r.mesh.position.copy(r.pos);
+            r.mesh.quaternion.copy(r.quat);
+            // El cuaternión recibido ya incluye el giro del tonel; aquí solo cuenta la intangibilidad
+            if (r.tonel > 0) r.tonel = Math.max(0, r.tonel - dt);
+            efectosAvion(r, dt);
+        }
+    }
+
+    // ========================================================================
+    // PILOTOS IA (PRÁCTICA)
+    // ========================================================================
+    function crearBot(datos, indice) {
+        const b = crearPiloto(Object.assign({ indice, vidaMax: 180, escudoMax: 70 }, datos));
+        b.esBot = true;
+        b.pensar = Math.random() * 0.3;
+        b.ent = { cabeceo: 0, giro: 0, alabeo: 0, turbo: false, freno: false };
+        b.error = new THREE.Vector3();
+        b.punteria = 0.55 + Math.random() * 0.25;
+        const e = entradaMarcador(b.nombre);
+        e.equipo = b.equipo; e.esBot = true; e.mmr = 0;
+        huboRivales = true;
+        return b;
+    }
+
+    function objetivosPara(b) {
+        const lista = [];
+        if (yo && !yo.muerto && esRivalDe(b.equipo, yo.equipo)) lista.push(yo);
+        bots.forEach(o => { if (o !== b && !o.muerto && esRivalDe(b.equipo, o.equipo)) lista.push(o); });
+        return lista;
+    }
+
+    function actualizarBot(b, dt) {
+        if (b.muerto) {
+            b.tiempoMuerto += dt;
+            if (b.tiempoMuerto >= SEG_REAPARICION && !terminado) reaparecer(b, false);
+            return;
+        }
+        if (b.invulnerable > 0) b.invulnerable -= dt;
+        if (b.tiempoAtacante > 0) b.tiempoAtacante -= dt;
+        if (b.cooldownDisparo > 0) b.cooldownDisparo -= dt;
+        const ent = b.ent;
+        const fwd = V.fwd.set(0, 0, -1).applyQuaternion(b.quat);
+
+        b.pensar -= dt;
+        if (b.pensar <= 0) {
+            b.pensar = 0.18 + Math.random() * 0.15;
+            const objetivos = objetivosPara(b);
+            let mejor = null, dMejor = Infinity;
+            objetivos.forEach(o => { const d = o.pos.distanceTo(b.pos); if (d < dMejor) { dMejor = d; mejor = o; } });
+            // El holograma del Salto Cuántico engaña a la IA casi siempre
+            if (mejor === yo && senueloArena && esRivalDe(b.equipo, senueloArena.equipo) && Math.random() < 0.85) mejor = senueloArena;
+            b.objetivo = mejor;
+            b.error.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(16 * (1 - b.punteria));
+        }
+
+        // Dirección deseada: hacia el objetivo (con anticipación) o patrulla al centro
+        const deseo = V.obj;
+        if (b.objetivo && !b.objetivo.muerto) {
+            const d = b.objetivo.pos.distanceTo(b.pos);
+            const t = d / (VEL_LASER + b.vel);
+            const fwdObj = V.tmp.set(0, 0, -1).applyQuaternion(b.objetivo.quat);
+            deseo.copy(b.objetivo.pos).addScaledVector(fwdObj, b.objetivo.vel * t * b.punteria).add(b.error).sub(b.pos).normalize();
+            ent.turbo = d > 700;
+            ent.freno = d < 120 && fwd.dot(deseo) > 0.8;
+        } else {
+            deseo.set(-b.pos.x, 420 - b.pos.y, -b.pos.z).normalize();
+            ent.turbo = false; ent.freno = false;
+        }
+        // Esquivar columnas y asteroides que tiene delante (mira a 80, 160 y 240 m)
+        const esquiva = obstaculoDelante(b.pos, fwd);
+        if (esquiva) deseo.addScaledVector(esquiva, 2.2).normalize();
+        // Evitar el suelo mirando hacia delante
+        if (!mundo.bioma.espacio) {
+            const adelante = V.tmp.copy(b.pos).addScaledVector(fwd, 260);
+            const margen = Math.min(b.pos.y - alturaSuelo(b.pos.x, b.pos.z), adelante.y - alturaSuelo(adelante.x, adelante.z));
+            if (margen < 150) deseo.y = Math.max(deseo.y, 0.7 + (150 - margen) / 150);
+            if (b.pos.y > TECHO - 80) deseo.y = Math.min(deseo.y, -0.3);
+            deseo.normalize();
+        }
+        // Convertir en mandos: giro (horizontal) y cabeceo (vertical)
+        const rumboAct = Math.atan2(fwd.x, fwd.z), rumboDes = Math.atan2(deseo.x, deseo.z);
+        let dif = rumboDes - rumboAct;
+        while (dif > Math.PI) dif -= Math.PI * 2;
+        while (dif < -Math.PI) dif += Math.PI * 2;
+        ent.giro = limitar(-dif * 2.2, -1, 1);
+        const cabAct = Math.asin(limitar(fwd.y, -1, 1)), cabDes = Math.asin(limitar(deseo.y, -1, 1));
+        ent.cabeceo = limitar((cabDes - cabAct) * 2.6, -1, 1);
+        ent.alabeo = 0;
+        asistenciaLimites(b, ent);
+        simularVuelo(b, ent, dt);
+
+        const choque = detectarChoque(b);
+        if (choque) { morirBot(b, '', choque); return; }
+
+        // Disparar si el punto de interceptación del objetivo está cerca de la mira (misma ayuda de puntería que el jugador)
+        if (b.objetivo && !b.objetivo.muerto && b.cooldownDisparo <= 0) {
+            const d = b.objetivo.pos.distanceTo(b.pos);
+            if (d < 760) {
+                const t = d / (VEL_LASER + b.vel);
+                const punto = V.obj.set(0, 0, -1).applyQuaternion(b.objetivo.quat).multiplyScalar(b.objetivo.vel * t).add(b.objetivo.pos);
+                const hacia = V.tmp.copy(punto).sub(b.pos).normalize();
+                fwd.set(0, 0, -1).applyQuaternion(b.quat);
+                if (fwd.dot(hacia) > 0.975) {
+                    b.cooldownDisparo = b.perfil.cadencia * 1.8 + Math.random() * 0.15;
+                    lanzarRafaga(b, b.perfil.laseres, false, b.nombre, false, false, punto.clone().add(b.error));
+                    estadIA.disparos += b.perfil.laseres;
+                }
+            }
+        }
+        // Tonel evasivo al recibir daño
+        if (b.tiempoAtacante > 5.6 && b.cooldownTonel <= 0 && Math.random() < 0.3) { b.tonel = DURACION_TONEL; b.dirTonel = Math.random() < 0.5 ? -1 : 1; b.cooldownTonel = 3; }
+        b.mesh.position.copy(b.pos);
+        b.mesh.quaternion.copy(b.quat);
+        efectosAvion(b, dt);
+    }
+
+    // Vector para apartarse del primer obstáculo en la trayectoria (o null si está despejada)
+    function obstaculoDelante(pos, fwd) {
+        const p = V.der;
+        for (const dist of [80, 160, 240]) {
+            p.copy(pos).addScaledVector(fwd, dist);
+            for (let i = 0; i < mundo.columnas.length; i++) {
+                const c = mundo.columnas[i];
+                const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz);
+                if (d < c.r + 45 && p.y < c.tope + 40) {
+                    // Rodear por el lado más cercano y, si queda poco para la cima, pasar por encima
+                    const lado = d > 0.01 ? { x: dx / d, z: dz / d } : { x: 1, z: 0 };
+                    return new THREE.Vector3(lado.x, c.tope - p.y < 90 ? 0.8 : 0.15, lado.z).normalize();
+                }
+            }
+            for (let i = 0; i < mundo.asteroides.length; i++) {
+                const s = mundo.asteroides[i];
+                const dx = p.x - s.x, dy = p.y - s.y, dz = p.z - s.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                if (d < s.r + 45) return new THREE.Vector3(dx, dy + 0.1, dz).normalize();
+            }
+        }
+        return null;
+    }
+
+    // Estelas, destello de impacto y parpadeo de invulnerabilidad
+    function efectosAvion(p, dt) {
+        if (p.destello > 0) p.destello = Math.max(0, p.destello - dt);
+        if (p.invulnerable > 0) p.mesh.visible = Math.floor(p.invulnerable * 10) % 2 === 0;
+        else if (!p.muerto) p.mesh.visible = true;
+        if (p.estelas) {
+            const der = V.der.set(1, 0, 0).applyQuaternion(p.quat);
+            const arr = V.up.set(0, 1, 0).applyQuaternion(p.quat);
+            const env = p.nave === 'NAVE_B2' ? 7.2 : 5.2;
+            const intensidad = 0.08 + Math.min(0.5, Math.max(0, p.vel - p.perfil.crucero * p.factorVel) / 90) + (p.tonel > 0 ? 0.45 : 0);
+            [-1, 1].forEach((lado, i) => {
+                V.tmp.copy(p.pos).addScaledVector(der, lado * env).addScaledVector(V.fwd.set(0, 0, 1).applyQuaternion(p.quat), 2);
+                actualizarEstelaArena(p.estelas[i], V.tmp, arr, intensidad);
+            });
+        }
+    }
+
+    // ========================================================================
+    // ENTRADA DEL JUGADOR
+    // ========================================================================
+    function leerEntrada() {
+        const t = S.teclas;
+        const m = S.mando;
+        const ent = { cabeceo: 0, giro: 0, alabeo: 0, turbo: false, freno: false, disparo: false };
+        if (menuAbierto || terminado || !yo || yo.muerto) return ent;
+        const inv = cfg.invertirCabeceo ? -1 : 1;
+        // Normal: W baja el morro (empujar la palanca), S lo sube
+        if (t['KeyW'] || t['ArrowUp']) ent.cabeceo -= 1 * inv;
+        if (t['KeyS'] || t['ArrowDown']) ent.cabeceo += 1 * inv;
+        if (t['KeyA'] || t['ArrowLeft']) ent.giro -= 1;
+        if (t['KeyD'] || t['ArrowRight']) ent.giro += 1;
+        if (t['KeyQ']) ent.alabeo -= 1;
+        if (t['KeyE']) ent.alabeo += 1;
+        ent.turbo = !!(t['ShiftLeft'] || t['ShiftRight']);
+        ent.freno = !!(t['ControlLeft'] || t['ControlRight']);
+        ent.disparo = !!(t['Space'] || S.raton().disparando);
+        if (m && m.conectado) {
+            if (m.ejeX !== 0) ent.giro = m.ejeX;
+            if (m.ejeY !== 0) ent.cabeceo = m.ejeY * inv;
+            if (m.disparo) ent.disparo = true;
+            const gp = leerGamepadCrudo();
+            if (gp) { if (gp.turbo) ent.turbo = true; if (gp.freno) ent.freno = true; }
+        }
+        // Ratón como palanca: la distancia del cursor al centro marca cuánto gira y cabecea
+        if (S.usarRaton()) {
+            const r = S.raton();
+            const zona = 0.05;
+            const ax = Math.abs(r.x) < zona ? 0 : (r.x - Math.sign(r.x) * zona) / (1 - zona);
+            const ay = Math.abs(r.y) < zona ? 0 : (r.y - Math.sign(r.y) * zona) / (1 - zona);
+            ent.giro = limitar(ax * 1.8, -1, 1);
+            ent.cabeceo = limitar(ay * 1.8, -1, 1) * inv;
+        }
+        return ent;
+    }
+
+    function leerGamepadCrudo() {
+        if (!navigator.getGamepads) return null;
+        const lista = navigator.getGamepads();
+        for (let i = 0; i < lista.length; i++) {
+            const gp = lista[i];
+            if (!gp || !gp.connected) continue;
+            const b = (k) => !!(gp.buttons[k] && (gp.buttons[k].pressed || gp.buttons[k].value > 0.4));
+            return { turbo: b(3), freno: b(6), tabla: b(8) };
+        }
+        return null;
+    }
+
+    function tonelLocal() {
+        if (!yo || yo.muerto || menuAbierto || terminado || yo.tonel > 0 || yo.cooldownTonel > 0) return;
+        let dir = 0;
+        if (S.teclas['KeyA'] || S.teclas['ArrowLeft']) dir -= 1;
+        if (S.teclas['KeyD'] || S.teclas['ArrowRight']) dir += 1;
+        if (S.mando && S.mando.conectado && S.mando.ejeX !== 0) dir = Math.sign(S.mando.ejeX);
+        yo.dirTonel = dir || (Math.random() < 0.5 ? -1 : 1);
+        yo.tonel = DURACION_TONEL;
+        yo.cooldownTonel = yo.perfil.cdTonel + DURACION_TONEL;
+        S.sonar('maniobra');
+    }
+
+    // Superpoderes adaptados al combate entre pilotos
+    function activarSuperpoder() {
+        if (!yo || yo.muerto || menuAbierto || terminado || (yo.cargaPoder || 0) < 100) return;
+        const id = cfg.poder || 'PODER_EMP';
+        if (PC && PC.esCargable(id)) { iniciarCargaArena(id); return; }
+        yo.cargaPoder = 0;
+        trauma = Math.min(1, trauma + 0.4);
+        if (id === 'PODER_ESCUDO') {
+            yo.poder = { id, tiempo: 5 };
+            S.sonar('poder_escudo');
+            avisar('Escudo invencible · 5 s', 'exito', 1.8);
+        } else if (id === 'PODER_OVERDRIVE') {
+            yo.poder = { id, tiempo: 6 };
+            S.sonar('poder_overdrive');
+            avisar('Fuego triple · 6 s', 'exito', 1.8);
+        } else {
+            // Onda (EMP) o Explosión Solar: daño en área a los rivales cercanos
+            const solar = id === 'PODER_TERMOBARICO';
+            const radio = solar ? 320 : 240, dano = solar ? 60 : 28;
+            S.sonar(solar ? 'poder_solar' : 'poder_emp');
+            onda(yo.pos, solar ? 0xffb800 : 0x00e5ff, radio);
+            for (const idR in remotos) {
+                const r = remotos[idR];
+                if (!r.muerto && r.esRival && r.pos.distanceTo(yo.pos) < radio) { enviarRed('impactoRed', { objetivo: r.nombre, dano }); marcarImpacto(r, dano); }
+            }
+            bots.forEach(b => { if (!b.muerto && esRivalDe(b.equipo, yo.equipo) && b.pos.distanceTo(yo.pos) < radio) { marcarImpacto(b, dano); danarPiloto(b, dano, cfg.nombreLocal); } });
+            // La onda también desintegra los disparos de la IA cercanos
+            for (let i = proyectiles.length - 1; i >= 0; i--) {
+                const pr = proyectiles[i];
+                if (!pr.propio && pr.pos.distanceTo(yo.pos) < radio) { liberarProyectil(pr); proyectiles.splice(i, 1); }
+            }
+            avisar(solar ? '¡Explosión Solar!' : '¡Onda Paralizante!', 'exito', 1.6);
+        }
+    }
+
+    function onda(pos, color, radio) {
+        for (let i = 0; i < 60; i++) {
+            const a = (i / 60) * Math.PI * 2;
+            const v = radio * 1.6;
+            S.emitirParticula(false, pos.x, pos.y, pos.z, Math.cos(a) * v, (Math.random() - 0.5) * 30, Math.sin(a) * v, 0.6, 9, 2, color, 0.9, 1.2, 0);
+        }
+    }
+
+    // ========================================================================
+    // v5.3 · PODERES CARGABLES EN EL MUNDO 3D
+    // Mantén R (o clic derecho) con el medidor lleno para cargar; suelta para lanzar.
+    // Daño: lo calcula quien lanza (HIT), igual que los láseres. Los efectos que mueven
+    // (atracción de la Singularidad) los aplica cada equipo a su propio avión.
+    // ========================================================================
+    const PC = window.PoderesCargables;
+    let cargaArena = null;
+    let efectosArena = [];
+    let senueloArena = null;
+    let eventoPendiente = 0;          // código de poder para el próximo paquete de red
+    let auraDorada = 0;               // segundos con daño +30 % (Cóndor Dorado)
+    let cargasMaximas = 0;
+    let poderesRemotosVistos = [];
+    let impactosPoder = [];    // diagnóstico: poderes de otros pilotos recibidos por red
+
+    const factorDano = (p) => ((p && p.perfil && p.perfil.factorDano) || 1) * (p === yo && auraDorada > 0 ? 1.3 : 1);
+
+    function rivalesDe(dueno) {
+        // Pilotos a los que puede dañar el poder lanzado por "dueno" (yo o un bot)
+        const lista = [];
+        if (dueno === yo) {
+            for (const id in remotos) { const r = remotos[id]; if (!r.muerto && r.esRival) lista.push(r); }
+            bots.forEach(b => { if (!b.muerto && esRivalDe(b.equipo, yo.equipo)) lista.push(b); });
+        }
+        return lista;
+    }
+
+    function danarConPoder(objetivo, dano) {
+        dano = Math.max(1, Math.round(dano));
+        if (impactosPoder.length < 200) impactosPoder.push(objetivo.nombre + ':' + dano);
+        if (objetivo.esBot) { marcarImpacto(objetivo, dano); danarPiloto(objetivo, dano, cfg.nombreLocal); }
+        else { enviarRed('impactoRed', { objetivo: objetivo.nombre, dano }); marcarImpacto(objetivo, dano); }
+    }
+
+    function materialBrillo(color, opacidad) {
+        return new THREE.MeshBasicMaterial({ color, transparent: true, opacity: opacidad, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+    }
+
+    function iniciarCargaArena(id) {
+        if (cargaArena || !yo || yo.muerto || menuAbierto || terminado || (yo.cargaPoder || 0) < 100) return;
+        cargaArena = PC.crearCarga(id);
+    }
+
+    function soltarCargaArena() {
+        if (!cargaArena) return;
+        const c = cargaArena;
+        cargaArena = null;
+        PC.ocultarCarga();
+        if (!yo || yo.muerto || terminado || (yo.cargaPoder || 0) < 100) return;
+        if (c.nivel >= 1) cargasMaximas++;
+        lanzarPoderArena(c.id, PC.nivelFinal(c));
+    }
+
+    function lanzarPoderArena(id, nivel) {
+        yo.cargaPoder = 0;
+        trauma = Math.min(1, trauma + 0.3 + nivel * 0.3);
+        const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(yo.quat);
+        if (id === 'PODER_LANZA') lanzaArena(yo, nivel, fwd, true);
+        else if (id === 'PODER_SINGULARIDAD') singularidadArena(yo, nivel, fwd, true);
+        else if (id === 'PODER_ENJAMBRE') enjambreArena(yo, nivel, true);
+        else if (id === 'PODER_SALTO') saltoArena(nivel, fwd);
+        eventoPendiente = PC.codificarEvento(id, nivel);
+    }
+
+    // --- Lanza de Plasma -------------------------------------------------------------------
+    function lanzaArena(dueno, nivel, fwd, propio) {
+        const color = PC.definicion('PODER_LANZA').color;
+        let dir = fwd.clone();
+        if (propio && objetivoFijado && objetivoFijado.angulo < 0.15) dir = objetivoFijado.punto.clone().sub(dueno.pos).normalize();
+        const origen = dueno.pos.clone().addScaledVector(dir, 9);
+        // El rayo se corta al tocar el relieve
+        let largo = 1800;
+        if (!mundo.bioma.espacio) {
+            for (let d = 40; d <= 1800; d += 40) {
+                V.tmp.copy(origen).addScaledVector(dir, d);
+                if (V.tmp.y < alturaSuelo(V.tmp.x, V.tmp.z)) { largo = d; break; }
+            }
+        }
+        const fin = origen.clone().addScaledVector(dir, largo);
+        const grosor = 4 + 10 * nivel;
+        const g = new THREE.Group();
+        const nucleo = new THREE.Mesh(new THREE.CylinderGeometry(grosor * 0.3, grosor * 0.3, largo, 10, 1, true), materialBrillo(0xffffff, 0.95));
+        const halo = new THREE.Mesh(new THREE.CylinderGeometry(grosor, grosor * 0.7, largo, 14, 1, true), materialBrillo(color, 0.5));
+        g.add(nucleo); g.add(halo);
+        g.position.copy(origen).add(fin).multiplyScalar(0.5);
+        g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+        mundo.grupo.add(g);
+        efectosArena.push({ tipo: 'rayo', t: 0, dur: 0.45 + nivel * 0.4, g, nucleo, halo });
+        S.sonarEspecial('lanza', nivel);
+        chispas(fin, color, 14, 6);
+        for (let i = 0; i < 24; i++) {
+            const p = V.tmp.copy(origen).addScaledVector(dir, Math.random() * largo);
+            S.emitirParticula(false, p.x, p.y, p.z, (Math.random() - 0.5) * 30, (Math.random() - 0.5) * 30, (Math.random() - 0.5) * 30, 0.5, 3 + nivel * 4, 0.3, color, 0.9, 1.5, 0);
+        }
+        if (!propio) return;
+        const radio = RADIO_IMPACTO + grosor;
+        const dano = (35 + 95 * nivel) * factorDano(dueno);
+        let alcanzados = 0;
+        rivalesDe(dueno).forEach(o => {
+            if (o.tonel > 0) return;
+            if (distSegmento(origen, fin, o.pos) < radio) { danarConPoder(o, dano); chispas(o.pos, color, 10, 4); alcanzados++; }
+        });
+        if (alcanzados >= 2) avisar(`¡Lanza de Plasma! ${alcanzados} pilotos atravesados`, 'exito', 2);
+    }
+
+    // --- Singularidad --------------------------------------------------------------------------
+    function singularidadArena(dueno, nivel, fwd, propio) {
+        const color = PC.definicion('PODER_SINGULARIDAD').color;
+        const centro = dueno.pos.clone().addScaledVector(fwd, 180 + 220 * nivel);
+        if (!mundo.bioma.espacio) centro.y = Math.max(centro.y, alturaSuelo(centro.x, centro.z) + 60);
+        const radio = 150 + 130 * nivel;
+        const g = new THREE.Group();
+        const nucleo = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.MeshBasicMaterial({ color: 0x000000, fog: false }));
+        const disco = new THREE.Mesh(new THREE.RingGeometry(1.3, 3.2, 64), materialBrillo(color, 0.8));
+        const disco2 = new THREE.Mesh(new THREE.RingGeometry(3.0, 4.4, 64), materialBrillo(0xff80ab, 0.35));
+        disco.material.side = THREE.DoubleSide; disco2.material.side = THREE.DoubleSide;
+        const brillo = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), materialBrillo(color, 0.18));
+        g.add(nucleo); g.add(disco); g.add(disco2); g.add(brillo);
+        g.position.copy(centro);
+        mundo.grupo.add(g);
+        efectosArena.push({ tipo: 'singularidad', t: 0, dur: 3.5 + nivel, g, nucleo, disco, disco2, brillo, centro, radio, nivel, propio, dueno, tick: 0.2 });
+        S.sonarEspecial('singularidad', nivel);
+        if (propio) avisar('Singularidad abierta', 'exito', 1.6);
+        else if (dueno && dueno.esRival) avisar(`¡${dueno.nombre} abrió una singularidad! Aléjate`, 'peligro', 2.2);
+    }
+
+    // --- Enjambre Cóndor -----------------------------------------------------------------------
+    function enjambreArena(dueno, nivel, propio) {
+        const n = PC.misilesPorCarga(nivel);
+        const color = PC.definicion('PODER_ENJAMBRE').color;
+        const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(dueno.quat);
+        const der = new THREE.Vector3(1, 0, 0).applyQuaternion(dueno.quat);
+        const arr = new THREE.Vector3(0, 1, 0).applyQuaternion(dueno.quat);
+        // Objetivos: rivales delante primero, luego por distancia
+        let candidatos;
+        if (propio) candidatos = rivalesDe(dueno);
+        else candidatos = (yo && !yo.muerto && dueno.esRival) ? [yo] : [];
+        candidatos = candidatos.filter(o => o.pos.distanceTo(dueno.pos) < 1800)
+            .sort((a, b) => (a.pos.distanceTo(dueno.pos) * (1.5 - fwd.dot(V.tmp.copy(a.pos).sub(dueno.pos).normalize()))) -
+                (b.pos.distanceTo(dueno.pos) * (1.5 - fwd.dot(V.tmp.copy(b.pos).sub(dueno.pos).normalize()))));
+        for (let i = 0; i < n; i++) {
+            const lado = i % 2 === 0 ? -1 : 1;
+            const mesh = S.crearMallaMisil(color);
+            mesh.scale.setScalar(5);
+            mundo.grupo.add(mesh);
+            const pos = dueno.pos.clone().addScaledVector(der, lado * 6).addScaledVector(arr, -2);
+            const vel = fwd.clone().multiplyScalar(dueno.vel + 20).addScaledVector(der, lado * (40 + Math.floor(i / 2) * 18)).addScaledVector(arr, (Math.random() - 0.3) * 30);
+            efectosArena.push({
+                tipo: 'misil', t: -i * 0.07, dur: 5, mesh, pos, vel, propio, dueno,
+                objetivo: candidatos.length ? candidatos[i % candidatos.length] : null,
+                dano: 22 * factorDano(dueno)
+            });
+        }
+        S.sonarEspecial('misil', nivel);
+        if (propio) avisar(`Enjambre: ${n} misiles en vuelo`, 'exito', 1.5);
+        else if (dueno.esRival && candidatos.length) avisar('¡Misiles en camino! Haz un tonel (F)', 'peligro', 2.4);
+    }
+
+    // --- Salto Cuántico ------------------------------------------------------------------------
+    function crearHolograma(piloto, color) {
+        const holo = S.crearModelo(piloto.nave, color);
+        holo.traverse(o => { if (o.isMesh) o.material = materialBrillo(color, 0.3); if (o.name === 'burbujaEscudo') o.visible = false; });
+        holo.scale.setScalar(ESCALA_AVION);
+        holo.position.copy(piloto.pos);
+        holo.quaternion.copy(piloto.quat);
+        mundo.grupo.add(holo);
+        return holo;
+    }
+
+    function saltoArena(nivel, fwd) {
+        const color = PC.definicion('PODER_SALTO').color;
+        const origen = yo.pos.clone();
+        let dist = 150 + 370 * nivel;
+        // No atravesar el relieve ni las columnas: se queda antes del obstáculo
+        for (let d = 30; d <= dist; d += 30) {
+            V.tmp.copy(origen).addScaledVector(fwd, d);
+            const choca = (!mundo.bioma.espacio && V.tmp.y < alturaSuelo(V.tmp.x, V.tmp.z) + 30) ||
+                mundo.columnas.some(c => V.tmp.y < c.tope && Math.hypot(V.tmp.x - c.x, V.tmp.z - c.z) < c.r + 25) ||
+                mundo.asteroides.some(a => V.tmp.distanceTo(V.der.set(a.x, a.y, a.z)) < a.r + 30);
+            if (choca) { dist = Math.max(0, d - 60); break; }
+        }
+        const destino = origen.clone().addScaledVector(fwd, dist);
+        destino.y = Math.min(destino.y, TECHO);
+        // Holograma que sigue volando recto: la IA lo persigue y los rivales lo ven
+        const holo = crearHolograma(yo, color);
+        senueloArena = { pos: origen.clone(), quat: yo.quat.clone(), vel: yo.vel, muerto: false, esSenuelo: true, nombre: cfg.nombreLocal, mesh: holo, t: 0, dur: 3 + 3 * nivel, equipo: yo.equipo };
+        efectosArena.push({ tipo: 'senuelo', ref: senueloArena });
+        for (let i = 0; i < 40; i++) {
+            const v = V.tmp.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(40 + Math.random() * 40);
+            S.emitirParticula(false, origen.x, origen.y, origen.z, v.x, v.y, v.z, 0.5, 4, 0.4, color, 0.9, 1.2, 0);
+            S.emitirParticula(false, destino.x, destino.y, destino.z, -v.x, -v.y, -v.z, 0.5, 4, 0.4, 0xffffff, 0.9, 1.2, 0);
+        }
+        for (let k = 1; k <= 8; k++) {
+            const p = V.tmp.copy(origen).lerp(destino, k / 9);
+            S.emitirParticula(false, p.x, p.y, p.z, 0, 0, 0, 0.45, 9, 2, color, 0.6, 0, 0);
+        }
+        const delta = destino.clone().sub(origen);
+        yo.pos.copy(destino);
+        V.camPos.add(delta); // la cámara salta con el avión (sin barrido mareante)
+        yo.invulnerable = Math.max(yo.invulnerable, 1.0);
+        (yo.estelas || []).forEach(e => { e.puntos.length = 0; });
+        S.sonarEspecial('salto', nivel);
+    }
+
+    // --- Efectos que lanza un piloto remoto (llegan por red como código en la ráfaga) ----------
+    function mostrarPoderRemoto(r, ev) {
+        poderesRemotosVistos.push(r.nombre + ':' + ev.id);
+        const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(r.quat);
+        if (ev.id === 'PODER_LANZA') lanzaArena(r, ev.nivel, fwd, false);
+        else if (ev.id === 'PODER_SINGULARIDAD') singularidadArena(r, ev.nivel, fwd, false);
+        else if (ev.id === 'PODER_ENJAMBRE') enjambreArena(r, ev.nivel, false);
+        else if (ev.id === 'PODER_SALTO') {
+            const holo = crearHolograma(r, PC.definicion('PODER_SALTO').color);
+            efectosArena.push({ tipo: 'senuelo', ref: { pos: r.pos.clone(), quat: r.quat.clone(), vel: r.vel, mesh: holo, t: 0, dur: 3 + 3 * ev.nivel, remoto: true } });
+            S.sonarEspecial('salto', ev.nivel);
+        } else if (ev.id === 'RAREZA_CAPTURA') {
+            if (condor && !condor.capturado) {
+                condor.capturado = true;
+                if (condor.mesh) explosionDorada(condor.mesh.position);
+                anadirFeed(`${r.nombre} atrapó el Cóndor Dorado`, false);
+                avisar(`${r.nombre} atrapó el Cóndor Dorado`, 'info', 2.4);
+            }
+        }
+    }
+
+    function actualizarPoderesArena(dt, elapsed) {
+        if (auraDorada > 0) {
+            auraDorada = Math.max(0, auraDorada - dt);
+            if (yo && !yo.muerto && Math.random() < 0.6) S.emitirParticula(false, yo.pos.x, yo.pos.y, yo.pos.z, (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10, 0.6, 2.2, 0.2, 0xffd54f, 0.9, 1, 0);
+        }
+        // Carga en curso
+        if (cargaArena) {
+            if (!yo || yo.muerto || menuAbierto || terminado) { cargaArena = null; PC.ocultarCarga(); }
+            else {
+                const sobre = PC.avanzarCarga(cargaArena, dt, S.sonarEspecial);
+                PC.mostrarCarga(cargaArena);
+                const fwd = V.fwd.set(0, 0, -1).applyQuaternion(yo.quat);
+                const morro = V.obj.copy(yo.pos).addScaledVector(fwd, 10);
+                const c = cargaArena.def.color;
+                for (let k = 0; k < 2; k++) {
+                    const v = V.tmp.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(14 - cargaArena.nivel * 6);
+                    S.emitirParticula(false, morro.x + v.x, morro.y + v.y, morro.z + v.z, -v.x * 3 + fwd.x * yo.vel, -v.y * 3 + fwd.y * yo.vel, -v.z * 3 + fwd.z * yo.vel, 0.25, 1 + cargaArena.nivel * 1.6, 0.2, c, 0.9, 0, 0);
+                }
+                if (sobre) soltarCargaArena();
+            }
+        }
+        // Rasgo de la Valkiria (y de los bots que la usen): escudo regenerativo
+        [yo].concat(bots).forEach(p => {
+            if (!p || p.muerto) return;
+            p.tiempoSinDano = (p.tiempoSinDano || 0) + dt;
+            const regen = p.perfil.regenEscudo;
+            if (regen && p.tiempoSinDano > 3 && p.escudo < p.escudoMax) p.escudo = Math.min(p.escudoMax, p.escudo + regen * 1.6 * dt);
+        });
+
+        for (let i = efectosArena.length - 1; i >= 0; i--) {
+            const e = efectosArena[i];
+            let fin = false;
+            if (e.tipo === 'rayo') {
+                e.t += dt;
+                const k = Math.max(0, 1 - e.t / e.dur);
+                e.halo.material.opacity = 0.5 * k;
+                e.nucleo.material.opacity = 0.95 * k;
+                const s = 0.5 + 0.5 * k + Math.sin(elapsed * 70) * 0.05;
+                e.g.scale.set(s, 1, s);
+                fin = e.t >= e.dur;
+                if (fin) { mundo.grupo.remove(e.g); e.g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+            } else if (e.tipo === 'singularidad') {
+                e.t += dt;
+                const ap = Math.min(1, e.t / 0.4);
+                const tam = (22 + 18 * e.nivel) * ap;
+                e.nucleo.scale.setScalar(tam);
+                e.brillo.scale.setScalar(tam * (2.4 + Math.sin(elapsed * 7) * 0.15));
+                e.disco.scale.setScalar(tam * 1.15);
+                e.disco2.scale.setScalar(tam * 1.2);
+                // El disco de acreción mira a la cámara con una inclinación fija (siempre se ve "de canto")
+                e.disco.lookAt(S.camera.position); e.disco.rotateX(1.1); e.disco.rotateZ(elapsed * 2.2);
+                e.disco2.lookAt(S.camera.position); e.disco2.rotateX(1.1); e.disco2.rotateZ(-elapsed * 1.4);
+                if (Math.random() < 0.95) {
+                    const v = V.tmp.set(Math.random() - 0.5, (Math.random() - 0.5) * 0.4, Math.random() - 0.5).normalize();
+                    const r = e.radio * (0.6 + Math.random() * 0.5);
+                    const p = V.obj.copy(e.centro).addScaledVector(v, r);
+                    const tang = V.der.set(-v.z, 0, v.x).multiplyScalar(r * 0.9);
+                    S.emitirParticula(false, p.x, p.y, p.z, -v.x * r * 1.4 + tang.x, -v.y * r * 1.4, -v.z * r * 1.4 + tang.z, 0.6, 3.5, 0.3, Math.random() < 0.5 ? 0xb388ff : 0xff80ab, 0.85, 0, 0);
+                }
+                // Atracción: los rivales del dueño son arrastrados hacia el centro
+                const alcance = e.radio * 1.6;
+                const tirar = (p, fuerzaMax) => {
+                    if (!p || p.muerto) return;
+                    const d = V.tmp.copy(e.centro).sub(p.pos);
+                    const dist = d.length();
+                    if (dist > alcance || dist < 5) return;
+                    const f = fuerzaMax * (1 - dist / alcance) + 12;
+                    p.pos.addScaledVector(d.divideScalar(dist), f * dt);
+                };
+                if (e.propio) bots.forEach(b => { if (esRivalDe(b.equipo, yo.equipo)) tirar(b, 95); });
+                else if (e.dueno && e.dueno.esRival && yo && !yo.muerto && !(yo.tonel > 0)) tirar(yo, 85);
+                // Daño periódico (cada 0,5 s) y desintegración de disparos
+                for (let j = proyectiles.length - 1; j >= 0; j--) {
+                    const pr = proyectiles[j];
+                    if (pr.pos.distanceTo(e.centro) < e.radio * 0.5) { liberarProyectil(pr); proyectiles.splice(j, 1); }
+                }
+                e.tick -= dt;
+                if (e.propio && e.tick <= 0) {
+                    e.tick = 0.5;
+                    const danoTick = (8 + 6 * e.nivel) * factorDano(yo);
+                    rivalesDe(yo).forEach(o => { if (o.pos.distanceTo(e.centro) < e.radio) danarConPoder(o, danoTick); });
+                }
+                if (e.t >= e.dur) {
+                    fin = true;
+                    mundo.grupo.remove(e.g);
+                    S.sonarEspecial('implosion', e.nivel);
+                    onda(e.centro, 0xb388ff, e.radio);
+                    explosion(e.centro, 0xb388ff);
+                    if (e.propio) {
+                        const danoFinal = (40 + 50 * e.nivel) * factorDano(yo);
+                        rivalesDe(yo).forEach(o => { if (o.pos.distanceTo(e.centro) < e.radio * 1.1) danarConPoder(o, danoFinal); });
+                    }
+                    if (yo && yo.pos.distanceTo(e.centro) < e.radio * 2) trauma = Math.min(1, trauma + 0.5);
+                }
+            } else if (e.tipo === 'misil') {
+                e.t += dt;
+                if (e.t < 0) { e.mesh.visible = false; e.pos.copy(e.dueno.pos); continue; }
+                e.mesh.visible = true;
+                if (e.propio && (!e.objetivo || e.objetivo.muerto)) {
+                    let mejor = null, md = 1600;
+                    rivalesDe(yo).forEach(o => { const d = o.pos.distanceTo(e.pos); if (d < md) { md = d; mejor = o; } });
+                    e.objetivo = mejor;
+                }
+                const vmax = 330;
+                const vel = e.vel.length();
+                if (e.objetivo && !e.objetivo.muerto && e.t > 0.25) {
+                    const deseado = V.tmp.copy(e.objetivo.pos).sub(e.pos).normalize();
+                    const actual = V.obj.copy(e.vel).normalize();
+                    const ang = Math.acos(limitar(actual.dot(deseado), -1, 1));
+                    const giro = Math.min(1, (2.8 * dt) / Math.max(0.001, ang));
+                    actual.lerp(deseado, giro).normalize();
+                    e.vel.copy(actual).multiplyScalar(Math.min(vmax, vel + 260 * dt));
+                } else e.vel.multiplyScalar(Math.min(vmax, vel + 200 * dt) / Math.max(1, vel));
+                if (!e.prev) e.prev = new THREE.Vector3();
+                e.prev.copy(e.pos);
+                e.pos.addScaledVector(e.vel, dt);
+                e.mesh.position.copy(e.pos);
+                e.mesh.lookAt(V.tmp.copy(e.pos).sub(e.vel)); // el morro del modelo apunta a -Z
+                if (Math.random() < 0.9) S.emitirParticula(true, e.pos.x, e.pos.y, e.pos.z, 0, 2, 0, 0.8, 2, 6, 0xc8ccd4, 0.4, 1, 0);
+                const obj = e.objetivo;
+                // Segmento recorrido en el fotograma (a 330 m/s no se "salta" el objetivo con pocos FPS)
+                if (obj && !obj.muerto && distSegmento(e.prev, e.pos, obj.pos) < RADIO_IMPACTO + 5) {
+                    if (e.propio) { if (!(obj.tonel > 0)) danarConPoder(obj, e.dano); }
+                    chispas(e.pos, 0xffab40, 12, 4);
+                    S.sonar('impacto');
+                    fin = true;
+                }
+                if (!mundo.bioma.espacio && e.pos.y < alturaSuelo(e.pos.x, e.pos.z)) { chispas(e.pos, 0xffab40, 8, 3); fin = true; }
+                if (e.t > e.dur) fin = true;
+                if (fin) mundo.grupo.remove(e.mesh);
+            } else if (e.tipo === 'senuelo') {
+                const s = e.ref;
+                s.t += dt;
+                s.pos.addScaledVector(V.fwd.set(0, 0, -1).applyQuaternion(s.quat), s.vel * dt);
+                s.mesh.position.copy(s.pos);
+                s.mesh.visible = Math.floor(s.t * 12) % 6 !== 0;
+                const k = Math.max(0.15, 1 - s.t / s.dur);
+                // Se desvanece si queda pegado a la cámara (no tapa la vista)
+                const cerca = limitar((s.pos.distanceTo(S.camera.position) - 15) / 60, 0, 1);
+                s.mesh.traverse(o => { if (o.isMesh && o.material) o.material.opacity = 0.3 * k * cerca; });
+                if (s.t >= s.dur) {
+                    fin = true;
+                    mundo.grupo.remove(s.mesh);
+                    chispas(s.pos, 0x69f0ae, 12, 4);
+                    if (senueloArena === s) senueloArena = null;
+                }
+            }
+            if (fin) efectosArena.splice(i, 1);
+        }
+    }
+
+    function limpiarPoderesArena() {
+        efectosArena.forEach(e => {
+            const m = e.g || e.mesh || (e.ref && e.ref.mesh);
+            if (m && m.parent) m.parent.remove(m);
+        });
+        efectosArena = [];
+        senueloArena = null;
+        cargaArena = null;
+        eventoPendiente = 0;
+        auraDorada = 0;
+        if (PC) PC.ocultarCarga();
+    }
+
+    // ========================================================================
+    // v5.3 · RAREZAS DEL MUNDO 3D: Cóndor Dorado y fenómenos del cielo
+    // Todos los equipos de la sala sacan la misma tirada (semilla común), así que
+    // todos ven el mismo fenómeno y el cóndor pasa por el mismo sitio.
+    // ========================================================================
+    let rareza = null;                // { grupo, fenomeno, ... }
+    let condor = null;
+    let rarezasVistas = [];
+
+    function semillaPartida() {
+        if (cfg.practica) return 'practica-' + Date.now() + '-' + Math.random();
+        const nombres = [cfg.nombreLocal].concat(Object.keys(cfg.pilotos)).sort();
+        return [cfg.modalidad, cfg.mapa, cfg.duracion, cfg.limiteDerribos].concat(nombres).join('|');
+    }
+
+    function anotarRareza(id) {
+        if (!rarezasVistas.includes(id)) rarezasVistas.push(id);
+    }
+
+    function prepararRarezas(forzar) {
+        limpiarRarezas();
+        rareza = { grupo: new THREE.Group(), fenomeno: null, t: 0, meteoros: [], proxMeteoro: 1, proxRayo: 4, flash: 0, lucesAntes: null };
+        rareza.grupo.name = 'rarezasArena';
+        S.scene.add(rareza.grupo);
+        const rng = PC.azarDesde(semillaPartida());
+        const tiraFen = rng(), tipoFen = rng(), tiraCondor = rng(), tCondor = rng(), angCondor = rng();
+        let fen = null;
+        if (forzar && 'fenomeno' in forzar) fen = forzar.fenomeno;
+        else if (tiraFen < 0.35) {
+            const opciones = mundo.bioma.espacio ? ['RAREZA_METEOROS'] : PC.FENOMENOS;
+            fen = opciones[Math.floor(tipoFen * opciones.length)];
+        }
+        if (fen) iniciarFenomeno(fen);
+        const conCondor = forzar && forzar.condor !== undefined ? forzar.condor : tiraCondor < 0.3;
+        if (conCondor) {
+            condor = {
+                aparece: forzar && forzar.tCondor !== undefined ? forzar.tCondor : 35 + tCondor * Math.max(30, cfg.duracion - 120),
+                ang0: angCondor * Math.PI * 2, visto: false, capturado: false, mesh: null, fin: 70
+            };
+        }
+    }
+
+    function iniciarFenomeno(id) {
+        rareza.fenomeno = id;
+        const sol = V.tmp.set(600, 1100, 450).normalize();
+        const dirSol = sol.clone();
+        if (id === 'RAREZA_AURORA') {
+            const mat = new THREE.ShaderMaterial({
+                transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false,
+                uniforms: { uT: { value: 0 } },
+                vertexShader: 'uniform float uT; varying vec2 vUv; void main(){ vUv = uv; vec3 p = position; p.z += sin(p.x*0.004 + uT*0.6)*180.0 + sin(p.x*0.011 - uT*0.9)*60.0; p.y += sin(p.x*0.006 + uT*0.4)*40.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(p,1.0); }',
+                fragmentShader: 'uniform float uT; varying vec2 vUv; void main(){ float franja = 0.55 + 0.45*sin(vUv.x*60.0 + uT*1.5); float a = smoothstep(0.0,0.25,vUv.y) * (1.0 - smoothstep(0.55,1.0,vUv.y)) * franja; vec3 c = mix(vec3(0.15,1.0,0.55), vec3(0.65,0.3,1.0), smoothstep(0.35,1.0,vUv.y)); gl_FragColor = vec4(c, a*0.55); }'
+            });
+            for (let i = 0; i < 3; i++) {
+                const cinta = new THREE.Mesh(new THREE.PlaneGeometry(4200, 520, 120, 1), mat);
+                cinta.position.set(-400 + i * 500, 1500 + i * 120, -1600 + i * 900);
+                cinta.rotation.y = 0.3 - i * 0.25;
+                rareza.grupo.add(cinta);
+            }
+            rareza.matAurora = mat;
+            // Noche: el cielo se oscurece para que la aurora luzca
+            atenuarLuces(0.45, 0x06101c);
+        } else if (id === 'RAREZA_ECLIPSE') {
+            const disco = new THREE.Mesh(new THREE.SphereGeometry(230, 32, 16), new THREE.MeshBasicMaterial({ color: 0x000000, fog: false }));
+            disco.position.copy(dirSol).multiplyScalar(5600);
+            const corona = new THREE.Sprite(new THREE.SpriteMaterial({ map: texturaSuave('rgba(255,236,190,1)', 'rgba(255,190,90,0)'), blending: THREE.AdditiveBlending, depthWrite: false, fog: false, transparent: true, opacity: 0.95 }));
+            corona.scale.set(1500, 1500, 1);
+            corona.position.copy(disco.position).addScaledVector(dirSol, 60);
+            rareza.grupo.add(corona); rareza.grupo.add(disco);
+            rareza.corona = corona;
+            atenuarLuces(0.1, 0x0a0a14, 0.3);
+        } else if (id === 'RAREZA_HALO_SOLAR') {
+            const centro = dirSol.clone().multiplyScalar(5600);
+            const solSp = new THREE.Sprite(new THREE.SpriteMaterial({ map: texturaSuave('rgba(255,255,240,1)', 'rgba(255,240,200,0)'), blending: THREE.AdditiveBlending, depthWrite: false, fog: false, transparent: true }));
+            solSp.scale.set(700, 700, 1); solSp.position.copy(centro);
+            const radio = Math.tan(22 * Math.PI / 180) * 5600;
+            const anillo = new THREE.Mesh(new THREE.RingGeometry(radio - 70, radio + 70, 96), new THREE.ShaderMaterial({
+                transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false,
+                uniforms: { rIn: { value: radio - 70 }, rOut: { value: radio + 70 } },
+                vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+                fragmentShader: 'uniform float rIn; uniform float rOut; varying vec2 vP; void main(){ float t = (length(vP)-rIn)/(rOut-rIn); vec3 c = mix(vec3(1.0,0.45,0.3), vec3(0.55,0.75,1.0), t); float a = sin(t*3.14159)*0.32; gl_FragColor = vec4(c, a); }'
+            }));
+            anillo.position.copy(centro);
+            anillo.lookAt(0, 0, 0);
+            rareza.grupo.add(solSp); rareza.grupo.add(anillo);
+            // Parhelios ("perros del sol") a ambos lados
+            const lado = new THREE.Vector3().crossVectors(dirSol, new THREE.Vector3(0, 1, 0)).normalize();
+            [-1, 1].forEach(s => {
+                const p = new THREE.Sprite(new THREE.SpriteMaterial({ map: texturaSuave('rgba(255,250,235,1)', 'rgba(255,200,150,0)'), blending: THREE.AdditiveBlending, depthWrite: false, fog: false, transparent: true, opacity: 0.8 }));
+                p.scale.set(420, 420, 1);
+                p.position.copy(centro).addScaledVector(lado, s * radio);
+                rareza.grupo.add(p);
+            });
+        } else if (id === 'RAREZA_TORMENTA') {
+            atenuarLuces(0.55, 0x1a1f2a);
+        }
+        // METEOROS no necesita preparación (se generan sobre la marcha)
+        anotarRareza(id);
+        const info = PC.rareza(id);
+        setTimeout(() => { if (activo && !terminado) { S.sonarEspecial('rareza'); avisar(`Fenómeno raro: ${info ? info.nombre : id}`, 'exito', 3.2); anadirFeed(`Fenómeno raro: ${info ? info.nombre : ''}`, true); } }, 3500);
+    }
+
+    function atenuarLuces(factor, colorFondo, factorAmbiente) {
+        const L = S.luces;
+        rareza.lucesAntes = {
+            sol: L.sol ? L.sol.intensity : null, amb: L.ambiente ? L.ambiente.intensity : null,
+            fondo: S.scene.background ? S.scene.background.clone() : null, niebla: S.scene.fog ? S.scene.fog.color.clone() : null
+        };
+        if (L.sol) L.sol.intensity *= factor;
+        if (L.ambiente) L.ambiente.intensity *= factorAmbiente || Math.max(0.35, factor * 1.4);
+        if (S.scene.background) S.scene.background.lerp(new THREE.Color(colorFondo), 0.75);
+        if (S.scene.fog) S.scene.fog.color.lerp(new THREE.Color(colorFondo), 0.7);
+        if (mundo.cielo && mundo.cielo.material.uniforms) {
+            rareza.cieloAntes = [mundo.cielo.material.uniforms.cArriba.value.clone(), mundo.cielo.material.uniforms.cHorizonte.value.clone()];
+            mundo.cielo.material.uniforms.cArriba.value.lerp(new THREE.Color(colorFondo), 0.85);
+            mundo.cielo.material.uniforms.cHorizonte.value.lerp(new THREE.Color(colorFondo), 0.6);
+        }
+    }
+
+    function limpiarRarezas() {
+        if (rareza) {
+            if (rareza.grupo.parent) rareza.grupo.parent.remove(rareza.grupo);
+            const a = rareza.lucesAntes, L = S && S.luces;
+            if (a && L) {
+                if (L.sol && a.sol !== null) L.sol.intensity = a.sol;
+                if (L.ambiente && a.amb !== null) L.ambiente.intensity = a.amb;
+                if (a.fondo && S.scene.background) S.scene.background.copy(a.fondo);
+                if (a.niebla && S.scene.fog) S.scene.fog.color.copy(a.niebla);
+            }
+            // El mundo está en caché: el cielo se deja como estaba
+            if (rareza.cieloAntes && mundo && mundo.cielo) {
+                mundo.cielo.material.uniforms.cArriba.value.copy(rareza.cieloAntes[0]);
+                mundo.cielo.material.uniforms.cHorizonte.value.copy(rareza.cieloAntes[1]);
+            }
+        }
+        if (condor && condor.mesh && condor.mesh.parent) condor.mesh.parent.remove(condor.mesh);
+        if (dom['arena-condor']) dom['arena-condor'].classList.add('oculta');
+        rareza = null;
+        condor = null;
+    }
+
+    function explosionDorada(pos) {
+        for (let i = 0; i < 60; i++) {
+            const v = V.tmp.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(30 + Math.random() * 70);
+            S.emitirParticula(false, pos.x, pos.y, pos.z, v.x, v.y, v.z, 1.0, 5, 0.3, Math.random() < 0.7 ? 0xffd54f : 0xffffff, 0.95, 1, -4);
+        }
+        if (condor && condor.mesh && condor.mesh.parent) condor.mesh.parent.remove(condor.mesh);
+    }
+
+    function posicionCondor(t, salida) {
+        // Vuela en círculos amplios sobre el centro de la arena y luego se marcha hacia arriba
+        const ang = condor.ang0 + t * 0.16;
+        const r = 520 + Math.sin(t * 0.21) * 140;
+        const x = Math.cos(ang) * r, z = Math.sin(ang) * r;
+        const suelo = mundo.bioma.espacio ? 0 : alturaSuelo(x, z);
+        let y = Math.max(suelo + 220, 430) + Math.sin(t * 0.35) * 70;
+        if (t > condor.fin - 8) y += (t - (condor.fin - 8)) * 60;
+        salida.set(x, y, z);
+        return { ang, r };
+    }
+
+    function actualizarRarezas(dt, elapsed) {
+        if (!rareza) return;
+        rareza.t += dt;
+        const f = rareza.fenomeno;
+        if (f === 'RAREZA_AURORA' && rareza.matAurora) rareza.matAurora.uniforms.uT.value = elapsed;
+        if (f === 'RAREZA_ECLIPSE' && rareza.corona) rareza.corona.material.opacity = 0.85 + Math.sin(elapsed * 0.7) * 0.1;
+        if (f === 'RAREZA_METEOROS') {
+            rareza.proxMeteoro -= dt;
+            if (rareza.proxMeteoro <= 0) {
+                rareza.proxMeteoro = 0.35 + Math.random() * 1.1;
+                const m = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 3.2, 260, 6, 1, true), materialBrillo(Math.random() < 0.3 ? 0xffd0a0 : 0xd8ecff, 0.9));
+                const base = yo ? yo.pos : V.tmp.set(0, 0, 0);
+                const pos = new THREE.Vector3(base.x + (Math.random() - 0.5) * 4000, 1900 + Math.random() * 900, base.z + (Math.random() - 0.5) * 4000);
+                const vel = new THREE.Vector3(Math.random() - 0.5, -0.45 - Math.random() * 0.3, Math.random() - 0.5).normalize().multiplyScalar(1100);
+                m.position.copy(pos);
+                m.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), vel.clone().normalize());
+                rareza.grupo.add(m);
+                rareza.meteoros.push({ m, vel, t: 0, dur: 1.1 + Math.random() * 0.6 });
+            }
+            for (let i = rareza.meteoros.length - 1; i >= 0; i--) {
+                const me = rareza.meteoros[i];
+                me.t += dt;
+                me.m.position.addScaledVector(me.vel, dt);
+                me.m.material.opacity = 0.9 * Math.max(0, 1 - me.t / me.dur);
+                if (me.t >= me.dur) { rareza.grupo.remove(me.m); me.m.geometry.dispose(); me.m.material.dispose(); rareza.meteoros.splice(i, 1); }
+            }
+        }
+        if (f === 'RAREZA_TORMENTA') {
+            rareza.proxRayo -= dt;
+            if (rareza.flash > 0) {
+                rareza.flash = Math.max(0, rareza.flash - dt * 3);
+                if (S.luces.ambiente) S.luces.ambiente.intensity = (rareza.lucesAntes ? rareza.lucesAntes.amb * 0.77 : 0.5) + rareza.flash * 2.2;
+            }
+            if (rareza.proxRayo <= 0 && yo) {
+                rareza.proxRayo = 2.5 + Math.random() * 5;
+                caerRayo();
+            }
+            for (let i = rareza.grupo.children.length - 1; i >= 0; i--) {
+                const c = rareza.grupo.children[i];
+                if (c.userData.rayo !== undefined) {
+                    c.userData.rayo -= dt;
+                    c.visible = c.userData.rayo > 0 && Math.random() > 0.2;
+                    if (c.userData.rayo <= 0) { rareza.grupo.remove(c); c.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+                }
+            }
+        }
+        // Cóndor Dorado
+        if (condor && !condor.capturado) {
+            const t = tiempoPartida - condor.aparece;
+            if (t >= 0 && t < condor.fin) {
+                if (!condor.mesh) {
+                    condor.mesh = S.crearCondorDorado(16);
+                    rareza.grupo.add(condor.mesh);
+                    condor.visto = true;
+                    anotarRareza('RAREZA_CONDOR_DORADO');
+                    S.sonarEspecial('rareza');
+                    avisar('¡Un Cóndor Dorado sobrevuela la arena! Vuela a través de él', 'exito', 3.4);
+                    anadirFeed('Apareció el Cóndor Dorado', true);
+                }
+                const p = condor.mesh.position;
+                const { ang } = posicionCondor(t, p);
+                // Mira hacia donde vuela (tangente del círculo) e inclina el ala hacia dentro
+                const tang = V.tmp.set(-Math.sin(ang), 0, Math.cos(ang));
+                condor.mesh.lookAt(V.obj.copy(p).sub(tang)); // el modelo mira a -Z
+                condor.mesh.rotateZ(-0.35);
+                S.aletearCondor(condor.mesh, t, 1);
+                if (Math.random() < 0.8) S.emitirParticula(false, p.x, p.y, p.z, tang.x * -20, -4, tang.z * -20, 1.6, 6, 0.5, 0xffd54f, 0.85, 0.3, -2);
+                // Captura: atravesarlo en vuelo
+                if (yo && !yo.muerto && yo.pos.distanceTo(p) < 55) capturarCondor();
+            } else if (t >= condor.fin && condor.mesh) {
+                rareza.grupo.remove(condor.mesh);
+                condor.mesh = null;
+                condor.capturado = true;
+                anadirFeed('El Cóndor Dorado se marchó', false);
+            }
+        }
+        actualizarMarcaCondor();
+    }
+
+    function caerRayo() {
+        // Cae cerca del jugador (sin apuntarle): si pasa a menos de 45 m, el rayo hace daño
+        const ang = Math.random() * Math.PI * 2, d = 60 + Math.random() * 420;
+        const x = yo.pos.x + Math.cos(ang) * d, z = yo.pos.z + Math.sin(ang) * d;
+        const suelo = mundo.bioma.espacio ? yo.pos.y - 400 : alturaSuelo(x, z);
+        const g = new THREE.Group();
+        let px = x, pz = z, py = 1800;
+        const pasos = 12;
+        for (let i = 0; i < pasos; i++) {
+            const ny = py - (1800 - suelo) / pasos;
+            const nx = px + (Math.random() - 0.5) * 120, nz = pz + (Math.random() - 0.5) * 120;
+            const a = new THREE.Vector3(px, py, pz), b = new THREE.Vector3(nx, ny, nz);
+            const largo = a.distanceTo(b);
+            const seg = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, largo, 5, 1, true), materialBrillo(0xdbe8ff, 0.95));
+            seg.position.copy(a).add(b).multiplyScalar(0.5);
+            seg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+            g.add(seg);
+            // Distancia del avión a este tramo del rayo
+            if (yo && !yo.muerto && distSegmento(a, b, yo.pos) < 45) g.userData.alcanza = true;
+            px = nx; py = ny; pz = nz;
+        }
+        g.userData.rayo = 0.28;
+        rareza.grupo.add(g);
+        rareza.flash = 1;
+        S.sonar('trueno');
+        if (g.userData.alcanza) { recibirDano(18, ''); avisar('¡Te alcanzó un rayo!', 'peligro', 1.8); }
+        bots.forEach(b => { if (!b.muerto && Math.hypot(b.pos.x - px, b.pos.z - pz) < 45) danarPiloto(b, 18, ''); });
+    }
+
+    function capturarCondor() {
+        if (!condor || condor.capturado) return;
+        condor.capturado = true;
+        explosionDorada(condor.mesh.position);
+        condor.mesh = null;
+        anotarRareza('RAREZA_CONDOR_DORADO_CAPTURADO');
+        yo.cargaPoder = 100;
+        yo.escudo = yo.escudoMax;
+        auraDorada = 15;
+        bonusMonedas += 150;
+        S.sonarEspecial('rareza_captura');
+        trauma = Math.min(1, trauma + 0.4);
+        avisar('¡Atrapaste al Cóndor Dorado! Superpoder lleno, +30 % de daño 15 s y +150 monedas', 'exito', 3.6);
+        anadirFeed(`${cfg.nombreLocal} atrapó el Cóndor Dorado`, true);
+        eventoPendiente = PC.codificarEvento('RAREZA_CAPTURA', 0);
+    }
+
+    function actualizarMarcaCondor() {
+        const el = dom['arena-condor'];
+        if (!el) return;
+        if (!condor || !condor.mesh || condor.capturado) { el.classList.add('oculta'); return; }
+        const p = proyectar(condor.mesh.position, salidaProy);
+        el.classList.remove('oculta');
+        const d = yo ? Math.round(yo.pos.distanceTo(condor.mesh.position)) : 0;
+        let x = p.x, y = p.y;
+        if (!p.dentro) {
+            // Fuera de la pantalla: flecha en el borde hacia donde está
+            const cx = window.innerWidth / 2, cy = window.innerHeight / 2;
+            let dx = x - cx, dy = y - cy;
+            if (p.detras) { dx = -dx; dy = -dy; }
+            const k = Math.min((cx - 40) / Math.max(1, Math.abs(dx)), (cy - 40) / Math.max(1, Math.abs(dy)));
+            x = cx + dx * k; y = cy + dy * k;
+        }
+        el.style.transform = `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px)`;
+        el.classList.toggle('borde', !p.dentro);
+        el.lastChild.textContent = d + ' m';
+    }
+
+    // ========================================================================
+    // CÁMARA DE PERSECUCIÓN 3D
+    // ========================================================================
+    function actualizarCamara(dt, elapsed) {
+        const cam = S.camera;
+        const objetivo = yo;
+        if (!objetivo) return;
+        const fwd = V.fwd.set(0, 0, -1).applyQuaternion(objetivo.quat);
+        const arrAvion = V.up.set(0, 1, 0).applyQuaternion(objetivo.quat);
+        // Arriba de la cámara: el del mundo, salvo en vuelo vertical o invertido (sigue al avión)
+        const w = Math.max(suave(0.55, 0.92, Math.abs(fwd.y)), arrAvion.y < 0 ? 0.85 : 0) * 0.9 + 0.1;
+        V.camUp.lerp(V.tmp.copy(V.EJE_Y).lerp(arrAvion, w).normalize(), 1 - Math.exp(-6 * dt)).normalize();
+
+        let dist = 30, alto = 8.5;
+        if (terminado || objetivo.muerto) {
+            // Vista orbital lenta sobre el lugar del derribo o del final
+            const a = elapsed * 0.25;
+            V.obj.set(objetivo.pos.x + Math.cos(a) * 120, objetivo.pos.y + 45, objetivo.pos.z + Math.sin(a) * 120);
+            V.camPos.lerp(V.obj, 1 - Math.exp(-2 * dt));
+            cam.position.copy(V.camPos);
+            cam.up.set(0, 1, 0);
+            cam.lookAt(objetivo.pos);
+            return;
+        }
+        if (objetivo.tonel > 0) dist += 4;
+        V.obj.copy(objetivo.pos).addScaledVector(fwd, -dist).addScaledVector(V.camUp, alto);
+        V.camPos.lerp(V.obj, 1 - Math.exp(-9 * dt));
+        // Sacudida por trauma (impactos, explosiones)
+        const sac = trauma * trauma * (S.intensidadSacudida ? S.intensidadSacudida() : 1);
+        trauma = Math.max(0, trauma - dt * 1.3);
+        cam.position.set(
+            V.camPos.x + Math.sin(elapsed * 41) * sac * 1.4,
+            V.camPos.y + Math.sin(elapsed * 37 + 1) * sac * 1.4,
+            V.camPos.z + Math.sin(elapsed * 33 + 2) * sac * 1.4);
+        cam.up.copy(V.camUp);
+        V.tmp.copy(objetivo.pos).addScaledVector(fwd, 60).addScaledVector(V.camUp, 4);
+        cam.lookAt(V.tmp);
+        const fovObj = 64 + limitar((objetivo.vel - objetivo.perfil.crucero * objetivo.factorVel) / 60, -0.3, 1) * 10;
+        if (Math.abs(cam.fov - fovObj) > 0.05) { cam.fov += (fovObj - cam.fov) * (1 - Math.exp(-4 * dt)); cam.updateProjectionMatrix(); }
+    }
+
+    // ========================================================================
+    // HUD
+    // ========================================================================
+    function construirHud() {
+        const raiz = document.getElementById('hud-arena');
+        if (!raiz) return;
+        raiz.innerHTML = `
+            <div id="arena-marcadores" class="arena-marcadores"></div>
+            <div id="arena-reticula" class="arena-reticula"><span></span></div>
+            <div id="arena-pip" class="arena-pip oculta"></div>
+            <div class="arena-superior">
+                <div id="arena-tiempo" class="arena-tiempo">5:00</div>
+                <div id="arena-puntuacion" class="arena-puntuacion"></div>
+            </div>
+            <div id="arena-feed" class="arena-feed"></div>
+            <div class="arena-vuelo">
+                <div class="arena-dato"><span>Velocidad</span><strong id="arena-vel">0</strong><small>km/h</small></div>
+                <div class="arena-dato"><span>Altitud</span><strong id="arena-alt">0</strong><small>m</small></div>
+                <div class="arena-turbo"><span>Turbo <kbd>Shift</kbd></span><div class="barra"><div id="arena-turbo" class="barra-relleno"></div></div></div>
+            </div>
+            <canvas id="arena-radar" class="arena-radar" width="200" height="200"></canvas>
+            <div id="arena-alerta" class="arena-alerta oculta"></div>
+            <div id="arena-reaparicion" class="arena-reaparicion oculta"></div>
+            <div id="arena-impacto" class="arena-impacto"></div>
+            <div id="arena-tabla" class="arena-tabla oculta"></div>
+            <div id="arena-condor" class="arena-condor oculta"><i></i><span>0 m</span></div>
+            <div class="arena-ayuda"><kbd>W</kbd><kbd>S</kbd> morro · <kbd>A</kbd><kbd>D</kbd> girar · <kbd>Shift</kbd> turbo · <kbd>F</kbd> tonel · <kbd>R</kbd> superpoder${PC && PC.esCargable(cfg.poder) ? ' (mantén para cargar)' : ''} · <kbd>Tab</kbd> marcador</div>`;
+        ['arena-marcadores', 'arena-reticula', 'arena-pip', 'arena-tiempo', 'arena-puntuacion', 'arena-feed', 'arena-vel', 'arena-alt', 'arena-turbo', 'arena-radar', 'arena-alerta', 'arena-reaparicion', 'arena-impacto', 'arena-tabla', 'arena-condor']
+            .forEach(id => { dom[id] = document.getElementById(id); });
+        raiz.classList.remove('oculta');
+    }
+
+    const formatoReloj = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+    const escapar = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    function avisar(texto, tipo, seg) { if (S.avisoCombate) S.avisoCombate(texto, tipo || 'info', seg || 2.4); }
+
+    function anadirFeed(texto, propio) {
+        feed.unshift({ texto, propio, t: 6 });
+        if (feed.length > 6) feed.length = 6;
+        if (dom['arena-feed']) dom['arena-feed'].innerHTML = feed.map(f => `<div class="${f.propio ? 'propio' : ''}">${escapar(f.texto)}</div>`).join('');
+    }
+
+    function mostrarMarcaImpacto(dano) {
+        const el = dom['arena-impacto'];
+        if (!el) return;
+        el.textContent = '-' + dano;
+        el.classList.remove('visible');
+        void el.offsetWidth;
+        el.classList.add('visible');
+    }
+
+    function proyectar(pos, salida) {
+        V.proy.copy(pos).project(S.camera);
+        const detras = V.proy.z > 1;
+        salida.x = (V.proy.x * 0.5 + 0.5) * window.innerWidth;
+        salida.y = (-V.proy.y * 0.5 + 0.5) * window.innerHeight;
+        salida.detras = detras;
+        salida.dentro = !detras && V.proy.x > -1 && V.proy.x < 1 && V.proy.y > -1 && V.proy.y < 1;
+        return salida;
+    }
+
+    const salidaProy = { x: 0, y: 0, detras: false, dentro: false };
+
+    function todosLosPilotosVisibles() {
+        const lista = [];
+        for (const id in remotos) lista.push(remotos[id]);
+        bots.forEach(b => lista.push(b));
+        return lista;
+    }
+
+    function actualizarHud(dt) {
+        if (!dom['arena-tiempo']) return;
+        feed.forEach(f => { f.t -= dt; });
+        if (feed.length && feed[feed.length - 1].t <= 0) {
+            feed = feed.filter(f => f.t > 0);
+            dom['arena-feed'].innerHTML = feed.map(f => `<div class="${f.propio ? 'propio' : ''}">${escapar(f.texto)}</div>`).join('');
+        }
+        dom['arena-tiempo'].textContent = formatoReloj(tiempoRestante);
+        dom['arena-tiempo'].classList.toggle('urgente', tiempoRestante <= 30);
+
+        // Puntuación: tus derribos y el líder (todos contra todos) o el marcador de equipos
+        const yoM = entradaMarcador(cfg.nombreLocal);
+        if (cfg.modalidad === 'Multijugador_2v2_Arena') {
+            const a = puntosEquipo(1), b = puntosEquipo(2);
+            dom['arena-puntuacion'].innerHTML = `<span class="eq-a ${yo.equipo === 1 ? 'propio' : ''}">Equipo A <strong>${a}</strong></span><small>meta ${cfg.limiteDerribos}</small><span class="eq-b ${yo.equipo === 2 ? 'propio' : ''}"><strong>${b}</strong> Equipo B</span>`;
+        } else {
+            const tabla = tablaOrdenada();
+            const lider = tabla[0];
+            dom['arena-puntuacion'].innerHTML = `<span>Tú <strong>${yoM.derribos}</strong>/${cfg.limiteDerribos}</span>${lider && lider.nombre !== cfg.nombreLocal ? `<small>Líder: ${escapar(lider.nombre)} (${lider.derribos})</small>` : (lider && tabla.length > 1 ? '<small>¡Vas primero!</small>' : '')}`;
+        }
+
+        if (yo) {
+            dom['arena-vel'].textContent = Math.round(yo.vel * 3.6);
+            dom['arena-alt'].textContent = Math.round(mundo.bioma.espacio ? yo.pos.y : yo.pos.y - Math.min(yo.pos.y, alturaSuelo(yo.pos.x, yo.pos.z)));
+            dom['arena-turbo'].style.width = Math.round(yo.turbo * 100) + '%';
+            S.actualizarBarras(yo);
+        }
+
+        // Retícula: punto al que apunta el morro
+        if (yo && !yo.muerto) {
+            const fwd = V.fwd.set(0, 0, -1).applyQuaternion(yo.quat);
+            proyectar(V.tmp.copy(yo.pos).addScaledVector(fwd, 520), salidaProy);
+            dom['arena-reticula'].style.transform = `translate(${salidaProy.x.toFixed(0)}px, ${salidaProy.y.toFixed(0)}px)`;
+            dom['arena-reticula'].classList.toggle('fijado', !!(objetivoFijado && objetivoFijado.angulo < 0.07));
+            dom['arena-reticula'].classList.remove('oculta');
+        } else dom['arena-reticula'].classList.add('oculta');
+
+        // Punto de interceptación del objetivo fijado
+        if (objetivoFijado && yo && !yo.muerto) {
+            proyectar(objetivoFijado.punto, salidaProy);
+            if (salidaProy.dentro) {
+                dom['arena-pip'].classList.remove('oculta');
+                dom['arena-pip'].style.transform = `translate(${salidaProy.x.toFixed(0)}px, ${salidaProy.y.toFixed(0)}px)`;
+            } else dom['arena-pip'].classList.add('oculta');
+        } else dom['arena-pip'].classList.add('oculta');
+
+        // Marcadores de cada piloto (nombre, distancia y salud) o flecha en el borde si está fuera de pantalla
+        const cont = dom['arena-marcadores'];
+        const ancho = window.innerWidth, alto = window.innerHeight;
+        todosLosPilotosVisibles().forEach(p => {
+            if (!p.marcadorDom) {
+                const el = document.createElement('div');
+                el.className = 'marcador-arena';
+                el.innerHTML = `<span class="m-forma"></span><span class="m-nombre"></span><span class="m-dist"></span><div class="m-barra"><i></i></div><span class="m-flecha"></span>`;
+                cont.appendChild(el);
+                p.marcadorDom = el;
+            }
+            const el = p.marcadorDom;
+            const rival = p.esBot ? esRivalDe(p.equipo, yo.equipo) : p.esRival;
+            if (p.muerto) { el.style.display = 'none'; return; }
+            el.style.display = '';
+            el.className = 'marcador-arena ' + (rival ? 'rival' : 'aliado') + (objetivoFijado && objetivoFijado.p === p ? ' fijado' : '');
+            V.tmp.copy(p.pos); V.tmp.y += 9;
+            proyectar(V.tmp, salidaProy);
+            const dist = yo ? Math.round(p.pos.distanceTo(yo.pos)) : 0;
+            if (el._nombre !== p.nombre) { el.querySelector('.m-nombre').textContent = p.nombre; el._nombre = p.nombre; }
+            el.querySelector('.m-dist').textContent = dist >= 1000 ? (dist / 1000).toFixed(1) + ' km' : dist + ' m';
+            const vidaPct = p.esBot ? Math.round((Math.max(0, p.vida) + Math.max(0, p.escudo)) / (p.vidaMax + p.escudoMax) * 100) : p.vida;
+            el.querySelector('.m-barra i').style.width = Math.max(0, vidaPct) + '%';
+            el.classList.toggle('golpeado', p.destello > 0);
+            if (salidaProy.dentro) {
+                el.classList.remove('fuera');
+                el.style.transform = `translate(${salidaProy.x.toFixed(0)}px, ${salidaProy.y.toFixed(0)}px)`;
+            } else {
+                // Fuera de pantalla: en el borde, en la dirección del piloto
+                let dx = salidaProy.x - ancho / 2, dy = salidaProy.y - alto / 2;
+                if (salidaProy.detras) { dx = -dx; dy = -dy; }
+                const ang = Math.atan2(dy, dx);
+                const mx = ancho / 2 - 60, my = alto / 2 - 60;
+                const k = Math.min(Math.abs(mx / (Math.cos(ang) || 1e-6)), Math.abs(my / (Math.sin(ang) || 1e-6)));
+                el.classList.add('fuera');
+                el.style.transform = `translate(${(ancho / 2 + Math.cos(ang) * k).toFixed(0)}px, ${(alto / 2 + Math.sin(ang) * k).toFixed(0)}px)`;
+                el.querySelector('.m-flecha').style.transform = `rotate(${ang}rad)`;
+            }
+        });
+
+        dibujarRadar();
+
+        // Reaparición
+        const elR = dom['arena-reaparicion'];
+        if (yo && yo.muerto && !terminado) {
+            elR.classList.remove('oculta');
+            elR.innerHTML = `<span>Reapareces en</span><strong>${Math.max(1, Math.ceil(SEG_REAPARICION - yo.tiempoMuerto))}</strong>`;
+        } else elR.classList.add('oculta');
+
+        if (mostrarTabla || terminado) { dom['arena-tabla'].classList.toggle('oculta', terminado); if (mostrarTabla && !terminado) dom['arena-tabla'].innerHTML = htmlTabla(); }
+        else dom['arena-tabla'].classList.add('oculta');
+    }
+
+    function dibujarRadar() {
+        const cv = dom['arena-radar'];
+        if (!cv || !yo) return;
+        const g = cv.getContext('2d');
+        const W = cv.width, c = W / 2, R = c - 8, alcance = 1600;
+        g.clearRect(0, 0, W, W);
+        g.fillStyle = 'rgba(6,14,28,0.62)';
+        g.beginPath(); g.arc(c, c, R, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = 'rgba(150,200,255,0.25)'; g.lineWidth = 1.5;
+        [1, 0.5].forEach(f => { g.beginPath(); g.arc(c, c, R * f, 0, Math.PI * 2); g.stroke(); });
+        const fwd = V.fwd.set(0, 0, -1).applyQuaternion(yo.quat);
+        const rumbo = Math.atan2(fwd.x, -fwd.z); // 0 = norte (-Z)
+        const aRadar = (x, z) => {
+            const dx = x - yo.pos.x, dz = z - yo.pos.z;
+            const cs = Math.cos(-rumbo), sn = Math.sin(-rumbo);
+            const rx = dx * cs - dz * sn, rz = dx * sn + dz * cs;
+            let px = rx / alcance * R, py = rz / alcance * R;
+            const l = Math.hypot(px, py);
+            if (l > R - 4) { px *= (R - 4) / l; py *= (R - 4) / l; }
+            return [c + px, c + py];
+        };
+        // Límite de la arena
+        g.strokeStyle = 'rgba(255,181,71,0.5)';
+        g.beginPath();
+        for (let i = 0; i <= 48; i++) { const a = i / 48 * Math.PI * 2; const [x, y] = aRadar(Math.cos(a) * RADIO_ARENA, Math.sin(a) * RADIO_ARENA); i ? g.lineTo(x, y) : g.moveTo(x, y); }
+        g.stroke();
+        todosLosPilotosVisibles().forEach(p => {
+            if (p.muerto) return;
+            const rival = p.esBot ? esRivalDe(p.equipo, yo.equipo) : p.esRival;
+            const [x, y] = aRadar(p.pos.x, p.pos.z);
+            g.fillStyle = rival ? '#ff5470' : '#3ddc97';
+            const arriba = p.pos.y > yo.pos.y + 60, abajo = p.pos.y < yo.pos.y - 60;
+            g.beginPath();
+            if (arriba) { g.moveTo(x, y - 5); g.lineTo(x + 4.5, y + 3.5); g.lineTo(x - 4.5, y + 3.5); }
+            else if (abajo) { g.moveTo(x, y + 5); g.lineTo(x + 4.5, y - 3.5); g.lineTo(x - 4.5, y - 3.5); }
+            else g.arc(x, y, 4, 0, Math.PI * 2);
+            g.fill();
+        });
+        if (condor && condor.mesh && !condor.capturado) {
+            const [x, y] = aRadar(condor.mesh.position.x, condor.mesh.position.z);
+            g.fillStyle = '#ffd54f';
+            g.beginPath(); g.moveTo(x, y - 6); g.lineTo(x + 6, y); g.lineTo(x, y + 6); g.lineTo(x - 6, y); g.closePath(); g.fill();
+        }
+        g.fillStyle = '#eaf2fb';
+        g.beginPath(); g.moveTo(c, c - 7); g.lineTo(c + 5, c + 5); g.lineTo(c, c + 2); g.lineTo(c - 5, c + 5); g.closePath(); g.fill();
+    }
+
+    function tablaOrdenada() {
+        const filas = Object.keys(marcador).map(n => Object.assign({ nombre: n, esLocal: n === cfg.nombreLocal }, marcador[n]));
+        filas.sort((a, b) => b.derribos - a.derribos || a.muertes - b.muertes || a.nombre.localeCompare(b.nombre));
+        let pos = 0, previo = null;
+        filas.forEach((f, i) => {
+            if (!previo || f.derribos !== previo.derribos || f.muertes !== previo.muertes) pos = i + 1;
+            f.posicion = pos;
+            previo = f;
+        });
+        return filas;
+    }
+
+    function htmlTabla() {
+        const equipos = cfg.modalidad === 'Multijugador_2v2_Arena';
+        return `<h3>${equipos ? `Equipo A ${puntosEquipo(1)} – ${puntosEquipo(2)} Equipo B` : 'Marcador'}</h3>` + tablaOrdenada().map(f => `
+            <div class="fila ${f.esLocal ? 'propia' : ''} ${equipos ? (f.equipo === 1 ? 'equipo-a' : 'equipo-b') : ''} ${f.salio ? 'salio' : ''}">
+                <span>${f.posicion}º</span><span class="n">${escapar(f.nombre)}${f.esBot ? ' <small>IA</small>' : ''}${f.salio ? ' <small>salió</small>' : ''}</span>
+                <span><strong>${f.derribos}</strong> ${f.derribos === 1 ? 'derribo' : 'derribos'}</span><span>${f.muertes} ${f.muertes === 1 ? 'caída' : 'caídas'}</span>
+            </div>`).join('');
+    }
+
+    function alertas(fuera) {
+        const el = dom['arena-alerta'];
+        if (!el || !yo) return;
+        let texto = '';
+        if (!yo.muerto && !terminado) {
+            const fwd = V.fwd.set(0, 0, -1).applyQuaternion(yo.quat);
+            const altura = yo.pos.y - alturaSuelo(yo.pos.x, yo.pos.z);
+            if (!mundo.bioma.espacio && altura < 70 && fwd.y < 0.05) texto = '¡Altitud baja! Sube el morro (S)';
+            else if (fuera) texto = 'Fuera de la zona de combate: volviendo';
+        }
+        el.textContent = texto;
+        el.classList.toggle('oculta', !texto);
+        if (texto && texto.startsWith('¡Altitud')) {
+            yo._alarma = (yo._alarma || 0) - (1 / 60);
+            if (yo._alarma <= 0) { yo._alarma = 0.6; S.sonar('alarma'); }
+        }
+    }
+
+    // ========================================================================
+    // CICLO DE LA PARTIDA
+    // ========================================================================
+    function iniciar(config, servicios) {
+        S = servicios;
+        THREE = S.THREE;
+        if (!V) {
+            V = {
+                fwd: new THREE.Vector3(), up: new THREE.Vector3(), der: new THREE.Vector3(), obj: new THREE.Vector3(), cruz: new THREE.Vector3(),
+                tmp: new THREE.Vector3(), proy: new THREE.Vector3(), camPos: new THREE.Vector3(), camUp: new THREE.Vector3(0, 1, 0),
+                q: new THREE.Quaternion(), EJE_X: new THREE.Vector3(1, 0, 0), EJE_Y: new THREE.Vector3(0, 1, 0)
+            };
+        }
+        detener();
+        activo = true;
+        ultimoReloj = 0;
+        terminado = false;
+        menuAbierto = false;
+        mostrarTabla = false;
+        const mp = config.multijugador || {};
+        cfg = {
+            modalidad: config.modalidad,
+            mapa: config.nivel || 1,
+            nombreLocal: mp.nombreLocal || 'Piloto',
+            esHost: mp.esHost !== false,
+            pilotos: mp.pilotos || {},
+            limiteDerribos: mp.limiteDerribos || 10,
+            duracion: mp.duracionSeg || 300,
+            invertirCabeceo: !!mp.invertirCabeceo,
+            poder: config.poder || 'PODER_EMP',
+            practica: Object.keys(mp.pilotos || {}).length === 0,
+            clasificatoria: !!mp.clasificatoria
+        };
+        tiempoRestante = cfg.duracion;
+        tiempoPartida = 0;
+        tiempoEnvioRed = 0;
+        tiempoEnvioMarcador = 0;
+        relojRed = 0;
+        ultimoMarcadorRecibido = 0;
+        marcador = {};
+        bajasVistas = new Set();
+        feed = [];
+        estadisticas = { disparos: 0, impactos: 0 };
+        secuenciaMuerte = 0;
+        trauma = 0;
+        objetivoFijado = null;
+        huboRivales = false;
+        tiempoSinRivales = 0;
+        bonusMonedas = 0;
+        cargasMaximas = 0;
+        rarezasVistas = [];
+        limpiarPoderesArena();
+
+        mundo = construirMundo(cfg.mapa);
+        S.scene.add(mundo.grupo);
+        aplicarAmbiente();
+        S.camera.far = 9000;
+        S.camera.near = 0.5;
+        S.camera.fov = 64;
+        S.camera.updateProjectionMatrix();
+
+        // Equipo de cada piloto según la sala
+        const equipoLocal = mp.equipoLocal || 1;
+        const em = entradaMarcador(cfg.nombreLocal);
+        em.equipo = equipoLocal;
+        em.mmr = mp.mmrLocal || 1000;
+        Object.keys(cfg.pilotos).forEach(n => { const e = entradaMarcador(n); e.equipo = cfg.modalidad === 'Multijugador_Deathmatch' ? 1 : (cfg.pilotos[n].equipo || 2); e.mmr = cfg.pilotos[n].mmr || 1000; });
+
+        yo = crearPiloto({
+            nombre: cfg.nombreLocal, nave: config.modeloId, color: config.colorSkin, equipo: equipoLocal, indice: 0,
+            vidaMax: Math.round((config.vidaMax || 120) * 1.6), escudoMax: Math.round((config.escudoMax || 50) * 1.6),
+            factorVel: (config.velocidad || 21) / 21, factorCadencia: config.cadenciaFactor || 1
+        });
+        yo.cargaPoder = 60;
+        yo.mesh.renderOrder = 10;
+        V.camPos.copy(yo.pos).addScaledVector(V.tmp.set(0, 0, 1).applyQuaternion(yo.quat), 30).y += 9;
+        V.camUp.set(0, 1, 0);
+
+        // Pilotos IA de práctica (todos rivales en deathmatch; aliados/rivales en 2 vs 2)
+        const ia = (mp.rivalesIA || []).concat(mp.aliadosIA || []);
+        ia.forEach((b, i) => {
+            const equipo = cfg.modalidad === 'Multijugador_Deathmatch' ? 1 : (b.equipo || ((mp.aliadosIA || []).includes(b) ? equipoLocal : (equipoLocal === 1 ? 2 : 1)));
+            bots.push(crearBot({ nombre: b.nombre, nave: b.nave, color: b.color, equipo }, i + 1));
+        });
+
+        construirHud();
+        prepararRarezas(window.__rarezasForzadas || null);
+        // Las reglas se muestran en el cartel de inicio (interfaz.js → mostrarIntroMision)
+    }
+
+    let ultimoReloj = 0;
+    // Reloj de red: avanza como mucho 0,25 s por fotograma, así un atasco de NUESTRO equipo (un
+    // fotograma de varios segundos) no hace creer que los demás dejaron de responder
+    let relojRed = 0;
+
+    // dtReloj: tiempo real transcurrido. El reloj de la partida, el marcador y los latidos de red van en
+    // tiempo real; la física, en pasos de como máximo 50 ms. Antes todo iba en tiempo de simulación y, en
+    // un equipo lento (pocos FPS), el anfitrión enviaba el marcador tan de tarde en tarde que los demás
+    // creían que se había ido.
+    function actualizar(dt, elapsed, dtReloj) {
+        if (!activo) return;
+        const ahoraReloj = performance.now();
+        if (dtReloj === undefined) dtReloj = ultimoReloj ? Math.min(1, (ahoraReloj - ultimoReloj) / 1000) : dt;
+        ultimoReloj = ahoraReloj;
+        relojRed += Math.min(dtReloj, 0.25);
+        dt = Math.min(dt, 0.05);
+        tiempoPartida += dtReloj;
+        if (!terminado) {
+            tiempoRestante -= dtReloj;
+            if (cfg.esHost) {
+                comprobarFinAnfitrion();
+                tiempoEnvioMarcador -= dtReloj;
+                if (tiempoEnvioMarcador <= 0 && !terminado) { tiempoEnvioMarcador = 1; enviarMarcador(false); }
+            } else {
+                // Sin noticias del anfitrión: la partida termina con el marcador conocido
+                const sinAnfitrion = relojRed - ultimoMarcadorRecibido > 9;
+                if (tiempoRestante < -6 || sinAnfitrion) terminarPartida(sinAnfitrion ? 'SIN_ANFITRION' : 'LIMITE');
+            }
+            // Todos los rivales se fueron
+            const quedanRivales = Object.keys(remotos).some(k => remotos[k].esRival) || bots.some(b => esRivalDe(b.equipo, yo.equipo));
+            if (huboRivales && !quedanRivales) {
+                tiempoSinRivales += dt;
+                if (tiempoSinRivales > 3) terminarPartida('ABANDONO_RIVAL');
+            } else tiempoSinRivales = 0;
+        }
+
+        const ent = leerEntrada();
+        if (yo) {
+            if (yo.muerto) {
+                yo.tiempoMuerto += dtReloj;
+                // Latido mientras está caído: el anfitrión no lo da por desconectado
+                yo._latido = (yo._latido || 0) - dtReloj;
+                if (yo._latido <= 0) { yo._latido = 0.5; enviarRed('espectadorRed', { objetivo: yo.ultimoKiller || '', dano: secuenciaMuerte }); }
+                if (yo.tiempoMuerto >= SEG_REAPARICION && !terminado) reaparecer(yo, true);
+            } else {
+                if (yo.invulnerable > 0) yo.invulnerable -= dt;
+                if (yo.tiempoAtacante > 0) yo.tiempoAtacante -= dt;
+                if (yo.cooldownDisparo > 0) yo.cooldownDisparo -= dt;
+                if (yo.poder && yo.poder.tiempo > 0) { yo.poder.tiempo -= dt; if (yo.poder.tiempo <= 0) S.sonar('fin_poder'); }
+                yo.cargaPoder = Math.min(100, (yo.cargaPoder || 0) + dt * 2.2 * (yo.perfil.factorCarga || 1));
+                const fuera = asistenciaLimites(yo, ent);
+                simularVuelo(yo, ent, dt);
+                const choque = detectarChoque(yo);
+                if (choque && !(yo.invulnerable > 0 && mundo.bioma.espacio)) morirLocal('', choque);
+                else {
+                    yo.mesh.position.copy(yo.pos);
+                    yo.mesh.quaternion.copy(yo.quat);
+                    if (ent.disparo) dispararLocal();
+                    // Daño por salir demasiado de la arena
+                    if (Math.hypot(yo.pos.x, yo.pos.z) > RADIO_ARENA + 380) recibirDano(Math.ceil(dt * 30), '');
+                }
+                alertas(fuera);
+                efectosAvion(yo, dt);
+            }
+            tiempoEnvioRed -= dtReloj;
+            if (tiempoEnvioRed <= 0) { tiempoEnvioRed = 0.05; if (!yo.muerto) enviarEstado(); }
+        }
+
+        buscarObjetivo();
+        actualizarRemotos(dt);
+        bots.forEach(b => actualizarBot(b, dt));
+        actualizarProyectiles(dt);
+        actualizarPoderesArena(dt, elapsed);
+        actualizarRarezas(dt, elapsed);
+        S.actualizarParticulas(dt);
+        actualizarCamara(dt, elapsed);
+        actualizarHud(dt);
+        if (mundo.agua && mundo.bioma.agua && mundo.bioma.agua.lava) mundo.agua.material.emissiveIntensity = 0.75 + Math.sin(elapsed * 1.6) * 0.18;
+        if (mundo.cielo) mundo.cielo.position.copy(S.camera.position);
+        S.motorAudio(!terminado && yo && !yo.muerto, yo ? Math.min(1.4, yo.vel / (yo.perfil.crucero * yo.factorVel)) : 0, yo && yo.tonel > 0);
+    }
+
+    // Rival más cercano a la mira (para la ayuda de puntería y el punto de interceptación)
+    function buscarObjetivo() {
+        objetivoFijado = null;
+        if (!yo || yo.muerto) return;
+        const fwd = V.fwd.set(0, 0, -1).applyQuaternion(yo.quat);
+        let mejor = null, mejorAng = 0.2;
+        todosLosPilotosVisibles().forEach(p => {
+            if (p.muerto) return;
+            const rival = p.esBot ? esRivalDe(p.equipo, yo.equipo) : p.esRival;
+            if (!rival) return;
+            V.tmp.copy(p.pos).sub(yo.pos);
+            const d = V.tmp.length();
+            if (d > DIST_FIJAR) return;
+            const ang = Math.acos(limitar(fwd.dot(V.tmp.divideScalar(d)), -1, 1));
+            if (ang < mejorAng) { mejorAng = ang; mejor = { p, d }; }
+        });
+        if (!mejor) return;
+        const p = mejor.p;
+        const t = mejor.d / (VEL_LASER + yo.vel);
+        const fwdP = V.obj.set(0, 0, -1).applyQuaternion(p.quat);
+        const punto = p.pos.clone().addScaledVector(fwdP, p.vel * t);
+        V.tmp.copy(punto).sub(yo.pos).normalize();
+        objetivoFijado = { p, punto, angulo: Math.acos(limitar(fwd.dot(V.tmp), -1, 1)) };
+    }
+
+    function terminarPartida(motivo) {
+        if (terminado) return;
+        // El anfitrión anuncia el resultado oficial varias veces (por si se pierde algún paquete)
+        if (cfg.esHost) {
+            const texto = textoMarcador(true);
+            [0, 150, 320, 520, 800].forEach(ms => setTimeout(() => enviarRed('marcadorRed', { objetivo: texto, final: true }), ms));
+        }
+        terminado = true;
+        mostrarTabla = false;
+        const tabla = tablaOrdenada();
+        const yoF = tabla.find(f => f.esLocal) || { derribos: 0, muertes: 0, posicion: tabla.length };
+        let victoria, empate = false, marcadorEquipos = '';
+        if (cfg.modalidad === 'Multijugador_2v2_Arena') {
+            const mio = puntosEquipo(yo.equipo), suyo = puntosEquipo(yo.equipo === 1 ? 2 : 1);
+            empate = mio === suyo;
+            victoria = mio > suyo;
+            marcadorEquipos = `${mio} – ${suyo}`;
+        } else {
+            const primeros = tabla.filter(f => f.posicion === 1);
+            victoria = yoF.posicion === 1 && primeros.length === 1;
+            empate = yoF.posicion === 1 && primeros.length > 1;
+        }
+        if (motivo === 'ABANDONO_RIVAL' && !empate) victoria = true;
+        if (dom['arena-reticula']) dom['arena-reticula'].classList.add('oculta');
+        S.sonar(victoria ? 'poder' : 'peligro');
+        avisar(victoria ? '¡Victoria!' : (empate ? 'Empate' : 'Fin de la partida'), victoria ? 'exito' : 'info', 2.5);
+
+        const res = {
+            modalidad: cfg.modalidad,
+            nivelCampana: cfg.mapa,
+            victoria, empate,
+            posicion: yoF.posicion,
+            tabla: tabla.map(f => ({ nombre: f.nombre, derribos: f.derribos, muertes: f.muertes, equipo: f.equipo, mmr: f.mmr, esLocal: f.esLocal, esBot: f.esBot, posicion: f.posicion })),
+            marcadorEquipos,
+            bajas: yoF.derribos,
+            muertes: yoF.muertes,
+            jefeDerrotado: false,
+            disparos: estadisticas.disparos,
+            impactos: estadisticas.impactos,
+            comboMax: 1,
+            puntaje: yoF.derribos * 450 + estadisticas.impactos * 25 + (victoria ? 1000 : 0),
+            estrellas: 0,
+            monedasExtra: yoF.derribos * 30 + bonusMonedas,
+            rarezas: rarezasVistas.slice(),
+            cargasMaximas,
+            tiempoMisionSegundos: Math.round(tiempoPartida),
+            motivoFin: motivo === 'LIMITE' ? null : motivo,
+            atacante: '',
+            fueEspectador: false
+        };
+        // Breve pausa para ver el final antes del informe
+        setTimeout(() => {
+            if (!activo) return;
+            if (window.InterfazJuego && window.InterfazJuego.alTerminarPartida) window.InterfazJuego.alTerminarPartida(res);
+        }, 1400);
+    }
+
+    function detener() {
+        if (!activo && !mundo) return;
+        activo = false;
+        limpiarPoderesArena();
+        limpiarRarezas();
+        proyectiles.forEach(liberarProyectil);
+        proyectiles = [];
+        Object.keys(remotos).forEach(k => eliminarPiloto(remotos[k]));
+        remotos = {};
+        bots.forEach(eliminarPiloto);
+        bots = [];
+        if (yo) { eliminarPiloto(yo); yo = null; }
+        if (mundo && mundo.grupo.parent) mundo.grupo.parent.remove(mundo.grupo);
+        if (S && S.luces && S.luces.sol && mundo && mundo._sombraAntes !== undefined) S.luces.sol.castShadow = mundo._sombraAntes;
+        if (S && S.camera) { S.camera.far = 280; S.camera.near = 0.1; S.camera.fov = 50; S.camera.up.set(0, 1, 0); S.camera.updateProjectionMatrix(); }
+        const raiz = document.getElementById('hud-arena');
+        if (raiz) { raiz.classList.add('oculta'); raiz.innerHTML = ''; }
+        Object.keys(dom).forEach(k => { delete dom[k]; });
+    }
+
+    function alPulsarTecla(codigo, abajo) {
+        if (!activo) return false;
+        if (codigo === 'Tab') { mostrarTabla = abajo; return true; }
+        if (!abajo) { if (codigo === 'KeyR') { soltarCargaArena(); return true; } return false; }
+        if (codigo === 'KeyF') { tonelLocal(); return true; }
+        if (codigo === 'KeyR') { activarSuperpoder(); return true; }
+        return false;
+    }
+
+    function alternarMenu() {
+        if (!activo || terminado) return;
+        menuAbierto = !menuAbierto;
+        Object.keys(S.teclas).forEach(k => { S.teclas[k] = false; });
+        if (window.InterfazJuego && window.InterfazJuego.mostrarOverlayPausa) window.InterfazJuego.mostrarOverlayPausa(menuAbierto, false, true);
+    }
+
+    return {
+        iniciar,
+        actualizar,
+        detener,
+        sincronizarRed,
+        alPulsarTecla,
+        alternarMenu,
+        activarSuperpoder,
+        tonel: tonelLocal,
+        activo: () => activo,
+        terminado: () => terminado,
+        // Para pruebas automáticas y diagnóstico
+        diagnostico: () => ({
+            activo, terminado, tiempoRestante: Math.round(tiempoRestante), modalidad: cfg && cfg.modalidad,
+            yo: yo ? { x: Math.round(yo.pos.x), y: Math.round(yo.pos.y), z: Math.round(yo.pos.z), vel: Math.round(yo.vel), vida: Math.round(yo.vida), escudo: Math.round(yo.escudo), muerto: yo.muerto, equipo: yo.equipo } : null,
+            remotos: Object.keys(remotos).map(k => ({ nombre: remotos[k].nombre, rival: remotos[k].esRival, muerto: remotos[k].muerto, x: Math.round(remotos[k].pos.x), y: Math.round(remotos[k].pos.y), z: Math.round(remotos[k].pos.z) })),
+            bots: bots.map(b => ({ nombre: b.nombre, muerto: b.muerto, x: Math.round(b.pos.x), y: Math.round(b.pos.y), z: Math.round(b.pos.z), vida: Math.round(b.vida), objetivo: b.objetivo ? b.objetivo.nombre : '', dist: b.objetivo ? Math.round(b.objetivo.pos.distanceTo(b.pos)) : -1 })),
+            ia: Object.assign({}, estadIA),
+            marcador: tablaOrdenada(),
+            proyectiles: proyectiles.length,
+            alturaSuelo: yo ? Math.round(alturaSuelo(yo.pos.x, yo.pos.z)) : null
+        }),
+        // Pruebas: forzar una situación concreta
+        _pruebas: {
+            dano: (d, a) => recibirDano(d, a),
+            colocar: (x, y, z) => { if (yo) { yo.pos.set(x, y, z); } },
+            alturaSuelo: (x, z) => alturaSuelo(x, z),
+            terminar: (m) => terminarPartida(m || 'LIMITE'),
+            fijarTiempo: (t) => { tiempoRestante = t; },
+            quitarInvulnerable: () => { if (yo) { yo.invulnerable = 0; yo.tonel = 0; } },
+            cargarPoder: () => { if (yo) yo.cargaPoder = 100; },
+            lanzarPoder: (id, nivel) => { if (yo) { yo.cargaPoder = 100; lanzarPoderArena(id, nivel); } },
+            rarezas: () => ({ fenomeno: rareza && rareza.fenomeno, condor: condor ? { aparece: Math.round(condor.aparece), visto: condor.visto, capturado: condor.capturado, pos: condor.mesh ? condor.mesh.position.toArray().map(Math.round) : null } : null, vistas: rarezasVistas.slice(), aura: auraDorada, bonus: bonusMonedas }),
+            efectos: () => efectosArena.map(e => e.tipo),
+            misiles: () => efectosArena.filter(e => e.tipo === 'misil').map(e => ({ t: +e.t.toFixed(2), pos: e.pos.toArray().map(Math.round), vel: Math.round(e.vel.length()), obj: e.objetivo ? e.objetivo.nombre : null, dist: e.objetivo ? Math.round(e.objetivo.pos.distanceTo(e.pos)) : null })),
+            fijarTiempoPartida: (t) => { tiempoPartida = t; },
+            poderesRemotos: () => poderesRemotosVistos.slice(),
+            impactosPoder: () => impactosPoder.slice(),
+            cuaternion: () => (yo ? yo.quat.toArray() : null),
+            orientar: (q) => { if (yo) yo.quat.fromArray(q); },
+            frente: (d) => { if (!yo) return null; const f = new THREE.Vector3(0, 0, -1).applyQuaternion(yo.quat); return yo.pos.clone().addScaledVector(f, d).toArray(); },
+            irAlCondor: () => { if (yo && condor && condor.mesh) yo.pos.copy(condor.mesh.position); },
+            // Avanza la simulación en pasos fijos sin esperar fotogramas (pruebas en equipos sin GPU)
+            avanzar: (segundos, paso = 1 / 60) => {
+                let t = performance.now() / 1000;
+                for (let s = 0; s < segundos && activo; s += paso) { t += paso; actualizar(paso, t, paso); }
+            }
+        }
+    };
+})();

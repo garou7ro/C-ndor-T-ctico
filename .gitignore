@@ -40,3 +40,34 @@ Thumbs.db
 **/resultado.txt
 reporte_profiling_metricas.txt
 resultado.txt
+
+# Renders regenerables de presentación; el README conserva la vista de la flota.
+/assets/renders/*.png
+!/assets/renders/Flota_Showcase.png
+
+# Publicaciones y artefactos reproducibles (distribuir por Releases/Actions).
+/publicacion/
+/publish/
+/artifacts/
+/TestResults/
+*.zip
+*.7z
+*.bak
+*.blend1
+*.blend2
+__pycache__/
+*.py[cod]
+node_modules/
+
+# Datos personales y configuración propia de cada equipo.
+.env
+.env.*
+!.env.example
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+sesion.token
+/.codex/config.toml
+/.codex/config.toml.*

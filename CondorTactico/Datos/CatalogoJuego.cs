@@ -1,0 +1,94 @@
+// ==============================================================================
+// CÓNDOR TÁCTICO 3D - CATÁLOGO DE LA TIENDA (FUENTE DE PRECIOS DEL SERVIDOR)
+// Los precios que se cobran se toman de aquí, no de lo que envía la interfaz:
+// así una compra siempre descuenta lo correcto. Al iniciar sesión se envían a
+// interfaz.js, que solo conserva los textos y colores de cada artículo.
+// ==============================================================================
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace CondorTactico.Datos
+{
+    public enum CategoriaArticulo { Aeronave, Apariencia, Mejora, Poder }
+
+    public sealed record ArticuloTienda(string Id, CategoriaArticulo Categoria, int Precio, int PrecioBase = 0, int NivelMaximo = 0, bool PorAvion = false);
+
+    public static class CatalogoJuego
+    {
+        public const int MonedasIniciales = 600;
+        public const string NaveInicial = "NAVE_CONDOR_X";
+        public const string SkinInicial = "SKIN_ESTANDAR";
+        public const string PoderInicial = "PODER_EMP";
+
+        /// <summary>Las mejoras que no dependen del avión (economía del piloto) se guardan con esta clave.</summary>
+        public const string ClavePiloto = "PILOTO";
+
+        public static readonly IReadOnlyList<ArticuloTienda> Articulos = new List<ArticuloTienda>
+        {
+            new("NAVE_CONDOR_X", CategoriaArticulo.Aeronave, 0),
+            new("NAVE_F35", CategoriaArticulo.Aeronave, 0),
+            new("NAVE_F22", CategoriaArticulo.Aeronave, 450),
+            new("NAVE_B2", CategoriaArticulo.Aeronave, 600),
+            // v5.3: cuatro aviones nuevos, cada uno con un rasgo propio
+            new("NAVE_HALCON", CategoriaArticulo.Aeronave, 350),
+            new("NAVE_VIBORA", CategoriaArticulo.Aeronave, 700),
+            new("NAVE_TITAN", CategoriaArticulo.Aeronave, 850),
+            new("NAVE_VALKIRIA", CategoriaArticulo.Aeronave, 1500),
+
+            new("SKIN_ESTANDAR", CategoriaArticulo.Apariencia, 0),
+            new("SKIN_ORO_IMPERIAL", CategoriaArticulo.Apariencia, 500),
+            new("SKIN_CARMESI", CategoriaArticulo.Apariencia, 350),
+            new("SKIN_ARTICO_ANDINO", CategoriaArticulo.Apariencia, 300),
+            new("SKIN_FURTIVO_NOCTURNO", CategoriaArticulo.Apariencia, 400),
+
+            // Mejoras del avión: cada avión tiene sus propios niveles
+            new("MEJORA_BLINDAJE", CategoriaArticulo.Mejora, 0, 180, 5, PorAvion: true),
+            new("MEJORA_ESCUDO", CategoriaArticulo.Mejora, 0, 200, 5, PorAvion: true),
+            new("MEJORA_MOTOR", CategoriaArticulo.Mejora, 0, 200, 5, PorAvion: true),
+            new("MEJORA_CANON", CategoriaArticulo.Mejora, 0, 220, 5, PorAvion: true),
+            // Mejora del piloto: multiplica monedas y XP en cualquier avión
+            new("MEJORA_ECONOMIA", CategoriaArticulo.Mejora, 0, 200, 5, PorAvion: false),
+
+            new("PODER_EMP", CategoriaArticulo.Poder, 0),
+            new("PODER_ESCUDO", CategoriaArticulo.Poder, 400),
+            new("PODER_OVERDRIVE", CategoriaArticulo.Poder, 550),
+            new("PODER_TERMOBARICO", CategoriaArticulo.Poder, 750),
+            // v5.3: poderes cargables (mantener la tecla para cargar, soltar para lanzar)
+            new("PODER_LANZA", CategoriaArticulo.Poder, 650),
+            new("PODER_SALTO", CategoriaArticulo.Poder, 700),
+            new("PODER_ENJAMBRE", CategoriaArticulo.Poder, 800),
+            new("PODER_SINGULARIDAD", CategoriaArticulo.Poder, 900)
+        };
+
+        /// <summary>Lo que todo piloto nuevo tiene desde el primer día.</summary>
+        public static readonly string[] InventarioInicial = { "NAVE_CONDOR_X", "NAVE_F35", "SKIN_ESTANDAR", "PODER_EMP" };
+
+        public static ArticuloTienda? Buscar(string? id) =>
+            string.IsNullOrEmpty(id) ? null : Articulos.FirstOrDefault(a => a.Id == id);
+
+        public static bool EsAeronave(string? id) => Buscar(id)?.Categoria == CategoriaArticulo.Aeronave;
+
+        public static IEnumerable<string> IdsAeronaves() =>
+            Articulos.Where(a => a.Categoria == CategoriaArticulo.Aeronave).Select(a => a.Id);
+
+        public static IEnumerable<ArticuloTienda> MejorasPorAvion() =>
+            Articulos.Where(a => a.Categoria == CategoriaArticulo.Mejora && a.PorAvion);
+
+        /// <summary>Precio del siguiente nivel de una mejora: precio base × (nivel actual + 1).</summary>
+        public static int PrecioMejora(ArticuloTienda mejora, int nivelActual) =>
+            mejora.PrecioBase * (Math.Max(0, nivelActual) + 1);
+
+        /// <summary>Tabla de precios para la interfaz (sincroniza la tienda con el servidor).</summary>
+        public static object TablaPrecios() => Articulos.Select(a => new
+        {
+            id = a.Id,
+            categoria = a.Categoria.ToString(),
+            precio = a.Precio,
+            precioBase = a.PrecioBase,
+            nivelMax = a.NivelMaximo,
+            porAvion = a.PorAvion
+        }).ToList();
+    }
+}
