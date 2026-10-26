@@ -19,7 +19,7 @@ test('campaña: tutorial, checkpoint, meteoros, memoria y autoridad cooperativa'
                 _audit: { estado:()=>estadoJuego, enemigos:()=>enemigos, meteoros:()=>meteoros3D,
                     jugador:()=>jugador, teclas, disparar:dispararJugador3D, lanza:lanzaPlasmaClasica,
                     singular:singularidadClasica, actualizarPoderes:actualizarPoderesClasicos,
-                    renderer:()=>renderer, dano:danarEnemigo, mundo:enviarMundoCooperativo, suministro:generarSuministro3D, finalizar:finalizarMision, bala:crearProyectilEnemigo3D },
+                    renderer:()=>renderer, dano:danarEnemigo, mundo:enviarMundoCooperativo, suministro:generarSuministro3D, finalizar:finalizarMision, bala:crearProyectilEnemigo3D, objetivo:()=>objetivoMision, actualizarObjetivo:actualizarObjetivoMision, fisica:avanzarFisicaClasica, danoEnemigo:danarEnemigo, espectador:entrarModoEspectador, iniciarRescate:iniciarCanalRescate, jefe:desplegarJefeFinal3D },
                 inicializar,`);
             res.setHeader('Content-Type', ({'.js':'application/javascript','.html':'text/html','.css':'text/css','.glb':'model/gltf-binary','.woff2':'font/woff2','.png':'image/png'})[ext] || 'application/octet-stream');
             res.end(body);
@@ -30,7 +30,7 @@ test('campaña: tutorial, checkpoint, meteoros, memoria y autoridad cooperativa'
     try {
         browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH || chromium.executablePath(), args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
         const page = await browser.newPage();
-        await page.addInitScript(() => { window.__CONDOR_DEBUG__ = true; });
+        await page.addInitScript(() => { window.__CONDOR_DEBUG__ = true; localStorage.setItem('condor_tactico_3d_estado', JSON.stringify({prologoCompletado:true,nombreConfirmado:true})); });
         const errores=[];page.on('pageerror',e=>errores.push(e.message));
         await page.goto(`http://127.0.0.1:${servidor.address().port}`);
         await page.waitForFunction(() => window.Motor3D && !document.getElementById('capa-menu-principal').classList.contains('oculta'), null, {timeout:90000});
@@ -55,6 +55,44 @@ test('campaña: tutorial, checkpoint, meteoros, memoria y autoridad cooperativa'
         assert.deepEqual(meteoro,{presente:false,enEscena:false});
         const memoria=await page.evaluate(async()=>{Motor3D.iniciarPartida3D({modalidad:'CampanaCasual',nivel:1});const a=Motor3D._audit, muestras=[];for(let i=0;i<5;i++){a.singular(1);await new Promise(r=>requestAnimationFrame(r));a.actualizarPoderes(5,i*6);await new Promise(r=>requestAnimationFrame(r));muestras.push(a.renderer().info.memory.geometries);}return muestras;});
         assert(Math.max(...memoria)-Math.min(...memoria)<=1,`geometrías estables después de expirar: ${memoria}`);
+        const experiencia=await page.evaluate(()=>{
+            const a=Motor3D._audit,t=Motor3D._pruebasPoderes;
+            const aviones=['NAVE_CONDOR_X','NAVE_F35','NAVE_F22','NAVE_B2','NAVE_HALCON','NAVE_VIBORA','NAVE_TITAN','NAVE_VALKIRIA'];
+            const entrenamiento=aviones.map(modeloId=>{
+                Motor3D.iniciarPartida3D({modalidad:'BatallaLibre',nivel:1,modeloId,practicaAvion:true,entrenamiento:{objetivos:'estaticos',cantidad:4}});
+                const antes=a.enemigos().map(e=>[e.x,e.z]);t.avanzar(.2);
+                return {nave:Motor3D.obtenerAvionLocal().nave,cantidad:a.enemigos().length,estaticos:JSON.stringify(antes)===JSON.stringify(a.enemigos().map(e=>[e.x,e.z]))};
+            });
+            Motor3D.iniciarPartida3D({modalidad:'BatallaLibre',nivel:1,practicaAvion:true,entrenamiento:{objetivos:'moviles',cantidad:2}});
+            const x0=a.enemigos()[0].x;t.avanzar(.3);const moviles=a.enemigos()[0].x!==x0;
+            const misiones=[];
+            for(const nivel of [1,2,3,4,5,7]){
+                Motor3D.iniciarPartida3D({modalidad:'CampanaCasual',nivel});
+                const m=a.objetivo();
+                if(m.tipo==='rescate')m.balizas.forEach(b=>{Object.assign(a.jugador(),{x:b.x,z:b.z,vx:0,vz:0});t.avanzar(.02);});
+                else if(m.tipo==='escolta'||m.tipo==='supervivencia'){m.reloj=m.total-.01;t.avanzar(.03);}
+                else if(m.tipo==='interceptacion'||m.tipo==='asalto'){a.enemigos().forEach(e=>e.vida=0);t.avanzar(.05);}
+                else if(m.tipo==='as'){a.estado().refuerzosPendientes=0;a.enemigos().forEach(e=>e.vida=0);a.jefe();a.enemigos().forEach(e=>e.vida=0);t.avanzar(.05);}
+                misiones.push({tipo:m.tipo,completo:m.completo});
+            }
+            Motor3D.iniciarPartida3D({modalidad:'CampanaCasual',nivel:3});a.objetivo().reloj=30;a.enemigos()[0].tiempoObjetivo=30;t.avanzar(.02);const falloIntercepcion=a.estado().terminado;
+            Motor3D.iniciarPartida3D({modalidad:'CampanaCasual',nivel:1});a.objetivo().integridad=0;t.avanzar(.02);const falloEscolta=a.estado().terminado;
+            Motor3D.iniciarPartida3D({modalidad:'CampanaCasual',nivel:1,forzarJefe:true});const jefe=a.enemigos()[0];const hp=jefe.vida;a.danoEnemigo(jefe,100,{x:jefe.x-1.8,z:jefe.z});const debil=hp-jefe.vida;jefe.vida=hp;a.danoEnemigo(jefe,100,{x:jefe.x+5,z:jefe.z});const blindaje=hp-jefe.vida;
+            const posiciones=[30,60,144].map(fps=>{Motor3D.iniciarPartida3D({modalidad:'BatallaLibre',nivel:1,practicaAvion:true,entrenamiento:{objetivos:'estaticos',cantidad:1}});a.teclas.KeyD=true;for(let i=0;i<fps/2;i++)a.fisica(1/fps);a.teclas.KeyD=false;return a.jugador().x;});
+            const ultimo=InterfazJuego.alTerminarPartida;let resultado;
+            InterfazJuego.alTerminarPartida=r=>{resultado=r;};
+            Motor3D.iniciarPartida3D({modalidad:'TutorialInteractivo',nivel:1,prologo:true});a.estado().tiempoMision=119.99;t.avanzar(.03);const prologo={cerrado:a.estado().terminado,marcado:resultado.prologo};
+            InterfazJuego.alTerminarPartida=ultimo;
+            return {entrenamiento,moviles,misiones,falloIntercepcion,falloEscolta,debil,blindaje,posiciones,prologo};
+        });
+        assert(experiencia.entrenamiento.every(e=>e.cantidad===4&&e.estaticos),'los ocho aviones admiten blancos estáticos reales');
+        assert.equal(experiencia.moviles,true);
+        assert.equal(new Set(experiencia.misiones.map(m=>m.tipo)).size,6);
+        assert(experiencia.misiones.every(m=>m.completo),'seis objetivos tienen recorrido de éxito');
+        assert(experiencia.falloIntercepcion&&experiencia.falloEscolta,'escape y destrucción del transporte tienen condición de fracaso');
+        assert(experiencia.debil>experiencia.blindaje*2,'la zona débil cambia realmente el daño');
+        assert(Math.max(...experiencia.posiciones)-Math.min(...experiencia.posiciones)<1e-6,`vuelo estable a30/60/144Hz: ${experiencia.posiciones}`);
+        assert.deepEqual(experiencia.prologo,{cerrado:true,marcado:true});
         const coop=await page.evaluate(()=>{
             const mensajes=[];InterfazJuego.enviarAccionRed=(accion,datos)=>mensajes.push({accion,datos});
             const cfg={modalidad:'Multijugador_Cooperativo',nivel:1,multijugador:{esHost:true,nombreLocal:'Host',nombreHost:'Host',equipoLocal:1,pilotos:{Guest:{equipo:1}}}};
@@ -91,9 +129,38 @@ test('campaña: tutorial, checkpoint, meteoros, memoria y autoridad cooperativa'
         // Dos contextos del motor real, unidos por el contrato del puente nativo.
         const invitado = await browser.newPage();
         invitado.on('pageerror',e=>errores.push(e.message));
-        await invitado.addInitScript(()=>{window.__CONDOR_DEBUG__=true;});
+        await invitado.addInitScript(()=>{window.__CONDOR_DEBUG__=true;localStorage.setItem('condor_tactico_3d_estado',JSON.stringify({prologoCompletado:true,nombreConfirmado:true}));});
         await invitado.goto(`http://127.0.0.1:${servidor.address().port}`);
         await invitado.waitForFunction(()=>window.Motor3D && !document.getElementById('capa-menu-principal').classList.contains('oculta'),null,{timeout:90000});
+        const rescateYTabla=await page.evaluate(()=>{
+            const a=Motor3D._audit,t=Motor3D._pruebasPoderes;
+            window._sent=[];InterfazJuego.enviarAccionRed=(accion,datos)=>window._sent.push({accion,datos});
+            const mp={esHost:true,nombreLocal:'Host',nombreHost:'Host',equipoLocal:1,pilotos:{Guest:{equipo:1}}};
+            Motor3D.iniciarPartida3D({modalidad:'Multijugador_Cooperativo',nivel:1,multijugador:mp});
+            Motor3D.sincronizarRed([{tipo:'STATE',id:'guest',piloto:'Guest',equipo:1,x:0,z:0,vida:100},{tipo:'DOWN',id:'guest',piloto:'Guest',objetivo:'Rival',equipo:1}]);
+            Motor3D.solicitarRescateCompanero();t.avanzar(3.05);
+            const rescatado=Motor3D.diagnosticoRed().remotos.length===1&&window._sent.some(m=>m.accion==='recuperarCompaneroRed');
+            const numero=window._sent.filter(m=>m.accion==='recuperarCompaneroRed').length;
+            Motor3D.sincronizarRed([{tipo:'DOWN',id:'guest',piloto:'Guest',equipo:1}]);Motor3D.solicitarRescateCompanero();t.avanzar(3.05);
+            const cargaUnica=numero===1&&window._sent.filter(m=>m.accion==='recuperarCompaneroRed').length===1;
+            const original=InterfazJuego.alTerminarPartida;let resultado;
+            InterfazJuego.alTerminarPartida=r=>resultado=r;
+            const cfg={modalidad:'Multijugador_1v1',nivel:1,modeloId:'NAVE_CONDOR_X',vidaMax:9999,escudoMax:9999,velocidad:999,cadenciaFactor:99,multijugador:{...mp,pilotos:{Guest:{equipo:2}}}};
+            Motor3D.iniciarPartida3D(cfg);const normalizado=Motor3D.obtenerVidaJugador();
+            Motor3D.sincronizarRed([{tipo:'STATE',id:'guest',piloto:'Guest',equipo:2,x:0,z:0,vida:100},{tipo:'DOWN',id:'guest',piloto:'Guest',objetivo:'Host',equipo:2},{tipo:'DOWN',id:'guest',piloto:'Guest',objetivo:'Host',equipo:2}]);t.avanzar(.02);
+            const tablaVictoria=resultado.tabla;
+            Motor3D.iniciarPartida3D(cfg);t.invulnerable(0);
+            Motor3D.sincronizarRed([{tipo:'HIT',id:'guest',piloto:'Guest',objetivo:InterfazJuego.obtenerNombrePiloto(),dano:100000}]);
+            const tablaDerrota=resultado.tabla;
+            InterfazJuego.alTerminarPartida=original;
+            return {rescatado,cargaUnica,normalizado,tablaVictoria,tablaDerrota};
+        });
+        assert(rescateYTabla.rescatado&&rescateYTabla.cargaUnica,'rescate canalizado real con una carga por equipo');
+        assert.deepEqual(rescateYTabla.normalizado,{vida:264,escudo:100},'las compras no alteran la base competitiva del Cóndor');
+        const ganador=rescateYTabla.tablaVictoria.find(p=>p.nombre==='Host');
+        const caido=rescateYTabla.tablaVictoria.find(p=>p.nombre==='Guest');
+        assert.deepEqual([ganador.derribos,ganador.muertes,caido.derribos,caido.muertes],[1,0,0,1],'DOWN duplicado cuenta una sola vez');
+        assert.deepEqual(rescateYTabla.tablaDerrota.map(p=>[p.nombre,p.derribos,p.muertes]).sort(),[['Guest',1,0],['Host',0,1]],'la caída local publica la tabla simétrica');
         const paquetes=await page.evaluate(()=>{
             window._sent=[];InterfazJuego.enviarAccionRed=(accion,datos)=>window._sent.push({accion,datos});
             Motor3D.iniciarPartida3D({modalidad:'Multijugador_Cooperativo',nivel:1,multijugador:{rondaId:'ronda-test',esHost:true,nombreLocal:'Host',nombreHost:'Host',equipoLocal:1,pilotos:{Guest:{equipo:1}}}});

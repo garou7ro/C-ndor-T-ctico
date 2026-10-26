@@ -1584,3 +1584,23 @@ input[type="range"].rango::-webkit-slider-thumb {
 .tarjeta.rareza .donde { color: var(--texto-3); font-size: 0.8rem; }
 .fin-rarezas { display: flex; flex-wrap: wrap; gap: 0.4rem; justify-content: center; margin-top: 0.6rem; }
 .fin-rarezas .insignia { background: rgba(255, 194, 61, 0.14); color: var(--oro); border-color: rgba(255, 194, 61, 0.4); }
+
+/* Objetivos, preparación de vuelo y opciones de lectura. */
+.objetivo-menu { display: grid; gap: .25rem; padding: .8rem 1rem; border: 1px solid var(--borde-2); border-left: 3px solid var(--oro); background: var(--superficie-2); border-radius: var(--radio); }
+.objetivo-menu strong { color: var(--oro); font-size: .85rem; }
+.objetivo-menu small { color: var(--texto-2); }
+.opcion-expedicion { color: var(--texto); text-align: left; cursor: pointer; display: grid; gap: .6rem; border-color: var(--acento); }
+.opcion-expedicion:hover, .opcion-expedicion:focus-visible { background: var(--superficie-3); outline: 2px solid var(--oro); }
+.teclas-configurables { display: grid; grid-template-columns: repeat(auto-fit,minmax(14rem,1fr)); gap: .5rem; }
+.teclas-configurables button { justify-content: space-between; }
+.ajustes-avanzados { margin-top: 1rem; }
+.ajustes-avanzados small { display: block; color: var(--texto-2); }
+.ajustes-avanzados output { display: block; color: var(--acento); }
+.informe-explicado { margin: .8rem 0; padding: .8rem 1rem; border-radius: var(--radio); text-align: left; background: var(--superficie-2); color: var(--texto-2); font-size: .88rem; }
+.informe-explicado h3 { margin-bottom: .3rem; color: var(--texto); }
+.alto-contraste { --texto: #fff; --texto-2: #f1f5ff; --texto-3: #d6e3ff; --borde: #8dabc9; --borde-2: #bfd8ff; --superficie-2: #08101e; --superficie-3: #152b45; }
+.alto-contraste .hud, .alto-contraste .arena-tabla, .alto-contraste .panel { background: #050c18; }
+.reducir-movimiento *, .reducir-movimiento *::before, .reducir-movimiento *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
+.reducir-destellos .vignette-dano, .reducir-destellos #hud-vineta-dano, .reducir-destellos .arena-impacto { opacity: .15 !important; animation: none !important; }
+#hud-combate { zoom: var(--escala-hud,1); }
+@media (max-height: 760px) { .objetivo-menu { padding: .45rem .7rem; font-size: .8rem; } .objetivo-menu small { display: none; } }

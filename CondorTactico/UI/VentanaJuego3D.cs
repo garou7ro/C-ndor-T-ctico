@@ -1,7 +1,7 @@
 // ==============================================================================
 // PROYECTO: CÓNDOR TÁCTICO 3D (MOTOR WEBGL 2.0 + WEBVIEW2 GPU + RED UDP NATIVA)
 // AUTOR: garou7ro
-// VERSION: 5.3.1
+// VERSION: 5.3.3
 // ==============================================================================
 
 using System;
@@ -30,6 +30,7 @@ namespace CondorTactico.UI
         private readonly System.Windows.Forms.Timer _timerRed = new System.Windows.Forms.Timer { Interval = 40 };
         private readonly ControladorDatosJuego _datos = new ControladorDatosJuego();
         private readonly PuenteRedJuego _red;
+        private readonly ClienteClasificacion _clasificacion = new ClienteClasificacion();
 
         // Diagnóstico de arranque: tiempos de cada fase (desde que Windows lanza el proceso) y GPU usada
         private readonly StringBuilder _registroArranque = new StringBuilder();
@@ -317,7 +318,7 @@ namespace CondorTactico.UI
         }
 #endif
 
-        private void AlRecibirMensajeDesdeMotor3D(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+        private async void AlRecibirMensajeDesdeMotor3D(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
         {
             if (!EsOrigenJuego(e.Source)) return;
             try
@@ -330,6 +331,14 @@ namespace CondorTactico.UI
                 if (!root.TryGetProperty("accion", out JsonElement propAccion)) return;
 
                 string accion = propAccion.GetString() ?? "";
+
+                // La clasificación remota es opcional y nunca bloquea el juego local.
+                if (accion.StartsWith("clasificacion", StringComparison.Ordinal))
+                {
+                    var respuestaRemota = await _clasificacion.ProcesarAsync(accion, root);
+                    if (respuestaRemota != null && !IsDisposed) PublicarJson(respuestaRemota);
+                    return;
+                }
 
                 // 1. Cuentas, progreso, tienda e historial: base de datos
                 var respuestas = _datos.Procesar(accion, root);
@@ -437,6 +446,7 @@ namespace CondorTactico.UI
             _timerRed.Dispose();
             _red.Dispose();
             _datos.Dispose();
+            _clasificacion.Dispose();
             base.OnFormClosing(e);
             // Liberar WebView2 de forma explícita para que sus procesos inicien el cierre sin demora
             if (!e.Cancel)

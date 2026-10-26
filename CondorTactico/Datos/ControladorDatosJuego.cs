@@ -47,6 +47,14 @@ namespace CondorTactico.Datos
             switch (accion)
             {
                 case "solicitarEstadoInicial":
+                case "iniciarInvitado":
+                case "guardarLoadout":
+                case "equiparLoadout":
+                case "elegirContrato":
+                case "iniciarExpedicion":
+                case "elegirVentajaExpedicion":
+                case "abandonarExpedicion":
+                case "omitirPrologo":
                 case "registrarCuenta":
                 case "iniciarSesion":
                 case "cerrarSesion":
@@ -81,15 +89,49 @@ namespace CondorTactico.Datos
                                 ActivarSesion(recordado.Value);
                                 GuardarToken(_servicio.CrearTokenSesion(recordado.Value));
                             }
-                            salida.Add(EstadoSesion(recordado.HasValue ? "Sesión recordada en este equipo" : ""));
+                            if (!recordado.HasValue)
+                            {
+                                JsonElement? legado = root.TryGetProperty("legado", out var lg) && lg.ValueKind == JsonValueKind.Object ? lg : null;
+                                ActivarSesion(_servicio.ObtenerOCrearInvitado(legado));
+                            }
+                            salida.Add(EstadoSesion(recordado.HasValue ? "Sesión recordada en este equipo" : "Listo para volar como invitado. Tu progreso se guarda en este equipo."));
                         }
+                        break;
+
+                    case "iniciarInvitado":
+                        _servicio.EliminarTokenSesion(LeerToken());
+                        BorrarToken();
+                        ActivarSesion(_servicio.ObtenerOCrearInvitado());
+                        salida.Add(EstadoSesion("Tu progreso de invitado se guarda en este equipo."));
+                        break;
+
+                    case "guardarLoadout":
+                    case "equiparLoadout":
+                    case "elegirContrato":
+                    case "iniciarExpedicion":
+                    case "elegirVentajaExpedicion":
+                    case "abandonarExpedicion":
+                    case "omitirPrologo":
+                        if (!UsuarioActivo.HasValue) ActivarSesion(_servicio.ObtenerOCrearInvitado());
+                        long activo = UsuarioActivo!.Value;
+                        ResultadoOperacion operacion = accion switch
+                        {
+                            "guardarLoadout" => _servicio.GuardarLoadout(activo, ServicioJugadores.Entero(root, "slot", 0), ServicioJugadores.Texto(root, "nombre", ""), ServicioJugadores.Texto(root, "nave", ""), ServicioJugadores.Texto(root, "skin", ""), ServicioJugadores.Texto(root, "poder", "")),
+                            "equiparLoadout" => _servicio.EquiparLoadout(activo, ServicioJugadores.Entero(root, "slot", 0)),
+                            "elegirContrato" => _servicio.ElegirContrato(activo, ServicioJugadores.Texto(root, "id", "")),
+                            "iniciarExpedicion" => _servicio.IniciarExpedicion(activo, root),
+                            "elegirVentajaExpedicion" => _servicio.ElegirVentajaExpedicion(activo, ServicioJugadores.Texto(root, "opcion", "")),
+                            "omitirPrologo" => _servicio.MarcarPrologo(activo),
+                            _ => _servicio.AbandonarExpedicion(activo)
+                        };
+                        salida.Add(new { tipo = "resultadoAccionPerfil", accion, ok = operacion.Ok, mensaje = operacion.Mensaje, perfil = _servicio.ObtenerPerfil(activo) });
                         break;
 
                     case "registrarCuenta":
                         {
                             JsonElement? legado = root.TryGetProperty("legado", out var lg) && lg.ValueKind == JsonValueKind.Object ? lg : null;
                             var r = _servicio.Registrar(ServicioJugadores.Texto(root, "usuario", ""), ServicioJugadores.Texto(root, "contrasena", ""),
-                                ServicioJugadores.Texto(root, "nombrePiloto", ""), legado);
+                                ServicioJugadores.Texto(root, "nombrePiloto", ""), legado, UsuarioActivo.HasValue && _servicio.EsInvitado(UsuarioActivo.Value) ? UsuarioActivo : null);
                             salida.Add(new { tipo = "resultadoCuenta", ok = r.Ok, mensaje = r.Mensaje, campo = r.Campo, modo = "registro" });
                             if (r.Ok)
                             {
@@ -119,9 +161,8 @@ namespace CondorTactico.Datos
                         if (UsuarioActivo.HasValue && root.TryGetProperty("estado", out var estFinal)) _servicio.GuardarEstado(UsuarioActivo.Value, estFinal);
                         _servicio.EliminarTokenSesion(LeerToken());
                         BorrarToken();
-                        UsuarioActivo = null;
-                        GestorEstadoGlobal.UsuarioActivoId = null;
-                        salida.Add(EstadoSesion("Sesión cerrada"));
+                        ActivarSesion(_servicio.ObtenerOCrearInvitado());
+                        salida.Add(EstadoSesion("Sesión cerrada. Continúas con tu perfil invitado."));
                         break;
 
                     case "guardarEstado":

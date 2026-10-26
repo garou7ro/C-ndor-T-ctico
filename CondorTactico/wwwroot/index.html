@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
+    <link rel="icon" type="image/png" href="assets/logo.png">
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Cóndor Táctico 3D</title>
@@ -71,14 +72,16 @@
 
         <main class="menu-cuerpo">
             <nav class="menu-nav" aria-label="Menú principal">
-                <button class="nav-principal" onclick="InterfazJuego.abrirModal('casual')">
-                    <span class="nav-principal-etiqueta">Campaña</span>
-                    <span class="nav-principal-titulo">Jugar</span>
+                <button class="nav-principal" data-testid="jugar-ahora" onclick="InterfazJuego.continuarVuelo()">
+                    <span class="nav-principal-etiqueta">Tu próximo vuelo</span>
+                    <span id="menu-cta-texto" class="nav-principal-titulo">Jugar ahora</span>
                     <span id="menu-siguiente-mision" class="nav-principal-detalle">Misión 1 · Valle Sagrado</span>
                     <span class="nav-principal-icono" data-ico="jugar"></span>
                 </button>
 
+                <div class="objetivo-menu" id="menu-objetivo" aria-live="polite"></div>
                 <div class="nav-lista">
+                    <button class="nav-item" onclick="InterfazJuego.abrirOperaciones('expedicion')"><span class="nav-item-icono" data-ico="mapa"></span><span class="nav-item-texto"><strong>Centro de operaciones</strong><small>Pruebas de vuelo, equipos, contratos y expedición</small></span></button>
                     <button class="nav-item" onclick="InterfazJuego.abrirModal('multijugador')">
                         <span class="nav-item-icono" data-ico="multijugador"></span>
                         <span class="nav-item-texto"><strong>Multijugador</strong><small>Deathmatch 3D, 2 vs 2, duelo y cooperativo</small></span>
@@ -133,6 +136,7 @@
                     </div>
                 </div>
 
+                <button id="menu-cuenta" class="boton fantasma" onclick="InterfazJuego.abrirModal('cuenta','registro')">Guardar mi piloto en una cuenta</button>
                 <div class="panel-avion-acciones">
                     <button class="boton secundario" onclick="InterfazJuego.cambiarNaveRapidoHangar()">
                         <span data-ico="rotar"></span><span>Cambiar avión</span>
@@ -259,6 +263,8 @@
     <script src="js/iconos.js"></script>
     <script src="js/escenarios.js"></script>
     <script src="js/poderes.js"></script>
+    <script src="js/musica.js"></script>
+    <script src="js/entrada.js"></script>
     <script src="js/arena3d.js"></script>
     <script src="js/motor3d.js"></script>
     <script src="js/interfaz.js"></script>

@@ -13,7 +13,7 @@ namespace CondorTactico.Datos
 {
     public enum CategoriaArticulo { Aeronave, Apariencia, Mejora, Poder }
 
-    public sealed record ArticuloTienda(string Id, CategoriaArticulo Categoria, int Precio, int PrecioBase = 0, int NivelMaximo = 0, bool PorAvion = false);
+    public sealed record ArticuloTienda(string Id, CategoriaArticulo Categoria, int Precio, int PrecioBase = 0, int NivelMaximo = 0, bool PorAvion = false, string? Nombre = null, int? Color = null, string? Descripcion = null, bool SoloRecompensa = false);
 
     public static class CatalogoJuego
     {
@@ -60,7 +60,9 @@ namespace CondorTactico.Datos
             new("PODER_SALTO", CategoriaArticulo.Poder, 700),
             new("PODER_ENJAMBRE", CategoriaArticulo.Poder, 800),
             new("PODER_SINGULARIDAD", CategoriaArticulo.Poder, 900)
-        };
+        }.Concat(new[] { "CONDOR_X", "F35", "F22", "B2", "HALCON", "VIBORA", "TITAN", "VALKIRIA" }.Select((n, i) =>
+            new ArticuloTienda("SKIN_MAESTRIA_" + n, CategoriaArticulo.Apariencia, 0, Nombre: "Emblema de maestría · " + n.Replace('_', ' '), Color: 0xe8b64c + i * 256,
+                Descripcion: "Acabado cosmético obtenido al completar tres desafíos distintos con este avión.", SoloRecompensa: true))).ToList();
 
         /// <summary>Lo que todo piloto nuevo tiene desde el primer día.</summary>
         public static readonly string[] InventarioInicial = { "NAVE_CONDOR_X", "NAVE_F35", "SKIN_ESTANDAR", "PODER_EMP" };
@@ -88,7 +90,11 @@ namespace CondorTactico.Datos
             precio = a.Precio,
             precioBase = a.PrecioBase,
             nivelMax = a.NivelMaximo,
-            porAvion = a.PorAvion
+            porAvion = a.PorAvion,
+            nombre = a.Nombre,
+            color = a.Color,
+            desc = a.Descripcion,
+            soloRecompensa = a.SoloRecompensa
         }).ToList();
     }
 }

@@ -12,7 +12,7 @@
     <Product>Cóndor Táctico - Combate Aéreo 3D</Product>
     <Description>Videojuego de combate aéreo 3D con campaña progresiva, tienda, hangar interactivo y multijugador en red local e Internet.</Description>
     <Company>garou7ro</Company>
-    <Version>5.3.1.0</Version>
+    <Version>5.3.3.0</Version>
     <NoWarn>MSB3277</NoWarn>
     <!-- Si el equipo no tiene el runtime de escritorio .NET 8, el juego arranca con el más reciente instalado (p. ej. .NET 10) -->
     <RollForward>Major</RollForward>

@@ -109,6 +109,15 @@ namespace CondorTactico
                     return true;
 
                 // Marcador oficial del anfitrión en el mundo 3D y fin de partida
+                case "senalTacticaRed":
+                    EnviarControl("TACTICAL", root); return true;
+                case "solicitudRecuperacionRed":
+                    EnviarControl("REVIVEREQ", root); return true;
+                case "recuperarCompaneroRed":
+                    EnviarControl("REVIVE", root); return true;
+                case "instantaneaPartidaRed":
+                    EnviarControl("SNAPSHOT", root); return true;
+
                 case "solicitudCooperativaRed":
                     EnviarControl("COOPREQ", root);
                     return true;
@@ -220,7 +229,8 @@ namespace CondorTactico
                     modalidad = s.Modalidad.ToString(),
                     jugadores = s.JugadoresConectados,
                     maxJugadores = s.MaxJugadores,
-                    requierePassword = s.RequierePassword
+                    requierePassword = s.RequierePassword,
+                    versionProtocolo = s.VersionProtocolo
                 });
             }
 
@@ -234,7 +244,7 @@ namespace CondorTactico
                     tipo = p.TipoMensaje == "COOPFIN" ? "COOP" : p.TipoMensaje,
                     esHost = p.EsHost,
                     ronda = p.Ronda,
-                    contenido = p.TipoMensaje is "COOP" or "COOPFIN" or "COOPREQ" ? p.Objetivo : "",
+                    contenido = p.TipoMensaje is "COOP" or "COOPFIN" or "COOPREQ" or "TACTICAL" or "REVIVEREQ" or "REVIVE" or "SNAPSHOT" ? p.Objetivo : "",
                     id = p.IdAeronave,
                     piloto = p.NombrePiloto,
                     x = p.X,
@@ -255,7 +265,10 @@ namespace CondorTactico
                     qz = p.Qz,
                     qw = p.Qw,
                     vel = p.Vel,
-                    mmr = p.Mmr
+                    mmr = p.Mmr,
+                    playerId = p.PlayerId ?? "",
+                    consentimiento = p.Consentimiento ?? "",
+                    rondaClasificacion = p.RondaClasificacion ?? ""
                 });
             }
 
@@ -285,6 +298,13 @@ namespace CondorTactico
                     latencia = _gestorRed.LatenciaRttMs < 0 ? -1 : (int)Math.Round(_gestorRed.LatenciaRttMs),
                     activo = _gestorRed.EstaActivo,
                     errorConexion = _gestorRed.ErrorConexion,
+                    estadoConexion = _gestorRed.EstadoConexion,
+                    recuperando = _gestorRed.Recuperando,
+                    jitterMs = (int)Math.Round(_gestorRed.JitterMs),
+                    perdidaPct = _gestorRed.PerdidaPct,
+                    versionProtocolo = GestorRedClienteServidor.VersionProtocoloActual,
+                    idPartida = _gestorRed.IdPartida,
+                    proximaPartidaId = _gestorRed.ProximaPartidaId,
                     buscando = _gestorRed.DescubrimientoActivo,
                     paquetes = listaPkts
                 }
@@ -297,7 +317,8 @@ namespace CondorTactico
             string piloto = _nombrePiloto();
             _gestorRed.EnviarMensajeControl(tipo, string.IsNullOrEmpty(idEmisor) ? piloto : idEmisor, piloto, TipoAeronave.F35_Lightning_II,
                 LeerTexto(root, "nave", "NAVE_CONDOR_X"), LeerEntero(root, "color", 0x00dcff), LeerBool(root, "listo"),
-                LeerTexto(root, tipo is "COOP" or "COOPFIN" or "COOPREQ" ? "contenido" : "objetivo"), LeerEntero(root, "dano"), LeerEntero(root, "mmr"));
+                LeerTexto(root, tipo is "COOP" or "COOPFIN" or "COOPREQ" or "TACTICAL" or "REVIVEREQ" or "REVIVE" or "SNAPSHOT" ? "contenido" : "objetivo"), LeerEntero(root, "dano"), LeerEntero(root, "mmr"),
+                LeerTexto(root, "playerId"), LeerTexto(root, "consentimiento"), LeerTexto(root, "rondaClasificacion"));
             _ticksUltimoPaqueteEnviado = Environment.TickCount64;
         }
 

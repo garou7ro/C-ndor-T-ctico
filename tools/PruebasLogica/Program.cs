@@ -113,10 +113,11 @@ var pruebas = new (string Nombre, Action Ejecutar)[]
             {
                 var s = new ServicioJugadores(db); long id = s.Registrar("prueba", "clave123", "PILOTO").UsuarioId;
                 s.CrearTokenSesion(id);
+                db.Ejecutar("DROP TABLE datos_jugabilidad; DROP TABLE maestria_avion; DROP TABLE contratos_juego; DROP TABLE loadouts; DROP INDEX ix_invitado_local; ALTER TABLE usuarios DROP COLUMN invitado; ALTER TABLE partidas DROP COLUMN informe_json;");
                 db.Ejecutar("DROP INDEX ix_sesiones_usuario; ALTER TABLE sesiones DROP COLUMN expira_en; DROP TABLE resultados_procesados; PRAGMA user_version=1;");
             }
             using (var db = new BaseDatosJuego(ruta))
-                Check(db.Escalar<int>("PRAGMA user_version;") == 2 && db.Escalar<int>("SELECT monedas FROM perfiles;") == 600 && db.Escalar<int>("SELECT COUNT(*) FROM sesiones;") == 0, "migración no preservó datos");
+                Check(db.Escalar<int>("PRAGMA user_version;") == 3 && db.Escalar<int>("SELECT monedas FROM perfiles;") == 600 && db.Escalar<int>("SELECT COUNT(*) FROM sesiones;") == 0, "migración no preservó datos");
         }
         finally { Limpiar(ruta); }
     }),
@@ -137,7 +138,8 @@ var pruebas = new (string Nombre, Action Ejecutar)[]
     })
 };
 foreach (var p in pruebas) { p.Ejecutar(); Console.WriteLine("PASS " + p.Nombre); }
-Console.WriteLine($"{pruebas.Length} pruebas de lógica aprobadas.");
+int jugabilidad = JugabilidadTests.Ejecutar();
+Console.WriteLine($"{pruebas.Length + jugabilidad} pruebas de lógica aprobadas.");
 
 static JsonElement Json(string texto) { using var doc = JsonDocument.Parse(texto); return doc.RootElement.Clone(); }
 static JsonElement Respuesta(List<object> lista) => JsonSerializer.SerializeToElement(lista[0]);

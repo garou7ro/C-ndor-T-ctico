@@ -24,7 +24,7 @@ namespace CondorTactico.Datos
         public static ResultadoOperacion Error(string mensaje, string campo = "") => new(false, mensaje, campo);
     }
 
-    public sealed class ServicioJugadores
+    public sealed partial class ServicioJugadores
     {
         private const int IteracionesPbkdf2 = 120_000;
         private static readonly Regex PatronUsuario = new(@"^[A-Za-z0-9_.\-]{3,20}$", RegexOptions.Compiled);
@@ -43,9 +43,9 @@ namespace CondorTactico.Datos
             return n.Length > 16 ? n.Substring(0, 16).Trim() : n;
         }
 
-        public int CantidadCuentas() => (int)_bd.Escalar<long>("SELECT COUNT(*) FROM usuarios;");
+        public int CantidadCuentas() => (int)_bd.Escalar<long>("SELECT COUNT(*) FROM usuarios WHERE invitado=0;");
 
-        public ResultadoOperacion Registrar(string? usuario, string? contrasena, string? nombrePiloto, JsonElement? legado = null)
+        public ResultadoOperacion Registrar(string? usuario, string? contrasena, string? nombrePiloto, JsonElement? legado = null, long? invitadoId = null)
         {
             usuario = (usuario ?? "").Trim();
             contrasena ??= "";
@@ -61,7 +61,7 @@ namespace CondorTactico.Datos
                 return ResultadoOperacion.Error("El nombre de piloto debe tener entre 3 y 16 caracteres.", "piloto");
             if (_bd.Escalar<long>("SELECT COUNT(*) FROM usuarios WHERE usuario = $p0;", usuario) > 0)
                 return ResultadoOperacion.Error("Ese usuario ya existe en este equipo. Elige otro o inicia sesión.", "usuario");
-            if (NombrePilotoOcupado(piloto, 0))
+            if (NombrePilotoOcupado(piloto, invitadoId ?? 0))
                 return ResultadoOperacion.Error("Ese nombre de piloto ya está en uso. Elige otro.", "piloto");
 
             // El progreso guardado antes de las cuentas se traspasa solo a la primera cuenta del equipo
@@ -72,6 +72,12 @@ namespace CondorTactico.Datos
             long id = 0;
             _bd.Transaccion(() =>
             {
+                if (invitadoId.HasValue && EsInvitado(invitadoId.Value))
+                {
+                    id = invitadoId.Value;
+                    _bd.Ejecutar("UPDATE usuarios SET usuario=$p0,nombre_piloto=$p1,hash_contrasena=$p2,sal=$p3,iteraciones=$p4,invitado=0 WHERE id=$p5;", usuario, piloto, hash, sal, IteracionesPbkdf2, id);
+                    return;
+                }
                 importar = legado.HasValue && legado.Value.ValueKind == JsonValueKind.Object && CantidadCuentas() == 0;
                 _bd.Ejecutar("INSERT INTO usuarios (usuario, nombre_piloto, hash_contrasena, sal, iteraciones, creado_en, ultimo_acceso) VALUES ($p0, $p1, $p2, $p3, $p4, $p5, $p5);",
                     usuario, piloto, hash, sal, IteracionesPbkdf2, BaseDatosJuego.Ahora());
@@ -86,7 +92,7 @@ namespace CondorTactico.Datos
         public ResultadoOperacion IniciarSesion(string? usuario, string? contrasena)
         {
             usuario = (usuario ?? "").Trim();
-            var fila = _bd.ConsultarUno("SELECT id, hash_contrasena, sal, iteraciones FROM usuarios WHERE usuario = $p0;",
+            var fila = _bd.ConsultarUno("SELECT id, hash_contrasena, sal, iteraciones FROM usuarios WHERE usuario = $p0 AND invitado=0;",
                 r => new { Id = r.GetInt64(0), Hash = (byte[])r.GetValue(1), Sal = (byte[])r.GetValue(2), Iter = r.GetInt32(3) }, usuario);
             if (fila == null) return ResultadoOperacion.Error("No existe ningún piloto con ese usuario en este equipo.", "usuario");
 
@@ -149,7 +155,7 @@ namespace CondorTactico.Datos
         private static string HashToken(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 
         public List<object> ListarCuentas() => _bd.Consultar(
-            "SELECT u.usuario, u.nombre_piloto, COALESCE(u.ultimo_acceso, u.creado_en), p.mmr, p.partidas_clasificatorias FROM usuarios u JOIN perfiles p ON p.usuario_id = u.id ORDER BY COALESCE(u.ultimo_acceso, u.creado_en) DESC LIMIT 12;",
+            "SELECT u.usuario, u.nombre_piloto, COALESCE(u.ultimo_acceso, u.creado_en), p.mmr, p.partidas_clasificatorias FROM usuarios u JOIN perfiles p ON p.usuario_id = u.id WHERE u.invitado=0 ORDER BY COALESCE(u.ultimo_acceso, u.creado_en) DESC LIMIT 12;",
             r => (object)new { usuario = r.GetString(0), nombrePiloto = r.GetString(1), ultimoAcceso = r.GetString(2), rango = SistemaRango.DescribirRango(r.GetInt32(3), r.GetInt32(4)) });
 
         // SQLite solo ignora mayúsculas en letras sin tilde (NOCASE): "HALCÓN" y "Halcón" se comparan aquí
@@ -246,6 +252,7 @@ namespace CondorTactico.Datos
             p["historial"] = Historial(id, 12);
             foreach (string clave in p.Keys.Where(k => k.StartsWith("_")).ToList()) p.Remove(clave);
             p["nombreConfirmado"] = true;
+            AnadirJugabilidadPerfil(id, p);
             return p;
         }
 
@@ -287,7 +294,7 @@ namespace CondorTactico.Datos
         };
 
         public List<object> Historial(long id, int limite) => _bd.Consultar(
-            @"SELECT fecha, modalidad, mapa, nave_id, victoria, clasificatoria, posicion, jugadores, derribos, muertes, puntaje, duracion_seg, mmr_antes, mmr_despues
+            @"SELECT fecha, modalidad, mapa, nave_id, victoria, clasificatoria, posicion, jugadores, derribos, muertes, puntaje, duracion_seg, mmr_antes, mmr_despues, informe_json
               FROM partidas WHERE usuario_id = $p0 ORDER BY id DESC LIMIT $p1;",
             r => (object)new
             {
@@ -303,7 +310,8 @@ namespace CondorTactico.Datos
                 muertes = r.GetInt32(9),
                 puntaje = r.GetInt32(10),
                 duracion = r.GetInt32(11),
-                mmrDelta = r.IsDBNull(12) || r.IsDBNull(13) ? (int?)null : r.GetInt32(13) - r.GetInt32(12)
+                mmrDelta = r.IsDBNull(12) || r.IsDBNull(13) ? (int?)null : r.GetInt32(13) - r.GetInt32(12),
+                informe = JsonSerializer.Deserialize<JsonElement>(r.GetString(14))
             }, id, Math.Clamp(limite, 1, 100));
 
         // ======================================================================
@@ -369,7 +377,7 @@ namespace CondorTactico.Datos
         private ResultadoOperacion ComprarDentro(long id, string? articuloId)
         {
             var art = CatalogoJuego.Buscar(articuloId);
-            if (art == null || art.Categoria == CategoriaArticulo.Mejora) return ResultadoOperacion.Error("Ese artículo no existe en la tienda.");
+            if (art == null || art.Categoria == CategoriaArticulo.Mejora || art.SoloRecompensa) return ResultadoOperacion.Error("Ese artículo no existe en la tienda.");
             if (_bd.Escalar<long>("SELECT COUNT(*) FROM inventario WHERE usuario_id = $p0 AND articulo_id = $p1;", id, art.Id) > 0)
                 return ResultadoOperacion.Error("Ya tienes este artículo en tu hangar.");
             int monedas = _bd.Escalar<int>("SELECT monedas FROM perfiles WHERE usuario_id = $p0;", id);
@@ -441,7 +449,10 @@ namespace CondorTactico.Datos
             {
                 string? anterior = _bd.Escalar<string>("SELECT respuesta_json FROM resultados_procesados WHERE usuario_id=$p0 AND partida_id=$p1;", id, partidaId);
                 if (anterior != null) return (object)JsonSerializer.Deserialize<JsonElement>(anterior);
-                object respuesta = RegistrarPartidaDentro(id, res, partidaId);
+                object respuesta;
+                if (Bool(res, "practicaAvion"))
+                    respuesta = new { partidaId, monedasGanadas = 0, xpGanada = 0, nuevosLogros = Array.Empty<string>(), rarezasNuevas = Array.Empty<object>(), clasificatoria = false, practicaAvion = true };
+                else respuesta = RegistrarPartidaDentro(id, res, partidaId);
                 _bd.Ejecutar("INSERT INTO resultados_procesados (usuario_id, partida_id, respuesta_json) VALUES ($p0,$p1,$p2);", id, partidaId, JsonSerializer.Serialize(respuesta));
                 return respuesta;
             });
@@ -464,7 +475,7 @@ namespace CondorTactico.Datos
 
             if (InfoModalidad.EsCompetitivo(modalidad) && res.TryGetProperty("competitivo", out var comp) && comp.ValueKind == JsonValueKind.Object)
             {
-                clasificatoria = Bool(comp, "clasificatoria");
+                clasificatoria = !EsInvitado(id) && Bool(comp, "clasificatoria");
                 derribosPvp = Math.Clamp(Entero(comp, "derribos", 0), 0, 500);
                 muertesPvp = Math.Clamp(Entero(comp, "muertes", 0), 0, 500);
                 if (comp.TryGetProperty("empate", out var emp) && emp.ValueKind == JsonValueKind.True) resultado = 0.5;
@@ -501,6 +512,11 @@ namespace CondorTactico.Datos
             int premioVictoria = InfoModalidad.EsMultijugador(modalidad) ? 400 : premiosCampana[nivelMision - 1];
             int monedas = (int)Math.Round(((victoria ? premioVictoria : 60) + extrasMonedas + bajas * 15) * bono, MidpointRounding.AwayFromZero);
             int xp = (int)Math.Round(((victoria ? 180 : 50) + (duracion / 60) * 8) * bono, MidpointRounding.AwayFromZero);
+            var rutaActiva = LeerExpedicion(id);
+            if (rutaActiva.Activa && !rutaActiva.PendienteEleccion && rutaActiva.Ventaja == "riesgo" &&
+                Texto(res, "expedicionId", "") == rutaActiva.Id && modalidad == nameof(ModalidadPartida.CampanaCasual) &&
+                rutaActiva.Etapa < 3 && rutaActiva.Niveles[rutaActiva.Etapa] == nivelMision)
+                monedas = (int)Math.Round(monedas * 1.25, MidpointRounding.AwayFromZero);
             var nuevasRarezas = new List<object>();
             string nave = Texto(res, "nave", CatalogoJuego.NaveInicial);
             if (!CatalogoJuego.EsAeronave(nave) || _bd.Escalar<int>("SELECT COUNT(*) FROM inventario WHERE usuario_id=$p0 AND articulo_id=$p1;", id, nave) == 0)
@@ -561,6 +577,7 @@ namespace CondorTactico.Datos
                 }
             }
             _bd.Ejecutar("UPDATE perfiles SET extras_json=$p0 WHERE usuario_id=$p1;", JsonSerializer.Serialize(extras), id);
+            var novedadesJugabilidad = ProcesarJugabilidadResultado(id, res, nave, partidaId);
             var nuevosLogros = EvaluarLogros(id);
             var desp = _bd.ConsultarUno("SELECT mmr, mmr_max, partidas_clasificatorias, victorias_clasificatorias, derribos_pvp, muertes_pvp, segundos_vuelo FROM perfiles WHERE usuario_id = $p0;",
                 r => new long[] { r.GetInt32(0), r.GetInt32(1), r.GetInt32(2), r.GetInt32(3), r.GetInt32(4), r.GetInt32(5), r.GetInt64(6) }, id)!;
@@ -572,6 +589,8 @@ namespace CondorTactico.Datos
                 xpGanada = xp,
                 nuevosLogros,
                 rarezasNuevas = nuevasRarezas,
+                jugabilidad = novedadesJugabilidad,
+                informe = CrearInforme(res),
                 clasificatoria,
                 mmrAntes = antes[0],
                 mmrDespues,

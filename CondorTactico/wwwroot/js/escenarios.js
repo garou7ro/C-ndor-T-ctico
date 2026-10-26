@@ -1240,6 +1240,7 @@ window.EscenariosCombate = (function () {
             }
             estado.destello = Math.max(0, estado.destello - dt * 3.2);
             estado.pulsoErupcion = Math.max(0, estado.pulsoErupcion - dt * 0.6);
+            if (ctx.reducirDestellos && ctx.reducirDestellos()) { estado.destello = 0; estado.pulsoErupcion = 0; }
             const a = cfg.ambiente;
             ctx.luces.ambiente.intensity = a.intHemi * (1 + estado.destello * 2.2 + estado.pulsoErupcion * 0.8);
             ctx.luces.sol.intensity = a.intSol * (1 + estado.destello * 1.4);
@@ -1254,6 +1255,12 @@ window.EscenariosCombate = (function () {
             sectores,
             aplicarAmbiente,
             actualizar,
+            corriente: (tiempo) => {
+                const fuerte = [3, 4, 7, 8, 9, 10].includes(nivel);
+                const ciclo = tiempo % 16;
+                const sentido = Math.sin(tiempo / 16 * Math.PI) >= 0 ? 1 : -1;
+                return { direccion: sentido, fuerza: fuerte && ciclo > 8 ? sentido * Math.sin((ciclo - 8) / 8 * Math.PI) * (nivel === 4 ? 18 : 10) : 0, aviso: fuerte && ciclo >= 7 && ciclo <= 10 };
+            },
             tinteMeteoro: cfg.meteoro,
             colorAmenaza: cfg.amenaza,
             nombre: cfg.nombre,

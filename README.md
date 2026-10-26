@@ -3,7 +3,7 @@
 
   <h1>Cóndor Táctico 3D</h1>
   <p><strong>Del Lago Titicaca a la Trinchera Apu-Supay.</strong><br>Combate aéreo, identidad andina y una flota que evoluciona contigo.</p>
-  <p>Versión 5.3.1 · Windows · Campaña · Multijugador UDP · Cuentas locales SQLite</p>
+  <p>Versión 5.3.3 · Windows · Campaña · Multijugador UDP · Cuentas locales SQLite</p>
   <p>
     <a href="#primer-despegue">Primer despegue</a> ·
     <a href="#modos-de-juego">Modos de juego</a> ·
@@ -56,7 +56,25 @@ dotnet run --project CondorTactico/CondorTactico.csproj -c Debug --no-build
 
 NuGet restaura WebView2 y `Microsoft.Data.Sqlite`, incluido su motor nativo. **No necesitas instalar un servidor de base de datos.** Los comandos apuntan al proyecto para funcionar también con SDK que no admitan el formato de solución `.slnx`.
 
-Al abrir el juego, crea tu cuenta local, elige el nombre del piloto y revisa el hangar. El inventario inicial incluye el Cóndor Dorado X, el F-35, la pintura estándar y la Onda Paralizante; cada piloto comienza con 600 monedas. Puedes empezar con el tutorial antes de entrar en campaña.
+Al abrir el juego entras como **invitado con guardado local**. El prólogo «Alerta sobre el Titicaca» introduce movimiento, disparo, evasión y poderes dentro de una misión breve. Puedes omitirlo desde la pausa. Crear una cuenta después conserva el mismo piloto y su progreso.
+
+El inventario inicial incluye el Cóndor Dorado X, el F-35, la pintura estándar y la Onda Paralizante; cada piloto comienza con 600 monedas. Desde **Entrenar y progresar** puedes probar los ocho aviones antes de comprarlos.
+
+## Una partida, un objetivo y algo que dominar
+
+- **Aprender jugando:** prólogo asistido de hasta dos minutos, comunicaciones de Torre Killa y Ala Inti y entrenamiento configurable con dianas estáticas, móviles o enemigos. Los aviones prestados no generan monedas ni progreso.
+- **Campaña con objetivos:** escolta de un transporte que recibe daño, intercepción de mensajeros antes de que escapen, asalto a baterías, rescate de balizas, supervivencia y caza de un as. Los jefes anuncian fases y alternan blindaje y puntos débiles.
+- **Expediciones:** tres misiones enlazadas con una elección entre etapas: reparar, mejorar o aceptar riesgo a cambio de más recompensa.
+- **Maestría por avión:** cinco desafíos diferentes y una pintura exclusiva al completar tres; el premio es cosmético. Tres contratos elegibles permiten orientar la sesión sin exigir entrar un día determinado.
+- **Tres equipos guardados:** conserva combinaciones de avión, pintura y poder. Los poderes cargables tienen variantes equilibrada, rápida o potente con compensación entre tiempo de carga y daño.
+- **Combate legible:** señales distintas de escudo y casco, historial breve de eventos, causas de daño e informe de recompensas. La simulación usa pasos fijos y la música original sintetizada cambia entre hangar, combate, peligro y victoria.
+- **Cooperación:** señales de objetivo, ayuda y retirada; mantén la recuperación junto a un aliado derribado para rescatarlo. El anfitrión valida equipo, proximidad y una única carga de rescate por equipo y partida.
+
+## Controles y accesibilidad a tu medida
+
+En Ajustes puedes reasignar teclado y botones de mando, cambiar sensibilidad de ratón y mando, zona muerta e inversión de cabeceo. Hay opciones de contraste, tamaño del HUD, reducción de destellos y movimiento, además de volúmenes independientes para efectos y música.
+
+La música se genera localmente y comienza después de una interacción; no descarga pistas. Las señales tácticas predeterminadas son `G` (objetivo), `H` (ayuda) y `B` (retirada). Mantén `V` para recuperar un aliado cercano durante la ventana de rescate; requiere tres segundos y restaura el 35 % del casco.
 
 ## Modos de juego
 
@@ -149,7 +167,7 @@ En **Ajustes → Controles** puedes cambiar el pilotaje a ratón e invertir el c
 
 ## Multijugador
 
-Todos los participantes deben utilizar la misma versión del juego: la 5.3.1 incorpora un protocolo de sesión que no es compatible con versiones anteriores. Los nombres de piloto deben ser distintos dentro de una sala.
+Todos los participantes deben utilizar la misma versión del juego. La 5.3.3 amplía el protocolo con recuperación del enlace y metadatos de ronda; no debe mezclarse con versiones anteriores. Los nombres de piloto deben ser distintos dentro de una sala.
 
 1. Abre **Multijugador** y activa la red. Permite el acceso del juego en el firewall de Windows para la red en la que vayas a jugar.
 2. Crea una sala o entra en una de las detectadas en la LAN. También puedes introducir el código de invitación `CT-…` del anfitrión.
@@ -163,11 +181,17 @@ Todos los participantes deben utilizar la misma versión del juego: la 5.3.1 inc
 
 **Para jugar por Internet**, la dirección y el puerto del anfitrión deben ser accesibles desde el otro equipo. El código de invitación codifica una dirección IPv4, puerto y modalidad: no proporciona un servidor de retransmisión ni atraviesa NAT por sí mismo. Según la conexión, puede ser necesario configurar el router; una dirección privada de LAN no es accesible directamente desde Internet.
 
+Una interrupción breve activa la recuperación automática durante hasta 30 segundos. Al volver el enlace se conserva la sesión y el anfitrión envía el estado de la partida. Reiniciar o cerrar el proceso anfitrión requiere una sala nueva. El diagnóstico muestra RTT, jitter y una estimación de reintentos.
+
+En competitivo se utilizan valores base por aeronave sin las mejoras compradas, conservando el manejo y los rasgos de cada modelo.
+
 La red se implementa en [RedClienteServidor.cs](CondorTactico/Networking/RedClienteServidor.cs) y su puente con la interfaz en [PuenteRedJuego.cs](CondorTactico/Networking/PuenteRedJuego.cs).
 
 ## Cuentas y datos del piloto
 
-Las cuentas son **locales al equipo**. El juego almacena los datos en:
+El invitado y las cuentas son **locales al equipo**. El registro convierte el invitado sin perder su inventario, contratos, maestría ni equipos guardados. Los invitados pueden jugar y progresar, pero no obtener MMR competitivo.
+
+El esquema 3 conserva cuentas y progreso anteriores e incorpora maestrías, contratos, expediciones e informes. Las cuentas son **locales al equipo**. El juego almacena los datos en:
 
 ```text
 %LocalAppData%\CondorTactico\
@@ -216,9 +240,10 @@ Desde la raíz:
 
 ```powershell
 node tools/verificar-repositorio.cjs
-node --test tools/verificar-repositorio.test.cjs tools/tests/*.test.cjs
+npm test
 dotnet run --project tools/PruebasLogica/PruebasLogica.csproj
 dotnet run --project tools/PruebasRed/PruebasRed.csproj
+dotnet run --project tools/PruebasClasificacion/PruebasClasificacion.csproj
 git diff --check
 dotnet build CondorTactico/CondorTactico.csproj -c Debug
 dotnet build CondorTactico/CondorTactico.csproj -c Release
@@ -232,7 +257,7 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-En Linux, la instalación del navegador puede requerir `npx playwright install --with-deps chromium`. También se puede usar un Chromium instalado indicando `CHROMIUM_PATH`. La suite recorre el tutorial, checkpoint, meteoros, recursos gráficos y sincronización cooperativa.
+En Linux, la instalación del navegador puede requerir `npx playwright install --with-deps chromium`. También se puede usar un Chromium instalado indicando `CHROMIUM_PATH`. Las suites recorren el tutorial, checkpoint, meteoros, objetivos, entrenamiento, recursos gráficos y cooperativo. Otra suite conecta la interfaz con el controlador C# y SQLite reales para probar invitado, cuenta y progreso. El runner serializa los navegadores para no competir por la GPU.
 
 Comprueba la sintaxis de un JavaScript modificado con `node --check ruta/al/archivo.js`. Los [controles de GitHub Actions](.github/workflows/validacion.yml) revisan la limpieza, ejecutan las pruebas del verificador, comprueban JavaScript y compilan Debug y Release en Windows.
 
@@ -284,6 +309,8 @@ Los recursos necesarios para ejecutar el juego ya están incluidos. Solo `Flota_
 
 | Versión | Hito conservado en el historial |
 | :--- | :--- |
+| **5.3.3** | Entrada como invitado, prólogo, misiones con objetivos, entrenamiento, maestría, contratos, expediciones, controles y accesibilidad, señales y rescates, reconexión y clasificación opcional. |
+| **5.3.2** | Servicio opcional de clasificación consentida, cliente nativo y pruebas HTTP. |
 | **5.3.1** | Corrige economía, tutorial, checkpoint, sincronización cooperativa, sesiones de red, marcador y recursos gráficos; incorpora pruebas de regresión. |
 | **5.3.0** | Cuentas SQLite, mejoras por avión, MMR, mundo 3D, flota ampliada y poderes cargables. |
 | **5.1.2** | Recursos cifrados y sincronización de ráfagas y maniobras. |
@@ -293,15 +320,13 @@ Los recursos necesarios para ejecutar el juego ya están incluidos. Solo `Flota_
 | **3.3** | Pantalla de carga e introducción táctica. |
 | **3.2** | Controles y ventanas del motor anterior. |
 
-## Mejoras recomendadas
+## Clasificación compartida opcional
 
-- **Reconexión con recuperación de partida:** resincronizar al piloto tras una interrupción breve.
-- **Competición verificable:** separar el progreso local de una clasificación respaldada por un servicio de resultados; el MMR actual sigue almacenándose en cada equipo.
-- **Simulación a paso fijo:** mantener física y balance consistentes ante variaciones de rendimiento.
-- **Informe de combate:** explicar derribos, causas de muerte y eficacia de poderes con eventos confirmados.
-- **Accesibilidad:** retículas configurables y señales por forma y sonido además del color.
+El juego incluye un [servicio .NET y SQLite de clasificación](tools/ClasificacionServidor/README.md), separado de las cuentas y del MMR locales. Cada participante inicia sesión en su cuenta remota y consiente la próxima ronda; solo un anfitrión autorizado puede registrar su inicio y resultado. El servicio valida firma, plantilla, coherencia e idempotencia y calcula su propio Elo.
 
-Estas propuestas describen trabajo futuro, no funciones ya implementadas.
+Sin una URL configurada, el juego local sigue funcionando. Para publicarlo hacen falta alojamiento HTTPS y credenciales seguras de administración y anfitrión; no se incluyen ni se solicitan claves en el chat. La documentación del módulo explica ejecución, configuración y aprovisionamiento.
+
+Este servicio confía en anfitriones autorizados: no simula el combate y no constituye un sistema antitrampas. Las pruebas lo ejecutan y verifican mediante HTTP local; eso no equivale a tener un servicio público desplegado.
 
 ## Licencia
 

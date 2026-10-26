@@ -28,7 +28,7 @@ namespace CondorTactico.Datos
 {
     public sealed class BaseDatosJuego : IDisposable
     {
-        public const int VersionEsquema = 2;
+        public const int VersionEsquema = 3;
 
         private readonly SqliteConnection _conexion;
         public string RutaArchivo { get; }
@@ -184,6 +184,34 @@ CREATE INDEX IF NOT EXISTS ix_compras_usuario  ON compras(usuario_id, fecha DESC
                         respuesta_json TEXT NOT NULL,
                         PRIMARY KEY(usuario_id, partida_id));");
                     Ejecutar("PRAGMA user_version = 2;");
+                });
+            }
+            if (version < 3)
+            {
+                Transaccion(() =>
+                {
+                    Ejecutar("ALTER TABLE usuarios ADD COLUMN invitado INTEGER NOT NULL DEFAULT 0 CHECK(invitado IN (0,1));");
+                    Ejecutar("CREATE UNIQUE INDEX IF NOT EXISTS ix_invitado_local ON usuarios(invitado) WHERE invitado=1;");
+                    Ejecutar(@"CREATE TABLE datos_jugabilidad (
+                        usuario_id INTEGER PRIMARY KEY REFERENCES usuarios(id) ON DELETE CASCADE,
+                        prologo_completado INTEGER NOT NULL DEFAULT 0,
+                        expedicion_json TEXT NOT NULL DEFAULT '{}');
+                    CREATE TABLE maestria_avion (
+                        usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+                        nave_id TEXT NOT NULL, desafios_json TEXT NOT NULL DEFAULT '[]',
+                        PRIMARY KEY(usuario_id,nave_id));
+                    CREATE TABLE contratos_juego (
+                        usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+                        contrato_id TEXT NOT NULL, progreso INTEGER NOT NULL DEFAULT 0,
+                        completo INTEGER NOT NULL DEFAULT 0, elegido INTEGER NOT NULL DEFAULT 0,
+                        mapas_json TEXT NOT NULL DEFAULT '[]', PRIMARY KEY(usuario_id,contrato_id));
+                    CREATE TABLE loadouts (
+                        usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+                        slot INTEGER NOT NULL CHECK(slot BETWEEN 1 AND 3),
+                        nombre TEXT NOT NULL, nave_id TEXT NOT NULL, skin_id TEXT NOT NULL, poder_id TEXT NOT NULL,
+                        PRIMARY KEY(usuario_id,slot));
+                    ALTER TABLE partidas ADD COLUMN informe_json TEXT NOT NULL DEFAULT '{}';");
+                    Ejecutar("PRAGMA user_version=3;");
                 });
             }
             // Próximas versiones del esquema:

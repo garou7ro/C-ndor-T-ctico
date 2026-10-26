@@ -67,6 +67,40 @@ static class Pruebas
         Exigir(!loteNuevaRonda.Any(p => p.TipoMensaje == "COOPFIN") && loteNuevaRonda.All(p => p.Ronda == 3), "lote de revancha purga final cooperativo anterior");
         await proxy.RepetirEnd(); await Task.Delay(150);
         Exigir(!Extraer(cliente).Any(p => p.TipoMensaje == "END"), "END de ronda anterior rechazado");
+        Exigir(cliente.ProximaPartidaId == host.ProximaPartidaId, "próxima ronda coincide entre anfitrión e invitado");
+        // Fixtures públicas para probar transporte; no se usan como consentimiento ante ninguna API.
+        using var participante = new PuenteRedJuego(() => "CLASIF");
+        using var solicitud = JsonDocument.Parse(JsonSerializer.Serialize(new { codigo = CodificadorSalaTactica.GenerarCodigoInvitacion("127.0.0.1", puerto, ModalidadPartida.Multijugador_Deathmatch), password = "clave" }));
+        participante.Procesar("unirseConCodigo", solicitud.RootElement, out _);
+        await Esperar(host, "JOIN"); await Task.Delay(100);
+        Exigir(participante.Gestor.ProximaPartidaId == host.ProximaPartidaId, "invitado tardío adopta ronda actual desde handshake");
+        using var presencia = JsonDocument.Parse(JsonSerializer.Serialize(new { playerId = "fixture-player", consentimiento = "fixture-consent", rondaClasificacion = host.ProximaPartidaId }));
+        participante.Procesar("presenciaRed", presencia.RootElement, out _);
+        var metadata = (await Esperar(host, "LOBBY")).Last(p => p.NombrePiloto == "CLASIF" && p.TipoMensaje == "LOBBY");
+        Exigir(metadata.PlayerId == "fixture-player" && metadata.Consentimiento == "fixture-consent" && metadata.RondaClasificacion == host.ProximaPartidaId, "metadata pública preservada de UI a anfitrión autenticado");
+        host.EnviarMensajeControl("LOBBY", "HOST", "HOST", TipoAeronave.F35_Lightning_II, playerId: "fixture-host", consentimiento: "fixture-consent-host", rondaClasificacion: host.ProximaPartidaId);
+        await Task.Delay(150);
+        var estadoPublico = JsonSerializer.SerializeToElement(participante.ConstruirEstadoRed());
+        var redPublica = estadoPublico.GetProperty("red");
+        Exigir(redPublica.GetProperty("proximaPartidaId").GetString() == host.ProximaPartidaId && redPublica.GetProperty("paquetes").EnumerateArray().Any(p => p.GetProperty("playerId").GetString() == "fixture-host" && p.GetProperty("consentimiento").GetString() == "fixture-consent-host"), "puente publica IDs y consentimiento sin bearer");
+        string identidadPartida = cliente.IdPartida;
+        proxy.Bloqueado = true;
+        await Task.Delay(2600);
+        Exigir(cliente.Recuperando && cliente.EstadoConexion == "recuperando", "interrupción breve activa recuperación automática");
+        proxy.PerderResumed = true; proxy.Bloqueado = false;
+        var recuperado = await Esperar(cliente, "RESUMED");
+        Exigir(!cliente.Recuperando && cliente.IdPartida == identidadPartida && recuperado.Any(p => p.EsHost), "reconexión conserva identidad sesión y ronda");
+        Exigir(proxy.ResumedPerdido, "reconexión reintenta respuesta perdida");
+        Exigir((await Esperar(host, "RESUMED")).Any(p => p.NombrePiloto == "CLIENTE"), "anfitrión recibe solicitud de instantánea al recuperar");
+        host.EnviarMensajeControl("SNAPSHOT", "HOST", "HOST", TipoAeronave.F35_Lightning_II, objetivo: "{destino:CLIENTE,tiempo:100}");
+        Exigir((await Esperar(cliente, "SNAPSHOT")).Any(p => p.EsHost && p.Objetivo.Contains("CLIENTE")), "instantánea fiable del anfitrión restaura estado");
+        cliente.EnviarMensajeControl("TACTICAL", "CLIENTE", "CLIENTE", TipoAeronave.F35_Lightning_II, objetivo: "{tipo:ayuda}");
+        Exigir((await Esperar(host, "TACTICAL")).Any(p => p.NombrePiloto == "CLIENTE" && !p.EsHost), "señal táctica conserva identidad autenticada");
+        cliente.EnviarMensajeControl("REVIVE", "CLIENTE", "CLIENTE", TipoAeronave.F35_Lightning_II, objetivo: "CLIENTE");
+        await Task.Delay(150); Exigir(!Extraer(host).Any(p => p.TipoMensaje == "REVIVE"), "invitado no autoriza recuperación de compañero");
+        host.EnviarMensajeControl("REVIVE", "HOST", "HOST", TipoAeronave.F35_Lightning_II, objetivo: "CLIENTE");
+        Exigir((await Esperar(cliente, "REVIVE")).Any(p => p.EsHost), "recuperación autorizada por anfitrión");
+        Exigir(cliente.JitterMs >= 0 && cliente.PerdidaPct >= 0 && cliente.PerdidaPct <= 100, "diagnósticos RTT jitter y reintentos válidos");
         host.EnviarMensajeControl("LOBBY", "HOST", "HOST", TipoAeronave.F35_Lightning_II);
         await Task.Delay(100); cliente.Detener();
         Exigir(Extraer(cliente).Count == 0, "cierre vacía cola de sesión");
@@ -80,7 +114,7 @@ static class Pruebas
         readonly CancellationTokenSource cts = new();
         readonly Task bucle;
         byte[]? end;
-        public bool PerderStart, StartPerdido, DuplicarHit, PerderWelcome, WelcomePerdido;
+        public bool PerderStart, StartPerdido, DuplicarHit, PerderWelcome, WelcomePerdido, Bloqueado, PerderResumed, ResumedPerdido;
         public int Puerto => ((IPEndPoint)socket.Client.LocalEndPoint!).Port;
         public Proxy(int puerto) { servidor = new(IPAddress.Loopback, puerto); bucle = Bucle(); }
         async Task Bucle()
@@ -91,7 +125,9 @@ static class Pruebas
                 bool desdeHost = r.RemoteEndPoint.Equals(servidor);
                 if (!desdeHost) cliente = r.RemoteEndPoint;
                 if (cliente == null) continue;
+                if (Bloqueado) continue;
                 using var doc = JsonDocument.Parse(r.Buffer);
+                if (desdeHost && PerderResumed && doc.RootElement.GetProperty("Tipo").GetString() == "RESUMED") { PerderResumed = false; ResumedPerdido = true; continue; }
                 if (desdeHost && PerderWelcome && doc.RootElement.GetProperty("Tipo").GetString() == "WELCOME") { PerderWelcome = false; WelcomePerdido = true; continue; }
                 string dato = doc.RootElement.TryGetProperty("Dato", out var d) ? d.GetString() ?? "" : "";
                 if (desdeHost && dato.StartsWith("END|")) end = r.Buffer;
