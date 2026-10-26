@@ -23,6 +23,20 @@ internal static class JugabilidadTests
                 string usuario=bd.Escalar<string>("SELECT usuario FROM usuarios WHERE invitado=1;");
                 Check(!s.IniciarSesion(usuario,"").Ok,"invitado admite contraseña vacía");
             })),
+            ("nombre inicial invitado diferencia equipos y se mantiene con su progreso", () => ConDatos((bd,s,_,ruta) =>
+            {
+                long id=s.ObtenerOCrearInvitado();
+                string nombre=s.NombrePiloto(id);
+                Check(System.Text.RegularExpressions.Regex.IsMatch(nombre,"^Cóndor-[0-9A-F]{8}$"),"nombre inicial común entre equipos");
+                Check(s.ObtenerOCrearInvitado()==id && s.NombrePiloto(id)==nombre,"nombre cambia al reabrir");
+                bd.Ejecutar("UPDATE usuarios SET nombre_piloto=$p0 WHERE id=$p1;","Cóndor invitado",id);
+                int monedas=Perfil(s,id).GetProperty("monedas").GetInt32();
+                Check(s.ObtenerOCrearInvitado()==id && s.NombrePiloto(id)!="Cóndor invitado","no migra nombre antiguo");
+                Check(Perfil(s,id).GetProperty("monedas").GetInt32()==monedas,"migración altera saldo");
+                bd.Ejecutar("UPDATE usuarios SET nombre_piloto=$p0 WHERE id=$p1;","Mi piloto",id);
+                s.ObtenerOCrearInvitado();
+                Check(s.NombrePiloto(id)=="Mi piloto","sobrescribe nombre personalizado");
+            })),
             ("registrar convierte invitado sin perder inventario, contratos ni configuraciones", () => ConDatos((bd,s,_,ruta) =>
             {
                 long invitado=s.ObtenerOCrearInvitado();

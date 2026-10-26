@@ -3,7 +3,7 @@
 
   <h1>Cóndor Táctico 3D</h1>
   <p><strong>Del Lago Titicaca a la Trinchera Apu-Supay.</strong><br>Combate aéreo, identidad andina y una flota que evoluciona contigo.</p>
-  <p>Versión 5.3.3 · Windows · Campaña · Multijugador UDP · Cuentas locales SQLite</p>
+  <p>Versión 5.3.4 · Windows · Campaña · Multijugador UDP · Cuentas locales SQLite</p>
   <p>
     <a href="#primer-despegue">Primer despegue</a> ·
     <a href="#modos-de-juego">Modos de juego</a> ·
@@ -309,6 +309,7 @@ Los recursos necesarios para ejecutar el juego ya están incluidos. Solo `Flota_
 
 | Versión | Hito conservado en el historial |
 | :--- | :--- |
+| **5.3.4** | Nombre inicial de invitado distinto por equipo y estable entre sesiones. |
 | **5.3.3** | Entrada como invitado, prólogo, misiones con objetivos, entrenamiento, maestría, contratos, expediciones, controles y accesibilidad, señales y rescates, reconexión y clasificación opcional. |
 | **5.3.2** | Servicio opcional de clasificación consentida, cliente nativo y pruebas HTTP. |
 | **5.3.1** | Corrige economía, tutorial, checkpoint, sincronización cooperativa, sesiones de red, marcador y recursos gráficos; incorpora pruebas de regresión. |

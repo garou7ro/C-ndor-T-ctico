@@ -29,9 +29,21 @@ namespace CondorTactico.Datos
         public long ObtenerOCrearInvitado(JsonElement? legado = null) => EnTransaccion(() =>
         {
             long existente = _bd.Escalar<long>("SELECT id FROM usuarios WHERE invitado=1;");
-            if (existente > 0) return existente;
-            string piloto = "Cóndor invitado";
-            while (NombrePilotoOcupado(piloto, 0)) piloto = "Invitado " + RandomNumberGenerator.GetInt32(1000, 10000);
+            string NuevoNombre()
+            {
+                string candidato;
+                do { candidato = "Cóndor-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(4)); }
+                while (NombrePilotoOcupado(candidato, 0));
+                return candidato;
+            }
+            if (existente > 0)
+            {
+                // Sustituir solo el nombre predeterminado antiguo; respetar los nombres elegidos.
+                if (NombrePiloto(existente) == "Cóndor invitado")
+                    _bd.Ejecutar("UPDATE usuarios SET nombre_piloto=$p0 WHERE id=$p1;", NuevoNombre(), existente);
+                return existente;
+            }
+            string piloto = NuevoNombre();
             // El invitado no tiene contraseña ni credenciales; no admite iniciar sesión.
             _bd.Ejecutar(@"INSERT INTO usuarios(usuario,nombre_piloto,hash_contrasena,sal,iteraciones,creado_en,invitado)
                 VALUES($p0,$p1,$p2,$p3,0,$p4,1);", "@invitado-" + Guid.NewGuid().ToString("N"), piloto, Array.Empty<byte>(), Array.Empty<byte>(), BaseDatosJuego.Ahora());
