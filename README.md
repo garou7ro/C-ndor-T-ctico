@@ -3,7 +3,7 @@
 
   <h1>Cóndor Táctico 3D</h1>
   <p><strong>Del Lago Titicaca a la Trinchera Apu-Supay.</strong><br>Combate aéreo, identidad andina y una flota que evoluciona contigo.</p>
-  <p>Versión 5.3.4 · Windows · Campaña · Multijugador UDP · Cuentas locales SQLite</p>
+  <p>Versión 5.3.5 · Windows · Campaña · Multijugador UDP · Cuentas locales SQLite</p>
   <p>
     <a href="#primer-despegue">Primer despegue</a> ·
     <a href="#modos-de-juego">Modos de juego</a> ·
@@ -58,7 +58,7 @@ NuGet restaura WebView2 y `Microsoft.Data.Sqlite`, incluido su motor nativo. **N
 
 Al abrir el juego entras como **invitado con guardado local**. El prólogo «Alerta sobre el Titicaca» introduce movimiento, disparo, evasión y poderes dentro de una misión breve. Puedes omitirlo desde la pausa. Crear una cuenta después conserva el mismo piloto y su progreso.
 
-El inventario inicial incluye el Cóndor Dorado X, el F-35, la pintura estándar y la Onda Paralizante; cada piloto comienza con 600 monedas. Desde **Entrenar y progresar** puedes probar los ocho aviones antes de comprarlos.
+El inventario inicial incluye el Cóndor Dorado X, el F-35, la pintura estándar y la Onda Paralizante; cada piloto comienza con 600 monedas. Desde **Centro de operaciones** puedes probar los ocho aviones antes de comprarlos.
 
 ## Una partida, un objetivo y algo que dominar
 
@@ -107,6 +107,25 @@ Las salas permiten pilotos IA para practicar cuando no hay otros humanos. En par
 | 10 | Trinchera Apu-Supay | Estructuras metálicas y energía. |
 
 Los escenarios se construyen en [escenarios.js](CondorTactico/wwwroot/js/escenarios.js). El relieve, la decoración, el clima y los colores de amenaza distinguen cada misión.
+
+## Dirección visual
+
+La **bahía Kuntur** abre el hangar hacia una cordillera en tres planos. Su plataforma de obsidiana, costillas de metal, friso escalonado y luces de cobre y verde mineral se construyen en [hangar.js](CondorTactico/wwwroot/js/hangar.js); no utilizan imágenes de catálogo.
+
+Cada territorio tiene su propia paleta de cielo, horizonte y detalles de entorno. El agua muestra corrientes y normales suaves; la lava combina corteza oscura y canales incandescentes. El glaciar incorpora filamentos de aurora y los planetas orbitales tienen volumen, nubes y un borde atmosférico. Los materiales procedurales de arena añaden vetas y detalle sin descargar texturas al jugar.
+
+En **Ajustes → Gráficos** puedes elegir:
+
+| Calidad | Tratamiento |
+| :--- | :--- |
+| Baja | Render directo, sin sombras ni composición de luz; menos detalle ambiental. |
+| Media | Sombras de 1024 y tratamiento suave del color, sin halo de luz. |
+| Alta | Sombras de 2048 y halo luminoso calculado a un cuarto de la resolución por eje. |
+| Ultra | Sombras de 4096 y halo a media resolución por eje; mayor coste de GPU. |
+
+**Luz cinematográfica** ajusta el tratamiento entre 0 y 100 %. El valor 0 lo desactiva; el contraste alto utiliza render directo y la reducción de destellos elimina el halo. El HUD se dibuja por separado para conservar texto y señales nítidos. La reducción de movimiento estabiliza el hangar y suprime las variaciones decorativas de cámara. La resolución interna se adapta durante el vuelo; el rendimiento final depende del equipo.
+
+La composición conserva antialias mediante MSAA cuando está disponible y reutiliza sus buffers; redimensionar o cambiar de calidad libera los anteriores. Las pruebas de navegador recorren los diez escenarios, perfiles gráficos, tamaños de ventana y pérdida y recuperación del contexto WebGL.
 
 ## La flota
 
@@ -257,7 +276,7 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-En Linux, la instalación del navegador puede requerir `npx playwright install --with-deps chromium`. También se puede usar un Chromium instalado indicando `CHROMIUM_PATH`. Las suites recorren el tutorial, checkpoint, meteoros, objetivos, entrenamiento, recursos gráficos y cooperativo. Otra suite conecta la interfaz con el controlador C# y SQLite reales para probar invitado, cuenta y progreso. El runner serializa los navegadores para no competir por la GPU.
+En Linux, la instalación del navegador puede requerir `npx playwright install --with-deps chromium`. También se puede usar un Chromium instalado indicando `CHROMIUM_PATH`. Las suites recorren el tutorial, checkpoint, meteoros, objetivos, entrenamiento, recursos gráficos y cooperativo. La auditoría visual recorre los diez mapas, calidad, accesibilidad, tamaños de ventana, memoria y recuperación del contexto WebGL. Otra suite conecta la interfaz con el controlador C# y SQLite reales para probar invitado, cuenta y progreso. El runner serializa los navegadores para no competir por la GPU.
 
 Comprueba la sintaxis de un JavaScript modificado con `node --check ruta/al/archivo.js`. Los [controles de GitHub Actions](.github/workflows/validacion.yml) revisan la limpieza, ejecutan las pruebas del verificador, comprueban JavaScript y compilan Debug y Release en Windows.
 
@@ -309,6 +328,7 @@ Los recursos necesarios para ejecutar el juego ya están incluidos. Solo `Flota_
 
 | Versión | Hito conservado en el historial |
 | :--- | :--- |
+| **5.3.5** | Bahía Kuntur, dirección artística de mundos, fluidos y atmósferas procedurales, interfaz inmersiva, composición de luz y calidad Ultra. |
 | **5.3.4** | Nombre inicial de invitado distinto por equipo y estable entre sesiones. |
 | **5.3.3** | Entrada como invitado, prólogo, misiones con objetivos, entrenamiento, maestría, contratos, expediciones, controles y accesibilidad, señales y rescates, reconexión y clasificación opcional. |
 | **5.3.2** | Servicio opcional de clasificación consentida, cliente nativo y pruebas HTTP. |

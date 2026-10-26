@@ -139,6 +139,7 @@ window.InterfazJuego = (function () {
             idioma: 'ES',
             dificultad: 'normal',
             calidadGrafica: 'alta',
+            intensidadCinematica: 80,
             intensidadSacudida: 1.0, reducirMovimiento: false, reducirDestellos: false, altoContraste: false, escalaHUD: 100, sensibilidadRaton: 1, sensibilidadMando: 1, zonaMuerta: 0.15, mapaTeclas: {}, variantePoder: 'equilibrado'
         },
         red: {
@@ -154,7 +155,7 @@ window.InterfazJuego = (function () {
     });
     let estado = crearEstadoInicial();
 
-    const CONFIG_POR_DEFECTO = { volumenEfectos: 85, volumenMusica: 25, audioSilenciado: false, controlRaton: false, invertirCabeceo: false, pantallaCompleta: false, idioma: 'ES', dificultad: 'normal', calidadGrafica: 'alta', intensidadSacudida: 1.0 };
+    const CONFIG_POR_DEFECTO = { volumenEfectos: 85, volumenMusica: 25, audioSilenciado: false, controlRaton: false, invertirCabeceo: false, pantallaCompleta: false, idioma: 'ES', dificultad: 'normal', calidadGrafica: 'alta', intensidadCinematica: 80, intensidadSacudida: 1.0 };
 
     let ultimaConfigPartida = { modalidad: 'CampanaCasual', nivel: 1 };
     let salaMultijugador = null;
@@ -807,8 +808,13 @@ window.InterfazJuego = (function () {
                 !!estado.config.audioSilenciado,
                 !!estado.config.controlRaton,
                 {
+                    ...estado.config,
                     dificultad: estado.config.dificultad || 'normal',
                     calidadGrafica: estado.config.calidadGrafica || 'alta',
+                    intensidadCinematica: estado.config.intensidadCinematica ?? 80,
+                    reducirMovimiento: !!estado.config.reducirMovimiento,
+                    reducirDestellos: !!estado.config.reducirDestellos,
+                    altoContraste: !!estado.config.altoContraste,
                     intensidadSacudida: typeof estado.config.intensidadSacudida === 'number' ? estado.config.intensidadSacudida : 1.0,
                     invertirCabeceo: !!estado.config.invertirCabeceo
                 }
@@ -2156,7 +2162,8 @@ window.InterfazJuego = (function () {
             html += fila('Música', 'Volumen de la música durante tu vuelo.', `<input id="cfg-musica" class="rango" type="range" min="0" max="100" value="${b.volumenMusica ?? 25}" /><span class="valor-rango" data-valor-de="cfg-musica">${b.volumenMusica ?? 25}%</span>`);
             html += fila('Silenciar todo', 'Desactiva todos los sonidos del juego.', `<label class="interruptor"><input id="cfg-silencio" type="checkbox" ${b.audioSilenciado ? 'checked' : ''} /><span></span></label>`);
         } else if (pestana === 'graficos') {
-            html += fila('Calidad gráfica', 'Baja quita sombras y efectos de velocidad para equipos modestos.', segmentado('calidadGrafica', [['baja', 'Baja'], ['media', 'Media'], ['alta', 'Alta']], b.calidadGrafica));
+            html += fila('Calidad gráfica', 'Elige el detalle de sombras y atmósfera. Ultra prioriza la presentación visual y exige más GPU.', segmentado('calidadGrafica', [['baja', 'Baja'], ['media', 'Media'], ['alta', 'Alta'], ['ultra', 'Ultra']], b.calidadGrafica));
+            html += fila('Luz cinematográfica', 'Ajusta el halo luminoso y el tratamiento del color. 0 % desactiva este efecto.', `<input id="cfg-cinematica" class="rango" type="range" min="0" max="100" value="${b.intensidadCinematica ?? 80}" /><span class="valor-rango" data-valor-de="cfg-cinematica">${b.intensidadCinematica ?? 80}%</span>`);
             html += fila('Vibración de cámara', 'Temblor en explosiones e impactos. 0 % lo desactiva.', `<input id="cfg-sacudida" class="rango" type="range" min="0" max="100" value="${Math.round(b.intensidadSacudida * 100)}" /><span class="valor-rango" data-valor-de="cfg-sacudida">${Math.round(b.intensidadSacudida * 100)}%</span>`);
             html += fila('Pantalla completa', 'También con la tecla F11.', `<button id="cfg-btn-fullscreen" class="boton secundario pequeno">${ico('pantalla')}<span>Alternar</span></button>`);
         } else if (pestana === 'accesibilidad') {
@@ -2182,7 +2189,7 @@ window.InterfazJuego = (function () {
 
         const nombre = document.getElementById('cfg-nombre');
         if (nombre) nombre.oninput = () => { b.nombrePiloto = nombre.value; };
-        const rangos = { 'cfg-musica': (v) => { b.volumenMusica = v; }, 'cfg-volumen': (v) => { b.volumenEfectos = v; }, 'cfg-sacudida': (v) => { b.intensidadSacudida = v / 100; } };
+        const rangos = { 'cfg-cinematica': (v) => { b.intensidadCinematica = v; }, 'cfg-musica': (v) => { b.volumenMusica = v; }, 'cfg-volumen': (v) => { b.volumenEfectos = v; }, 'cfg-sacudida': (v) => { b.intensidadSacudida = v / 100; } };
         Object.keys(rangos).forEach(id => {
             const r = document.getElementById(id);
             if (!r) return;

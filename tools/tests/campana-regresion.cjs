@@ -29,7 +29,7 @@ test('campaña: tutorial, checkpoint, meteoros, memoria y autoridad cooperativa'
     let browser;
     try {
         browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH || chromium.executablePath(), args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
-        const page = await browser.newPage();
+        const page = await browser.newPage({viewport:{width:1024,height:576}});
         await page.addInitScript(() => { window.__CONDOR_DEBUG__ = true; localStorage.setItem('condor_tactico_3d_estado', JSON.stringify({prologoCompletado:true,nombreConfirmado:true})); });
         const errores=[];page.on('pageerror',e=>errores.push(e.message));
         await page.goto(`http://127.0.0.1:${servidor.address().port}`);
@@ -127,11 +127,23 @@ test('campaña: tutorial, checkpoint, meteoros, memoria y autoridad cooperativa'
         assert.deepEqual(coop.replica,coop.despues,'el invitado no vuelve a simular la IA');
         assert.equal(coop.soloSolicitud,true,'el invitado no modifica salud autoritativa');
         // Dos contextos del motor real, unidos por el contrato del puente nativo.
-        const invitado = await browser.newPage();
+        // Perfiles distintos deben compartir el mismo mundo. El anfitrión usa
+        // render directo para no competir con la compilación GPU del invitado
+        // cuando CI ejecuta ambas ventanas en un renderizador por software.
+        await page.evaluate(()=>Motor3D.configurarPreferencias(0,true,false,{calidadGrafica:'baja',intensidadCinematica:0}));
+        const invitado = await browser.newPage({viewport:{width:1024,height:576}});
         invitado.on('pageerror',e=>errores.push(e.message));
         await invitado.addInitScript(()=>{window.__CONDOR_DEBUG__=true;localStorage.setItem('condor_tactico_3d_estado',JSON.stringify({prologoCompletado:true,nombreConfirmado:true}));});
         await invitado.goto(`http://127.0.0.1:${servidor.address().port}`);
-        await invitado.waitForFunction(()=>window.Motor3D && !document.getElementById('capa-menu-principal').classList.contains('oculta'),null,{timeout:90000});
+        try {
+            await invitado.waitForFunction(()=>window.Motor3D && !document.getElementById('capa-menu-principal').classList.contains('oculta'),null,{timeout:90000});
+        } catch(error) {
+            error.message += '\nDiagnóstico del invitado: ' + JSON.stringify(await invitado.evaluate(()=>({
+                carga:document.querySelector('#pantalla-carga')?.className, etapa:document.querySelector('#texto-carga')?.textContent,
+                menu:document.querySelector('#capa-menu-principal')?.className, modo:window.Motor3D?.modoEscena(), visual:window.Motor3D?.diagnosticoVisual()
+            }))) + '\nErrores de página: ' + JSON.stringify(errores);
+            throw error;
+        }
         const rescateYTabla=await page.evaluate(()=>{
             const a=Motor3D._audit,t=Motor3D._pruebasPoderes;
             window._sent=[];InterfazJuego.enviarAccionRed=(accion,datos)=>window._sent.push({accion,datos});

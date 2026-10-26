@@ -6,6 +6,8 @@
 
 window.Motor3D = (function () {
     let scene, camera, renderer, clock;
+    let cinematica = null, bahiaHangar = null;
+    let intensidadCinematica = 80, contrasteVisualAlto = false;
     let modoEscena = 'HANGAR'; // 'HANGAR', 'COMBATE' (vista cenital) o 'ARENA' (mundo 3D abierto, arena3d.js)
 
     // Luces globales
@@ -1731,6 +1733,7 @@ window.Motor3D = (function () {
         renderer.toneMappingExposure = 0.96;
         renderer.shadowMap.enabled = true;
         renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        if (window.CinematicaCondor) cinematica = window.CinematicaCondor.crear(renderer);
         medirSeccion('initContextoWebGLMs');
 
         configurarEntornoReflejosPBR();
@@ -1976,7 +1979,7 @@ window.Motor3D = (function () {
 
     let pixelRatioBase = 1;
 
-    // Calidad gráfica: Alta (sombras 2048 + DPR hasta 2), Media (sombras 1024 + DPR 1.25), Baja (sin sombras, DPR 1)
+    // Ultra amplía el halo de luz y las sombras; la resolución dinámica sigue protegiendo el vuelo.
     function aplicarCalidadGrafica() {
         if (!renderer) return;
         const dpr = window.devicePixelRatio || 1;
@@ -1986,7 +1989,7 @@ window.Motor3D = (function () {
         } else if (calidadGrafica === 'media') {
             ratio = Math.min(dpr, 1.25); sombras = true; tamSombra = 1024;
         } else {
-            ratio = Math.min(dpr, 2); sombras = true; tamSombra = 2048;
+            ratio = Math.min(dpr, 2); sombras = true; tamSombra = calidadGrafica === 'ultra' ? 4096 : 2048;
         }
         pixelRatioBase = ratio;
         renderer.setPixelRatio(ratio * resolucionDinamica.escala);
@@ -2004,112 +2007,23 @@ window.Motor3D = (function () {
             }
         }
         if (lineasVelocidad) lineasVelocidad.userData.habilitado = calidadGrafica !== 'baja';
+        configurarCinematica();
     }
 
     // ========================================================================
     // ESCENA 1: BAHÍA DE HANGAR 3D AAA (VISTA DESPEJADA SIN OBSTRUCCIÓN DE PILARES)
     // ========================================================================
+    function configurarCinematica() {
+        if (cinematica) cinematica.configurar({ calidadGrafica, intensidadCinematica,
+            altoContraste: contrasteVisualAlto, ...accesibilidadJuego });
+    }
+
     function construirEscenaHangar3D() {
-        if (grupoHangar) scene.remove(grupoHangar);
-        grupoHangar = new THREE.Group();
-
-        // Plataforma circular metálica multinivel del hangar
-        const matPlat = new THREE.MeshStandardMaterial({
-            color: 0x091324,
-            metalness: 0.88,
-            roughness: 0.22
-        });
-        const plataforma = new THREE.Mesh(new THREE.CylinderGeometry(6.2, 7.0, 0.5, 64), matPlat);
-        plataforma.position.y = -1.25;
-        grupoHangar.add(plataforma);
-
-        const plataformaInterior = new THREE.Mesh(
-            new THREE.CylinderGeometry(4.1, 4.4, 0.22, 48),
-            new THREE.MeshStandardMaterial({ color: 0x11223c, metalness: 0.85, roughness: 0.18 })
-        );
-        plataformaInterior.position.y = -0.98;
-        grupoHangar.add(plataformaInterior);
-
-        // Anillos luminosos concéntricos dorados y cian
-        const matAnilloCian = new THREE.MeshBasicMaterial({ color: 0x00e5ff });
-        anilloHangar1 = new THREE.Mesh(new THREE.TorusGeometry(5.3, 0.055, 14, 72), matAnilloCian);
-        anilloHangar1.rotation.x = Math.PI / 2;
-        anilloHangar1.position.y = -0.94;
-        grupoHangar.add(anilloHangar1);
-
-        const matAnilloOro = new THREE.MeshBasicMaterial({ color: 0xffb800 });
-        anilloHangar2 = new THREE.Mesh(new THREE.TorusGeometry(3.85, 0.045, 14, 64), matAnilloOro);
-        anilloHangar2.rotation.x = Math.PI / 2;
-        anilloHangar2.position.y = -0.86;
-        grupoHangar.add(anilloHangar2);
-
-        // Arcos estructurales superiores del Hangar Espacial (amplio radio 13.5)
-        const matArco = new THREE.MeshStandardMaterial({
-            color: 0x102038,
-            metalness: 0.85,
-            roughness: 0.25,
-            emissive: 0x003366,
-            emissiveIntensity: 0.35
-        });
-        [-7.5, -1.5, 4.5].forEach(zPos => {
-            const arco = new THREE.Mesh(new THREE.TorusGeometry(13.5, 0.30, 10, 48, Math.PI), matArco);
-            arco.position.set(0, -1.4, zPos);
-            grupoHangar.add(arco);
-
-            const luzArco = new THREE.Mesh(
-                new THREE.TorusGeometry(13.15, 0.06, 8, 48, Math.PI),
-                new THREE.MeshBasicMaterial({ color: zPos === -1.5 ? 0xffb800 : 0x00e5ff })
-            );
-            luzArco.position.set(0, -1.4, zPos);
-            grupoHangar.add(luzArco);
-        });
-
-        // Haz volumétrico de luz sobre la aeronave
-        const matHaz = new THREE.MeshBasicMaterial({
-            color: 0x00e5ff,
-            transparent: true,
-            opacity: 0.06,
-            blending: THREE.AdditiveBlending,
-            depthWrite: false,
-            side: THREE.DoubleSide
-        });
-        const hazCentral = new THREE.Mesh(new THREE.ConeGeometry(5.2, 10.0, 32, 1, true), matHaz);
-        hazCentral.position.set(0.35, 3.8, 0);
-        grupoHangar.add(hazCentral);
-
-        // Balizas perimetrales bajas en los flancos laterales del hangar (sin cortar el fondo detrás del caza)
-        [-11.5, 11.5].forEach(px => {
-            [-6.0, 0.0, 6.0].forEach(pz => {
-                const pilar = new THREE.Mesh(
-                    new THREE.BoxGeometry(0.36, 2.4, 0.36),
-                    new THREE.MeshStandardMaterial({ color: 0x162946, emissive: 0x0088cc, emissiveIntensity: 0.45 })
-                );
-                pilar.position.set(px, -0.2, pz);
-                grupoHangar.add(pilar);
-            });
-        });
-
-        // Luces guía de pista en el suelo de la bahía
-        [-2.4, 2.4].forEach(lx => {
-            for (let lz = -5; lz <= 5; lz += 2.5) {
-                const baliza = new THREE.Mesh(
-                    new THREE.BoxGeometry(0.18, 0.05, 0.45),
-                    new THREE.MeshBasicMaterial({ color: lz === 0 ? 0xffb800 : 0x00e5ff })
-                );
-                baliza.position.set(lx + 0.35, -1.0, lz);
-                grupoHangar.add(baliza);
-            }
-        });
-
-        const chispasHangar = crearCampoParticulas3D(320, 14, 0xffd54f, 0.10);
-        grupoHangar.add(chispasHangar);
-
-        const grid = new THREE.GridHelper(56, 36, 0x00dcff, 0x0d2240);
-        grid.position.y = -1.48;
-        grid.material.transparent = true;
-        grid.material.opacity = 0.38;
-        grupoHangar.add(grid);
-
+        if (bahiaHangar) bahiaHangar.destruir();
+        bahiaHangar = window.HangarCondor.construir(THREE);
+        grupoHangar = bahiaHangar.grupo;
+        anilloHangar1 = bahiaHangar.anillo1;
+        anilloHangar2 = bahiaHangar.anillo2;
         actualizarNaveHangar3D('NAVE_CONDOR_X', 0x00dcff);
         scene.add(grupoHangar);
     }
@@ -2187,6 +2101,8 @@ window.Motor3D = (function () {
                 sonar: (tipo) => { if (modoEscena === 'COMBATE' && !estadoJuego.pausado) sonarEfecto(tipo); },
                 sacudir: (t) => agregarTrauma(t),
                 reducirDestellos: () => accesibilidadJuego.reducirDestellos,
+                reducirMovimiento: () => accesibilidadJuego.reducirMovimiento,
+                calidadGrafica: () => calidadGrafica,
                 factorClima: calidadGrafica === 'baja' ? 0.4 : (calidadGrafica === 'media' ? 0.7 : 1)
             });
         }
@@ -2502,7 +2418,9 @@ window.Motor3D = (function () {
             mando,
             raton: () => ({ x: ratonX, y: ratonY, disparando: ratonDisparando }),
             usarRaton: () => usarRatonVuelo,
-            intensidadSacudida: () => intensidadSacudida,
+            intensidadSacudida: () => accesibilidadJuego.reducirMovimiento ? 0 : intensidadSacudida,
+            calidadGrafica: () => calidadGrafica,
+            preferenciasVisuales: () => ({ ...accesibilidadJuego, intensidadCinematica }),
             flashDano: (v) => { estadoJuego.tiempoFlashDano = Math.min(1, v); actualizarOverlayDanoDOM(v, 1); setTimeout(() => actualizarOverlayDanoDOM(0, 1), 160); },
             actualizarBarras: (p) => {
                 const pct = (a, b) => Math.max(0, Math.min(100, Math.round((a / Math.max(1, b)) * 100)));
@@ -4397,18 +4315,24 @@ window.Motor3D = (function () {
             ajustarResolucionDinamica(dtCrudo);
         }
 
-        if (!enCalentamiento) renderer.render(scene, camera);
+        if (!enCalentamiento) {
+            if (cinematica) cinematica.renderizar(scene, camera, { modo: modoEscena, nivel: modoEscena === 'ARENA' ? opcionesPartida.nivel : nivelActivoCombate });
+            else renderer.render(scene, camera);
+        }
     }
 
     function actualizarEscenaHangar(dt, elapsed) {
+        // La reducción de movimiento mantiene un encuadre estable también en el menú.
+        if (bahiaHangar) bahiaHangar.actualizar(dt, { ...accesibilidadJuego, calidadGrafica });
+        if (accesibilidadJuego.reducirMovimiento) elapsed = 0;
         // Vista de estudio 3/4 superior-frontal centrada entre los paneles de interfaz
         const anguloShowcase = Math.sin(elapsed * 0.38) * 0.22 + 0.08;
         camera.position.set(
             Math.sin(anguloShowcase) * 8.4 + 0.15,
-            4.65 + Math.sin(elapsed * 0.70) * 0.16,
-            Math.cos(anguloShowcase) * 8.4 + 0.95
+            3.40 + Math.sin(elapsed * 0.70) * 0.10,
+            Math.cos(anguloShowcase) * 9.8 + 0.95
         );
-        camera.lookAt(0.05, 0.18, 0.0);
+        camera.lookAt(0.05, 0.5, 0.0);
 
         if (naveHangarMesh) {
             naveHangarMesh.position.y = 0.38 + Math.sin(elapsed * 2.0) * 0.10;
@@ -4458,7 +4382,7 @@ window.Motor3D = (function () {
         camEstado.lookX += (jugador.x * 0.2 + latNorm * 0.8 - camEstado.lookX) * (1 - Math.exp(-5 * dt));
 
         const trauma = Math.max(0, estadoJuego.sacudidaCamara || 0);
-        const sacudida = trauma * trauma * intensidadSacudida;
+        const sacudida = accesibilidadJuego.reducirMovimiento ? 0 : trauma * trauma * intensidadSacudida;
         estadoJuego.sacudidaCamara = Math.max(0, trauma - dt * 1.4);
         const t = elapsed;
         const nx = (Math.sin(t * 41.3) + Math.sin(t * 23.9 + 1.7) * 0.6) * 0.62 * sacudida * 1.3;
@@ -4468,12 +4392,12 @@ window.Motor3D = (function () {
         camera.position.set(camEstado.x + nx, camEstado.y + ny, camEstado.z);
         camera.lookAt(camEstado.lookX + nx * 0.4, 0.0, -10.5 + jugador.z * 0.25);
 
-        const rollObjetivo = -latNorm * 0.035 * intensidadSacudida + (jugador.tiempoManiobra > 0 ? -jugador.direccionManiobra * 0.03 : 0);
+        const rollObjetivo = accesibilidadJuego.reducirMovimiento ? 0 : -latNorm * 0.035 * intensidadSacudida + (jugador.tiempoManiobra > 0 ? -jugador.direccionManiobra * 0.03 : 0);
         camEstado.roll += (rollObjetivo - camEstado.roll) * (1 - Math.exp(-4 * dt));
         camera.rotateZ(camEstado.roll + nRoll);
 
         // FOV: se abre al avanzar o al ejecutar el tonel (sensación de velocidad sin perder visibilidad)
-        const fovObjetivo = 50 + (lonNorm < 0 ? -lonNorm * 2.5 : 0) + (jugador.tiempoManiobra > 0 ? 4.5 : 0);
+        const fovObjetivo = 50 + (accesibilidadJuego.reducirMovimiento ? 0 : (lonNorm < 0 ? -lonNorm * 2.5 : 0) + (jugador.tiempoManiobra > 0 ? 4.5 : 0));
         camEstado.fov += (fovObjetivo - camEstado.fov) * (1 - Math.exp(-5 * dt));
         if (Math.abs(camera.fov - camEstado.fov) > 0.01) {
             camera.fov = camEstado.fov;
@@ -6384,15 +6308,19 @@ window.Motor3D = (function () {
                 if (window.EntradaJuego) window.EntradaJuego.configurar(extras);
                 if (MODIFICADORES_DIFICULTAD[extras.dificultad]) dificultadActual = extras.dificultad;
                 if (typeof extras.intensidadSacudida === 'number') intensidadSacudida = Math.max(0, Math.min(1.5, extras.intensidadSacudida));
-                if (['alta', 'media', 'baja'].includes(extras.calidadGrafica) && extras.calidadGrafica !== calidadGrafica) {
+                if (typeof extras.intensidadCinematica === 'number' && Number.isFinite(extras.intensidadCinematica)) intensidadCinematica = Math.max(0, Math.min(100, extras.intensidadCinematica));
+                contrasteVisualAlto = !!extras.altoContraste;
+                if (['ultra', 'alta', 'media', 'baja'].includes(extras.calidadGrafica) && extras.calidadGrafica !== calidadGrafica) {
                     calidadGrafica = extras.calidadGrafica;
                     aplicarCalidadGrafica();
                 }
             }
+            configurarCinematica();
             if (audioSilenciado) actualizarMotorAudio(false, 0, false);
         },
         ejecutarManiobraEvasiva: () => (modoEscena === 'ARENA' ? window.Arena3D.tonel() : ejecutarManiobraEvasiva()),
         modoEscena: () => modoEscena,
+        diagnosticoVisual: () => ({ calidad: calidadGrafica, intensidad: intensidadCinematica, ...(cinematica ? cinematica.diagnostico() : {}) }),
         obtenerAvionLocal: () => ({ nave: jugador.modeloId, color: jugador.colorSkin }),
         diagnosticoRed: () => ({
             remotos: Object.keys(remotosRed).map(k => ({ nombre: remotosRed[k].nombre, nave: remotosRed[k].modeloId, rival: !!remotosRed[k].esRival, enTonel: remotosRed[k].tiempoManiobra > 0, giro: remotosRed[k].mesh ? +remotosRed[k].mesh.rotation.z.toFixed(2) : 0 })),

@@ -254,6 +254,149 @@ window.Arena3D = (function () {
         return tex;
     }
 
+    // Microdetalle procedural en GPU: ninguna textura descargada ni malla extra por fotograma.
+    const RUIDO_VISUAL = `
+        float arenaHash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+        float arenaNoise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f);
+            return mix(mix(arenaHash(i),arenaHash(i+vec2(1.0,0.0)),f.x),mix(arenaHash(i+vec2(0.0,1.0)),arenaHash(i+vec2(1.0)),f.x),f.y); }
+    `;
+
+    function materialPaisaje(m, tipo, parametros) {
+        const material = new THREE.MeshStandardMaterial(parametros);
+        material.customProgramCacheKey = () => 'condor-arena-paisaje-3-' + tipo;
+        material.onBeforeCompile = shader => {
+            shader.uniforms.arenaTiempo = m.visual.tiempo;
+            shader.uniforms.arenaDetalle = m.visual.detalle;
+            shader.uniforms.arenaSuave = m.visual.suave;
+            shader.uniforms.arenaMagma = { value: m.idBioma === 4 ? 1 : 0 };
+            shader.vertexShader = 'varying vec3 vArenaMundo; varying float vArenaPendiente;\n' + shader.vertexShader;
+            shader.vertexShader = shader.vertexShader.replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+                vec4 arenaPos=vec4(transformed,1.0);
+                #ifdef USE_INSTANCING
+                    arenaPos=instanceMatrix*arenaPos;
+                #endif
+                vArenaMundo=(modelMatrix*arenaPos).xyz;
+                vArenaPendiente=abs(normal.y);`);
+            shader.fragmentShader = 'uniform float arenaTiempo; uniform float arenaDetalle; uniform float arenaSuave; uniform float arenaMagma; varying vec3 vArenaMundo; varying float vArenaPendiente;\n' + RUIDO_VISUAL + shader.fragmentShader;
+            let color;
+            if (tipo === 'tierra') {
+                color = `float grano=arenaNoise(vArenaMundo.xz*0.16);
+                    float veta=0.5+0.5*sin(vArenaMundo.y*0.11+arenaNoise(vArenaMundo.xz*0.014)*5.0);
+                    float roca=1.0-smoothstep(0.38,0.82,vArenaPendiente);
+                    diffuseColor.rgb*=mix(0.79,1.13,grano*0.6+veta*0.4);
+                    diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(0.79,0.77,0.74),roca*0.48);
+                    if(arenaDetalle>0.5) diffuseColor.rgb*=0.94+0.12*arenaNoise(vArenaMundo.xz*0.7);`;
+            } else if (tipo === 'agua') {
+                color = `vec2 p=vArenaMundo.xz;
+                    float ola=sin(p.x*0.014+arenaTiempo*0.42)*sin(p.y*0.021-arenaTiempo*0.31);
+                    float filamento=pow(max(0.0,sin(p.x*0.05+p.y*0.037+ola*1.6)),14.0);
+                    diffuseColor.rgb=mix(diffuseColor.rgb*0.73,diffuseColor.rgb*vec3(1.1,1.5,1.5),ola*0.25+0.45);
+                    diffuseColor.rgb+=vec3(0.12,0.21,0.24)*filamento*arenaDetalle;`;
+            } else if (tipo === 'lava') {
+                color = `vec2 p=vArenaMundo.xz*0.025;
+                    float flujo=arenaNoise(p+vec2(arenaTiempo*0.035,-arenaTiempo*0.018));
+                    float grieta=1.0-smoothstep(0.025,0.16,abs(flujo-0.49));
+                    diffuseColor.rgb=mix(vec3(0.065,0.018,0.012),diffuseColor.rgb,grieta);
+                    diffuseColor.rgb*=0.8+0.2*arenaNoise(p*3.0);`;
+            } else {
+                color = `vec3 p=normalize(vArenaMundo-vec3(0.0,-6400.0,-1500.0));
+                    vec2 uv=vec2(atan(p.z,p.x),asin(clamp(p.y,-1.0,1.0)))*vec2(3.0,5.0);
+                    float costas=arenaNoise(uv*1.3)+0.32*arenaNoise(uv*3.7);
+                    float continente=smoothstep(0.64,0.71,costas);
+                    vec3 tierra=mix(vec3(0.09,0.19,0.12),vec3(0.38,0.31,0.18),arenaNoise(uv*7.0));
+                    diffuseColor.rgb=mix(diffuseColor.rgb,tierra,continente);
+                    float hielo=smoothstep(0.73,0.92,abs(p.y));
+                    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.76,0.88,0.92),hielo);
+                    float nubes=smoothstep(0.58,0.78,arenaNoise(uv*3.0+arenaTiempo*0.003));
+                    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.72,0.81,0.88),nubes*0.65);`;
+            }
+            shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + color);
+            if (tipo === 'tierra') shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+                if(arenaMagma>0.5){
+                    float cauce=sin(vArenaMundo.x*0.009+vArenaMundo.z*0.006+arenaNoise(vArenaMundo.xz*0.006)*4.0);
+                    float brasa=pow(max(0.0,1.0-abs(cauce)),14.0)*(1.0-smoothstep(90.0,300.0,vArenaMundo.y));
+                    totalEmissiveRadiance+=vec3(1.45,0.19,0.012)*brasa;
+                }`);
+            if (tipo === 'agua') shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+                normal=normalize(normal+vec3(sin(vArenaMundo.x*0.045+arenaTiempo*0.55),cos(vArenaMundo.z*0.039-arenaTiempo*0.4),0.0)*0.12*arenaDetalle);`);
+            if (tipo === 'lava') shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+                float calor=1.0-smoothstep(0.035,0.16,abs(arenaNoise(vArenaMundo.xz*0.025+vec2(arenaTiempo*0.035,-arenaTiempo*0.018))-0.49));
+                totalEmissiveRadiance*=calor*0.9+0.08;`);
+        };
+        return material;
+    }
+
+    function actualizarAtmósferaVisual(dt) {
+        if (!mundo || !mundo.visual) return;
+        const a = S.preferenciasVisuales ? S.preferenciasVisuales() : preferencias();
+        if (!a.reducirMovimiento) mundo.visual.tiempo.value += Math.min(0.1, Math.max(0, dt));
+        mundo.visual.suave.value = a.reducirDestellos ? 1 : 0;
+        mundo.visual.detalle.value = S.calidadGrafica && S.calidadGrafica() === 'baja' ? 0.35 : 1;
+    }
+
+    function crearRocaArena(bioma) {
+        // Toda la silueta permanece dentro del cilindro de colisión existente.
+        // Las capas y las caras rotas dan escala sin aumentar el número de instancias.
+        const lados = bioma === 3 ? 8 : bioma === 4 ? 7 : 13;
+        const geo = new THREE.CylinderGeometry(0.9, 0.94, 1, lados, 8);
+        geo.translate(0, 0.5, 0);
+        const a = geo.attributes.position;
+        for (let i = 0; i < a.count; i++) {
+            const x = a.getX(i), z = a.getZ(i), y = a.getY(i), r = Math.hypot(x, z);
+            if (r < 1e-6) continue;
+            const ang = Math.atan2(z, x);
+            const faceta = 0.5 + 0.5 * Math.sin(ang * 3 + bioma * 1.7 + Math.floor(y * 7) * 0.41);
+            let perfil;
+            if (bioma === 3) perfil = (1 - Math.pow(y, 2.4) * 0.61) * (0.9 + faceta * 0.1); // Agujas de hielo.
+            else if (bioma === 4) perfil = (0.96 - y * 0.08) * (0.92 + faceta * 0.08); // Basalto fracturado.
+            else if (bioma === 2) perfil = (1 - Math.pow(y, 3) * 0.42) * (0.81 + faceta * 0.19); // Agujas erosionadas.
+            else perfil = (1 - Math.pow(y, 4) * 0.37) * (0.86 + faceta * 0.14); // Tors andinos.
+            const radio = Math.min(0.935, r * perfil);
+            const cima = y > 0.99 ? 0.92 + 0.08 * (0.5 + 0.5 * Math.sin(ang * 2 + bioma)) : y;
+            a.setXYZ(i, x / r * radio, Math.max(0, Math.min(1, cima)), z / r * radio);
+        }
+        geo.computeVertexNormals();
+        return geo;
+    }
+
+    // Raycast analítico contra las envolventes: acotado a 46 columnas/70 asteroides,
+    // sin recorrer los triángulos del terreno ni producir basura cada fotograma.
+    function distanciaCamaraSegura(origen, destino, columnas, asteroides) {
+        const dx = destino.x - origen.x, dy = destino.y - origen.y, dz = destino.z - origen.z;
+        const longitud = Math.hypot(dx, dy, dz);
+        if (longitud < 0.001) return longitud;
+        let limite = 1;
+        for (const c of columnas) {
+            const ox = origen.x - c.x, oz = origen.z - c.z, radio = c.r + 2;
+            const a = dx * dx + dz * dz, b = 2 * (ox * dx + oz * dz), cc = ox * ox + oz * oz - radio * radio;
+            let entrada = 0, salida = 1;
+            if (a < 1e-9) { if (cc > 0) continue; }
+            else {
+                const discriminante = b * b - 4 * a * cc;
+                if (discriminante < 0) continue;
+                const raiz = Math.sqrt(discriminante);
+                entrada = Math.max(entrada, (-b - raiz) / (2 * a));
+                salida = Math.min(salida, (-b + raiz) / (2 * a));
+            }
+            const base = c.base === undefined ? -10000 : c.base;
+            if (Math.abs(dy) < 1e-9) { if (origen.y < base || origen.y > c.tope + 2) continue; }
+            else {
+                const t0 = (base - origen.y) / dy, t1 = (c.tope + 2 - origen.y) / dy;
+                entrada = Math.max(entrada, Math.min(t0, t1)); salida = Math.min(salida, Math.max(t0, t1));
+            }
+            if (entrada <= salida && salida >= 0 && entrada < limite) limite = Math.max(0, entrada);
+        }
+        for (const c of asteroides) {
+            const ox = origen.x - c.x, oy = origen.y - c.y, oz = origen.z - c.z;
+            const a = longitud * longitud, b = 2 * (ox * dx + oy * dy + oz * dz), radio = (c.radioVisual || c.r) + 2;
+            const discriminante = b * b - 4 * a * (ox * ox + oy * oy + oz * oz - radio * radio);
+            if (discriminante < 0) continue;
+            const entrada = (-b - Math.sqrt(discriminante)) / (2 * a), salida = (-b + Math.sqrt(discriminante)) / (2 * a);
+            if (salida >= 0 && entrada < limite) limite = Math.max(0, entrada);
+        }
+        return limite < 1 ? Math.max(0.35, longitud * limite - 1) : longitud;
+    }
+
     function construirMundo(mapa) {
         const idBioma = limitar(Math.ceil(mapa / 2), 1, 5);
         const clave = 'm' + mapa;
@@ -262,16 +405,32 @@ window.Arena3D = (function () {
         const bioma = BIOMAS[idBioma];
         const grupo = new THREE.Group();
         grupo.name = 'mundoArena';
-        const m = { grupo, bioma, idBioma, semilla: 1000 + mapa * 37, columnas: [], asteroides: [], nubes: [] };
+        const m = { grupo, bioma, idBioma, semilla: 1000 + mapa * 37, columnas: [], asteroides: [], nubes: [], visual: { tiempo: { value: 0 }, detalle: { value: 1 }, suave: { value: 0 } } };
         mundo = m; // alturaTerreno lo necesita durante la construcción
 
         // Cielo: degradado vertical
         const cieloGeo = new THREE.SphereGeometry(7000, 32, 16);
         const cieloMat = new THREE.ShaderMaterial({
             side: THREE.BackSide, depthWrite: false, fog: false,
-            uniforms: { cArriba: { value: new THREE.Color(bioma.cielo[0]) }, cHorizonte: { value: new THREE.Color(bioma.cielo[1]) } },
+            uniforms: { cArriba: { value: new THREE.Color(bioma.cielo[0]) }, cHorizonte: { value: new THREE.Color(bioma.cielo[1]) }, arenaTiempo: m.visual.tiempo, arenaDetalle: m.visual.detalle, esOrbita: { value: bioma.espacio ? 1 : 0 } },
             vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-            fragmentShader: 'uniform vec3 cArriba; uniform vec3 cHorizonte; varying vec3 vP; void main(){ float t = smoothstep(-0.05, 0.55, vP.y); gl_FragColor = vec4(mix(cHorizonte, cArriba, t), 1.0); }'
+            fragmentShader: RUIDO_VISUAL + `uniform vec3 cArriba; uniform vec3 cHorizonte; uniform float arenaTiempo; uniform float arenaDetalle; uniform float esOrbita; varying vec3 vP;
+                void main(){ vec3 d=normalize(vP); float t=smoothstep(-0.12,0.66,d.y);
+                    vec3 c=mix(cHorizonte,cArriba,t);
+                    vec3 sol=normalize(vec3(600.0,1100.0,450.0)); float ang=dot(d,sol);
+                    float disco=smoothstep(0.9992,0.99965,ang); float halo=pow(max(0.0,ang),26.0);
+                    c+=vec3(1.0,0.79,0.47)*(disco*1.35+halo*0.18);
+                    if(esOrbita<0.5){
+                        float horizonte=pow(1.0-abs(d.y),9.0); c=mix(c,cHorizonte*1.08,horizonte*0.28);
+                        vec2 p=d.xz/max(0.18,d.y+0.23)*2.1;
+                        float cirro=arenaNoise(p*2.0+vec2(arenaTiempo*0.006,0.0));
+                        if(arenaDetalle>0.5) cirro=cirro*0.7+arenaNoise(p*5.0)*0.3;
+                        float nube=smoothstep(0.58,0.82,cirro)*smoothstep(0.04,0.35,d.y)*0.28;
+                        c=mix(c,vec3(0.86,0.9,0.94),nube);
+                    } else { float galaxia=pow(max(0.0,1.0-abs(d.y*0.65+d.x*0.42-0.35)),12.0);
+                        c+=vec3(0.035,0.018,0.075)*galaxia*arenaNoise(d.xz*8.0); }
+                    gl_FragColor=vec4(c,1.0);
+                }`
         });
         const cielo = new THREE.Mesh(cieloGeo, cieloMat);
         cielo.renderOrder = -10;
@@ -302,15 +461,15 @@ window.Arena3D = (function () {
             }
             geo.setAttribute('color', new THREE.BufferAttribute(colores, 3));
             geo.computeVertexNormals();
-            const terreno = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0.02 }));
+            const terreno = new THREE.Mesh(geo, materialPaisaje(m, 'tierra', { vertexColors: true, roughness: 0.93, metalness: 0.02 }));
             terreno.receiveShadow = false;
             grupo.add(terreno);
 
             // Agua o lava
             const ag = bioma.agua;
             const matAgua = ag.lava
-                ? new THREE.MeshStandardMaterial({ color: ag.color, emissive: 0xff3a00, emissiveIntensity: 0.9, roughness: 0.6 })
-                : new THREE.MeshStandardMaterial({ color: ag.color, roughness: 0.18, metalness: 0.35, transparent: true, opacity: 0.92 });
+                ? materialPaisaje(m, 'lava', { color: ag.color, emissive: 0xff4a06, emissiveIntensity: 0.9, roughness: 0.62 })
+                : materialPaisaje(m, 'agua', { color: ag.color, roughness: 0.22, metalness: 0.42, transparent: true, opacity: 0.94 });
             const agua = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), matAgua);
             agua.rotation.x = -Math.PI / 2;
             agua.position.y = ag.y;
@@ -318,10 +477,9 @@ window.Arena3D = (function () {
             grupo.add(agua);
 
             // Columnas de roca: referencias de orientación y obstáculos para volar entre ellas
-            const geoCol = new THREE.CylinderGeometry(0.75, 1, 1, 9, 1);
-            geoCol.translate(0, 0.5, 0);
+            const geoCol = crearRocaArena(idBioma);
             const cantidad = 46;
-            const inst = new THREE.InstancedMesh(geoCol, new THREE.MeshStandardMaterial({ color: bioma.rocas, roughness: 0.9, flatShading: true }), cantidad);
+            const inst = new THREE.InstancedMesh(geoCol, materialPaisaje(m, 'tierra', { color: bioma.rocas, roughness: idBioma === 3 ? 0.36 : 0.91, metalness: idBioma === 3 ? 0.12 : 0.02, flatShading: true }), cantidad);
             const mat4 = new THREE.Matrix4(), q = new THREE.Quaternion(), esc = new THREE.Vector3(), p = new THREE.Vector3();
             for (let i = 0; i < cantidad; i++) {
                 let x, z, intentos = 0;
@@ -336,19 +494,24 @@ window.Arena3D = (function () {
                 const alto = Math.max(160, (alturaSuelo(x, z) - base) + 140 + hash2(i, 4, m.semilla) * 300);
                 p.set(x, base, z);
                 q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), hash2(i, 5, m.semilla) * 6.28);
-                esc.set(radio, alto, radio);
+                esc.set(radio, alto, radio * (0.86 + hash2(i, 17, m.semilla) * 0.13));
+                inst.setColorAt(i, new THREE.Color().setScalar(0.82 + hash2(i, 18, m.semilla) * 0.3));
                 mat4.compose(p, q, esc);
                 inst.setMatrixAt(i, mat4);
-                m.columnas.push({ x, z, r: radio * 0.95, tope: base + alto });
+                m.columnas.push({ x, z, r: radio * 0.95, base, tope: base + alto });
             }
             inst.instanceMatrix.needsUpdate = true;
+            if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
             grupo.add(inst);
         } else {
             // Órbita: planeta bajo la arena, estrellas y campo de asteroides
-            const planeta = new THREE.Mesh(new THREE.SphereGeometry(5200, 64, 32), new THREE.MeshStandardMaterial({ color: 0x1f5a9a, emissive: 0x08223a, roughness: 0.8 }));
+            const planeta = new THREE.Mesh(new THREE.SphereGeometry(5200, 64, 32), materialPaisaje(m, 'planeta', { color: 0x165b8c, emissive: 0x061326, roughness: 0.76 }));
             planeta.position.set(0, -6400, -1500);
             grupo.add(planeta);
-            const atm = new THREE.Mesh(new THREE.SphereGeometry(5420, 64, 32), new THREE.MeshBasicMaterial({ color: 0x5ab8ff, transparent: true, opacity: 0.12, side: THREE.BackSide, depthWrite: false, fog: false }));
+            const atm = new THREE.Mesh(new THREE.SphereGeometry(5420, 64, 32), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.FrontSide, blending: THREE.AdditiveBlending, fog: false,
+                vertexShader: 'varying vec3 vN; varying vec3 vVista; void main(){ vec4 p=modelViewMatrix*vec4(position,1.0); vVista=-p.xyz; vN=normalize(normalMatrix*normal); gl_Position=projectionMatrix*p; }',
+                fragmentShader: 'varying vec3 vN; varying vec3 vVista; void main(){ float borde=pow(1.0-max(0.0,dot(normalize(vN),normalize(vVista))),3.0); gl_FragColor=vec4(vec3(0.18,0.58,1.0),borde*0.46); }'
+            }));
             atm.position.copy(planeta.position);
             grupo.add(atm);
 
@@ -365,7 +528,7 @@ window.Arena3D = (function () {
 
             const cantidad = 70;
             const geoAst = new THREE.IcosahedronGeometry(1, 1);
-            const inst = new THREE.InstancedMesh(geoAst, new THREE.MeshStandardMaterial({ color: 0x4a4850, roughness: 1, metalness: 0.05, flatShading: true }), cantidad);
+            const inst = new THREE.InstancedMesh(geoAst, materialPaisaje(m, 'tierra', { color: 0x5c5963, roughness: 0.96, metalness: 0.06, flatShading: true }), cantidad);
             const mat4 = new THREE.Matrix4(), q = new THREE.Quaternion(), esc = new THREE.Vector3(), p = new THREE.Vector3(), eje = new THREE.Vector3();
             for (let i = 0; i < cantidad; i++) {
                 const ang = hash2(i, 1, m.semilla) * Math.PI * 2;
@@ -378,7 +541,7 @@ window.Arena3D = (function () {
                 esc.set(radio, radio * (0.7 + hash2(i, 9, 1) * 0.5), radio);
                 mat4.compose(p, q, esc);
                 inst.setMatrixAt(i, mat4);
-                m.asteroides.push({ x: p.x, y: p.y, z: p.z, r: radio * 0.9 });
+                m.asteroides.push({ x: p.x, y: p.y, z: p.z, r: radio * 0.9, radioVisual: Math.max(esc.x, esc.y, esc.z) });
             }
             inst.instanceMatrix.needsUpdate = true;
             grupo.add(inst);
@@ -454,7 +617,7 @@ window.Arena3D = (function () {
         const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false }));
         mesh.frustumCulled = false;
         S.scene.add(mesh);
-        return { mesh, N, puntos: [], color: new THREE.Color(color) };
+        return { mesh, N, puntos: [], color: new THREE.Color(color).lerp(new THREE.Color(0xe8f4ff), 0.58) };
     }
 
     function actualizarEstelaArena(e, centro, arriba, intensidad) {
@@ -468,7 +631,7 @@ window.Arena3D = (function () {
         const n = e.puntos.length;
         for (let i = 0; i < e.N; i++) {
             const p = e.puntos[Math.min(i, n - 1)];
-            const t = i / (e.N - 1), w = 0.4 * (1 - t), k = i * 6;
+            const t = i / (e.N - 1), w = (0.48 + intensidad * 0.9) * (1 - t), k = i * 6;
             pos[k] = p.x - p.ux * w; pos[k + 1] = p.y - p.uy * w; pos[k + 2] = p.z - p.uz * w;
             pos[k + 3] = p.x + p.ux * w; pos[k + 4] = p.y + p.uy * w; pos[k + 5] = p.z + p.uz * w;
             const br = (i < n ? (1 - t) * (1 - t) : 0) * intensidad;
@@ -2137,8 +2300,19 @@ window.Arena3D = (function () {
         if (terminado || objetivo.muerto) {
             // Vista orbital lenta sobre el lugar del derribo o del final
             const a = reducirMovimiento ? 0 : elapsed * 0.25;
-            V.obj.set(objetivo.pos.x + Math.cos(a) * 120, objetivo.pos.y + 45, objetivo.pos.z + Math.sin(a) * 120);
+            V.tmp.copy(objetivo.pos);
+            // El lugar del impacto puede estar dentro de la roca: partir de un
+            // ancla exterior permite conservar una órbita visible tras el choque.
+            mundo.columnas.forEach(c => { if (Math.hypot(c.x - V.tmp.x, c.z - V.tmp.z) < c.r + 3 && V.tmp.y < c.tope + 3) V.tmp.y = c.tope + 4; });
+            mundo.asteroides.forEach(c => {
+                const r = (c.radioVisual || c.r) + 3;
+                if (Math.hypot(c.x - V.tmp.x, c.y - V.tmp.y, c.z - V.tmp.z) < r) V.tmp.y = c.y + r + 1;
+            });
+            V.obj.set(V.tmp.x + Math.cos(a) * 120, V.tmp.y + 45, V.tmp.z + Math.sin(a) * 120);
             V.camPos.lerp(V.obj, 1 - Math.exp(-2 * dt));
+            const distancia = V.camPos.distanceTo(V.tmp);
+            const libre = distanciaCamaraSegura(V.tmp, V.camPos, mundo.columnas, mundo.asteroides);
+            if (distancia > libre && distancia > 0) V.camPos.sub(V.tmp).multiplyScalar(libre / distancia).add(V.tmp);
             cam.position.copy(V.camPos);
             cam.up.set(0, 1, 0);
             cam.lookAt(objetivo.pos);
@@ -2146,9 +2320,16 @@ window.Arena3D = (function () {
         }
         if (objetivo.tonel > 0) dist += 4;
         V.obj.copy(objetivo.pos).addScaledVector(fwd, -dist).addScaledVector(V.camUp, alto);
+        const distanciaDeseada = V.obj.distanceTo(objetivo.pos);
+        const distanciaLibre = distanciaCamaraSegura(objetivo.pos, V.obj, mundo.columnas, mundo.asteroides);
+        if (distanciaLibre < distanciaDeseada) V.obj.sub(objetivo.pos).multiplyScalar(distanciaLibre / distanciaDeseada).add(objetivo.pos);
         V.camPos.lerp(V.obj, 1 - Math.exp(-9 * dt));
-        // Sacudida por trauma (impactos, explosiones)
-        const sac = (reducirMovimiento ? 0 : trauma * trauma) * (S.intensidadSacudida ? S.intensidadSacudida() : 1);
+        // La recuperación de distancia es suave; la entrada en una roca se evita inmediatamente.
+        const distanciaActual = V.camPos.distanceTo(objetivo.pos);
+        const limiteActual = distanciaCamaraSegura(objetivo.pos, V.camPos, mundo.columnas, mundo.asteroides);
+        if (distanciaActual > limiteActual && distanciaActual > 0) V.camPos.sub(objetivo.pos).multiplyScalar(limiteActual / distanciaActual).add(objetivo.pos);
+        // Sacudida por trauma (impactos, explosiones), suprimida junto a obstáculos.
+        const sac = (reducirMovimiento || distanciaLibre < distanciaDeseada ? 0 : trauma * trauma) * (S.intensidadSacudida ? S.intensidadSacudida() : 1);
         trauma = Math.max(0, trauma - dt * 1.3);
         cam.position.set(
             V.camPos.x + Math.sin(elapsed * 41) * sac * 1.4,
@@ -2671,10 +2852,11 @@ window.Arena3D = (function () {
 
         if (!terminado) pasosFijos(dtReloj, simularPaso);
         actualizarSenales(dt);
+        actualizarAtmósferaVisual(dt);
         if (!terminado && yo && !yo.muerto && window.MusicaCondor) window.MusicaCondor.escena(yo.vida < yo.vidaMax * 0.25 ? 'peligro' : 'combate');
         actualizarCamara(dt, elapsed);
         actualizarHud(dt);
-        if (mundo.agua && mundo.bioma.agua && mundo.bioma.agua.lava) mundo.agua.material.emissiveIntensity = 0.75 + Math.sin(elapsed * 1.6) * 0.18;
+        if (mundo.agua && mundo.bioma.agua && mundo.bioma.agua.lava) mundo.agua.material.emissiveIntensity = 0.8 + (preferencias().reducirDestellos ? 0 : Math.sin(elapsed * 0.6) * 0.035);
         if (mundo.cielo) mundo.cielo.position.copy(S.camera.position);
         S.motorAudio(!terminado && yo && !yo.muerto, yo ? Math.min(1.4, yo.vel / (yo.perfil.crucero * yo.factorVel)) : 0, yo && yo.tonel > 0);
     }

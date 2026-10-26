@@ -37,6 +37,10 @@
 
     <!-- 2. MENÚ PRINCIPAL SOBRE EL HANGAR 3D -->
     <div id="capa-menu-principal" class="oculta">
+        <div class="trama-altiplano" aria-hidden="true">
+            <svg viewBox="0 0 1440 900" preserveAspectRatio="none"><g fill="none" stroke="currentColor"><path d="M0 720L180 680 280 710 420 610 630 660 800 550 980 600 1220 470 1440 540M0 746L180 706 280 736 420 636 630 686 800 576 980 626 1220 496 1440 566M0 772L180 732 280 762 420 662 630 712 800 602 980 652 1220 522 1440 592M0 798L180 758 280 788 420 688 630 738 800 628 980 678 1220 548 1440 618"/></g></svg>
+        </div>
+        <div class="hangar-manifiesto" aria-hidden="true"><span class="manifiesto-sello">Escuadrón Cóndor · Altiplano</span><span class="manifiesto-titulo">El cielo nos pertenece.</span><span class="manifiesto-linea"></span></div>
         <header class="menu-cabecera">
             <div class="marca">
                 <img src="assets/logo.png" alt="" class="marca-logo" />
@@ -73,7 +77,7 @@
         <main class="menu-cuerpo">
             <nav class="menu-nav" aria-label="Menú principal">
                 <button class="nav-principal" data-testid="jugar-ahora" onclick="InterfazJuego.continuarVuelo()">
-                    <span class="nav-principal-etiqueta">Tu próximo vuelo</span>
+                    <span class="nav-principal-etiqueta">Autorización de despegue</span>
                     <span id="menu-cta-texto" class="nav-principal-titulo">Jugar ahora</span>
                     <span id="menu-siguiente-mision" class="nav-principal-detalle">Misión 1 · Valle Sagrado</span>
                     <span class="nav-principal-icono" data-ico="jugar"></span>
@@ -111,7 +115,7 @@
 
             <aside class="panel panel-avion" aria-label="Avión equipado">
                 <div class="panel-avion-cabecera">
-                    <span class="etiqueta">Tu avión</span>
+                    <span class="etiqueta">Aeronave en servicio</span>
                     <span id="hangar-codigo-serie" class="codigo-serie">CT-01</span>
                 </div>
                 <h2 id="hangar-nombre-nave" class="panel-avion-nombre">Cóndor Dorado X</h2>
@@ -266,6 +270,8 @@
     <script src="js/musica.js"></script>
     <script src="js/entrada.js"></script>
     <script src="js/arena3d.js"></script>
+    <script src="js/cinematica.js"></script>
+    <script src="js/hangar.js"></script>
     <script src="js/motor3d.js"></script>
     <script src="js/interfaz.js"></script>
     <script>

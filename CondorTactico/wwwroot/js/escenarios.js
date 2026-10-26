@@ -190,8 +190,9 @@ window.EscenariosCombate = (function () {
             ctx.fillRect(0, 0, tam, tam);
             for (let i = 0; i < 70; i++) {
                 const x = r() * tam, y = r() * tam, w = 10 + r() * 34, h = 6 + r() * 18;
-                ctx.fillStyle = `rgba(${40 + r() * 40},${8 + r() * 10},4,${0.55 + r() * 0.35})`;
-                conEnvoltura(tam, (dx, dy) => { ctx.beginPath(); ctx.ellipse(x + dx, y + dy, w, h, r() * Math.PI, 0, Math.PI * 2); ctx.fill(); });
+                ctx.fillStyle = `rgba(${16 + r() * 16},${7 + r() * 7},10,${0.9 + r() * 0.1})`;
+                const vertices = Array.from({ length: 7 }, (_, k) => { const a=k/7*Math.PI*2; const borde=.7+r()*.3; return [Math.cos(a)*w*borde,Math.sin(a)*h*borde]; });
+                conEnvoltura(tam, (dx, dy) => { ctx.beginPath(); vertices.forEach(([px,py],k)=>k?ctx.lineTo(x+dx+px,y+dy+py):ctx.moveTo(x+dx+px,y+dy+py)); ctx.closePath();ctx.fill(); });
             }
             for (let i = 0; i < 90; i++) {
                 const x = r() * tam, y = r() * tam;
@@ -969,6 +970,152 @@ window.EscenariosCombate = (function () {
         clima.objeto.geometry.attributes.position.needsUpdate = true;
     }
 
+    // Dirección artística propia: una paleta por territorio, horizonte en planos
+    // y detalles de cercanía. No se añaden luces ni texturas externas.
+    const PALETAS_CIELO = [
+        [0x102e54, 0x638fac, 0xffd09a], [0x271b43, 0xc16c62, 0xffd49c],
+        [0x162334, 0x526779, 0xa0acb2], [0x070c25, 0x353463, 0x8d729d],
+        [0x1e497b, 0x94c6e3, 0xf0e4cc], [0x020d21, 0x174b60, 0x72b8a4],
+        [0x190e22, 0x5c2c37, 0xe49060], [0x080a13, 0x442127, 0xac5036],
+        [0x010207, 0x02050e, 0x17395b], [0x03040e, 0x211c40, 0x765c99]
+    ];
+    function crearDireccionArtistica(nivel, cfg, ctx, recursos) {
+        const grupo = new THREE.Group(); grupo.name = 'atmosfera_original_' + nivel;
+        const paleta = PALETAS_CIELO[nivel - 1] || PALETAS_CIELO[0];
+        const detalle = Math.max(0.4, Math.min(1, ctx.factorClima || 1));
+        const guardarG = g => { recursos.geometrias.push(g); return g; };
+        const guardarM = m => { recursos.materiales.push(m); return m; };
+        const cielo = new THREE.ShaderMaterial({
+            side: THREE.BackSide, depthWrite: false, fog: false,
+            uniforms: { cenit: { value: new THREE.Color(paleta[0]) }, horizonte: { value: new THREE.Color(paleta[1]) }, bruma: { value: new THREE.Color(paleta[2]) }, tiempo: { value: 0 }, nuboso: { value: [3, 4, 7, 8].includes(nivel) ? 1 : 0.28 } },
+            vertexShader: 'varying vec3 direccion; void main(){ direccion=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+            fragmentShader: `uniform vec3 cenit,horizonte,bruma; uniform float tiempo,nuboso; varying vec3 direccion;
+                void main(){ vec3 d=normalize(direccion); float h=clamp(d.y*.85+.12,0.,1.);
+                    vec3 c=mix(horizonte,cenit,smoothstep(.02,.75,h));
+                    c=mix(c,bruma,exp(-abs(d.y+.025)*15.)*${nivel>=9?'.07':'.5'});
+                    float nube=sin(d.x*18.+d.z*9.+tiempo*.025)*sin(d.z*24.-d.x*8.);
+                    float bandas=smoothstep(.25,.8,nube)*exp(-abs(d.y-.18)*7.);
+                    c=mix(c,bruma,bandas*nuboso*.16); gl_FragColor=vec4(c,1.);
+                    #include <tonemapping_fragment>
+                    #include <encodings_fragment>
+                }`
+        });
+        guardarM(cielo);
+        const boveda = new THREE.Mesh(guardarG(new THREE.SphereGeometry(245, 24, 12)), cielo);
+        boveda.position.set(0, 0, -8); boveda.renderOrder = -20; boveda.frustumCulled = false;
+        grupo.add(boveda);
+        // Tres cordilleras en profundidad. La parte central queda al fondo del
+        // campo jugable (z<-155); no cambia ninguna altura ni colisión del corredor.
+        if (nivel !== 9) {
+            const capas = detalle < 0.6 ? 2 : 3;
+            for (let capa = 0; capa < capas; capa++) {
+                const r = rng(nivel * 553 + capa * 79), vertices = [], colores = [];
+                const z = -225 + capa * 25, fondo = new THREE.Color(paleta[1]), roca = new THREE.Color(cfg.ambiente.suelo);
+                const color = roca.clone().lerp(fondo, 0.75 - capa * 0.2);
+                for (let i = 0; i < 38; i++) {
+                    const x = -190 + i * 10, siguiente = x + 10;
+                    const altura = (xx) => nivel === 10 ? -5 + ((Math.floor((xx + 200) / 22) % 3) + 1) * 7 : -4 + 15 * Math.abs(Math.sin(xx * .047 + capa * 1.7)) + 12 * Math.abs(Math.sin(xx * .093 + nivel));
+                    const y0 = altura(x), y1 = altura(siguiente);
+                    vertices.push(x,-65,z, siguiente,-65,z, x,y0,z, x,y0,z, siguiente,-65,z, siguiente,y1,z);
+                    for (let k = 0; k < 6; k++) colores.push(color.r,color.g,color.b);
+                }
+                const g = guardarG(new THREE.BufferGeometry());
+                g.setAttribute('position', new THREE.Float32BufferAttribute(vertices,3));
+                g.setAttribute('color', new THREE.Float32BufferAttribute(colores,3));
+                const mat = guardarM(new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide }));
+                const m = new THREE.Mesh(g, mat); m.name = 'horizonte_' + capa; grupo.add(m);
+            }
+        }
+        // Disco solar/lunar suavizado por un halo de densidad, no un fogonazo.
+        const c = lienzo(128), dibujo = c.getContext('2d');
+        const radial = dibujo.createRadialGradient(64,64,0,64,64,64);
+        radial.addColorStop(0,'rgba(255,250,220,1)'); radial.addColorStop(.13,'rgba(255,235,190,.95)');
+        radial.addColorStop(.2,'rgba(255,215,160,.22)'); radial.addColorStop(1,'rgba(255,200,130,0)');
+        dibujo.fillStyle=radial; dibujo.fillRect(0,0,128,128);
+        const tex = new THREE.CanvasTexture(c); recursos.texturas.push(tex);
+        if (![3,4,7,8,10].includes(nivel)) {
+            const m = guardarM(new THREE.SpriteMaterial({ map: tex, color: nivel === 6 ? 0xaad5ff : 0xffe0b0, transparent: true, opacity: .75, depthWrite: false, fog: false }));
+            const disco = new THREE.Sprite(m); disco.position.set(nivel === 2 ? -70 : 65, nivel === 2 ? 6 : 34, -180); disco.scale.set(48,48,1); grupo.add(disco);
+        }
+        if ([4,6,9,10].includes(nivel)) {
+            const r = rng(7741 + nivel), n = Math.floor((nivel >= 9 ? 240 : 100) * detalle), puntos=[];
+            for(let i=0;i<n;i++) puntos.push((r()-.5)*350, -100+r()*180, -170-r()*70);
+            const g=guardarG(new THREE.BufferGeometry()); g.setAttribute('position',new THREE.Float32BufferAttribute(puntos,3));
+            const mat=guardarM(new THREE.PointsMaterial({color:0xb9d6f5,size:nivel>=9?.8:.5,sizeAttenuation:true,transparent:true,opacity:.75,depthWrite:false,fog:false}));
+            const estrellas=new THREE.Points(g,mat); estrellas.name='estrellas_lejanas'; estrellas.userData.cantidadOriginal=n; grupo.add(estrellas);
+        }
+        // Atmósfera rasante sobre el planeta esférico: solo el borde dispersa luz.
+        if (nivel === 9) {
+            const g=guardarG(new THREE.SphereGeometry(172,48,32));
+            const m=guardarM(new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.FrontSide,
+                uniforms:{colorAtmosfera:{value:new THREE.Color(0x64bbef)}},
+                vertexShader:'varying vec3 n,v; void main(){ vec4 p=modelViewMatrix*vec4(position,1.); n=normalize(normalMatrix*normal);v=normalize(-p.xyz);gl_Position=projectionMatrix*p;}',
+                fragmentShader:'uniform vec3 colorAtmosfera;varying vec3 n,v;void main(){float borde=pow(1.-abs(dot(normalize(n),normalize(v))),3.);gl_FragColor=vec4(colorAtmosfera,borde*.36);}'
+            }));
+            const limbo=new THREE.Mesh(g,m);limbo.position.set(0,-195,-100);grupo.add(limbo);
+        }
+        return {grupo, cielo, detalle};
+    }
+
+    function agregarHitosOriginales(nivel, cfg, recursos, detalle) {
+        const grupo = new THREE.Group(); grupo.name='hitos_identidad_'+nivel;
+        const geom = g => {recursos.geometrias.push(g);return g;};
+        const mat = props => {const m=new THREE.MeshStandardMaterial(Object.assign({roughness:.78,metalness:.12},props));recursos.materiales.push(m);return m;};
+        const cajas = [], coronas = [], luces = [];
+        // La envolvente de los hitos permanece fuera de |x|<=20.5; el menor
+        // x es 27 y la semianchura máxima 4.8, incluso en sus bases.
+        const posiciones=[[-31,-44],[34,26],[-39,64],[43,-72]].slice(0,detalle<.6?2:4);
+        posiciones.forEach(([x,z],i)=>{
+            const y=cfg.elevacion?cfg.elevacion(x,z):-13;
+            if(nivel<=2){
+                // Andenes de piedra y silueta escalonada de una chakana, tallada
+                // con proporciones propias en lugar de pegar un icono plano.
+                for(let k=0;k<3;k++)cajas.push({x,y:y+k*.8,z,sx:8-k*1.6,sy:.8,sz:5-k*.9});
+                cajas.push({x,y:y+3.2,z,sx:3.2,sy:.8,sz:.7},{x,y:y+4,z,sx:1.5,sy:2.5,sz:.7});
+                coronas.push({x:x+3.8,y:y+2.2,z,sx:.16,sy:4,sz:.16});
+                luces.push({x:x+3.8,y:y+4,z,sx:1.4,sy:.65,sz:.08});
+            }else if(nivel<=4){
+                cajas.push({x,y:y+3,z,sx:2,sy:6,sz:2},{x,y:y+6.3,z,sx:4.6,sy:.65,sz:3});
+                coronas.push({x,y:y+8,z,sx:.3,sy:3,sz:.3});
+                luces.push({x,y:y+9.5,z,sx:1.6,sy:.25,sz:1.6});
+            }else if(nivel<=6){
+                coronas.push({x,y:y+5,z,sx:2,sy:10,sz:2},{x:x+2.2,y:y+2,z:z+2,sx:1.2,sy:4,sz:1.2});
+                luces.push({x,y:y+3,z:z+.8,sx:.16,sy:4.5,sz:.16});
+            }else if(nivel<=8){
+                coronas.push({x,y:y+3.5,z,sx:2.8,sy:7,sz:2.8},{x:x+3,y:y+1.8,z:z+2,sx:1.5,sy:3.6,sz:1.5});
+                luces.push({x,y:y+3.5,z:z+1.4,sx:.15,sy:4.5,sz:.15});
+            }else{
+                cajas.push({x,y:y+1,z,sx:2.5,sy:2,sz:5},{x,y:y+5,z,sx:.7,sy:8,sz:.7});
+                coronas.push({x,y:y+8,z,sx:6,sy:.3,sz:3});
+                luces.push({x:x-2.5,y:y+8,z,sx:.25,sy:.25,sz:3},{x:x+2.5,y:y+8,z,sx:.25,sy:.25,sz:3});
+            }
+        });
+        if(cajas.length)grupo.add(crearInstancias(geom(new THREE.BoxGeometry(1,1,1)),mat({color:nivel<=2?0xbca27d:(nivel>=9?0x728397:0x514b59)}),cajas,false));
+        if(coronas.length)grupo.add(crearInstancias(geom(nivel>=5&&nivel<=8?new THREE.ConeGeometry(.8,1,6):new THREE.BoxGeometry(1,1,1)),mat({color:nivel<=2?0x706653:(nivel<=6?0xa9d8e8:0x282b39),metalness:nivel>=9?.7:.15,roughness:nivel<=6?.3:.7}),coronas,false));
+        if(luces.length)grupo.add(crearInstancias(geom(new THREE.BoxGeometry(1,1,1)),mat({color:nivel<=2?0xac3b30:(nivel<=6?0x8fe5df:0xff9850),emissive:nivel<=2?0x39100b:(nivel<=6?0x23637a:0x91330b),emissiveIntensity:.55}),luces,false));
+        return grupo;
+    }
+
+    function mejorarMaterialFluido(material, agua, nivel) {
+        const lava=agua.textura==='lava', hielo=agua.textura==='hielo';
+        const tiempo={value:0}, intensidad={value:1};
+        material.onBeforeCompile=shader=>{
+            shader.uniforms.tiempoFluido=tiempo;shader.uniforms.intensidadFluido=intensidad;
+            const cabecera='uniform float tiempoFluido; uniform float intensidadFluido; varying vec3 posicionFluido;\n';
+            shader.vertexShader=cabecera+shader.vertexShader;
+            const olas=`float ondaX=position.x*.65+tiempoFluido*.8; float ondaZ=position.z*${(OMEGA*8).toFixed(9)}+tiempoFluido*1.1;`;
+            shader.vertexShader=shader.vertexShader.replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\n'+olas+`objectNormal=normalize(objectNormal+vec3(-cos(ondaX)*.09,0.,-sin(ondaZ)*.08)*intensidadFluido);`);
+            shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nposicionFluido=position;'+(hielo?'':`transformed.y+=(sin(ondaX)*.035+cos(ondaZ)*.045)*intensidadFluido;`));
+            shader.fragmentShader=cabecera+shader.fragmentShader;
+            shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+                float banda=sin(posicionFluido.x*.9+sin(posicionFluido.z*${(OMEGA*4).toFixed(9)}+tiempoFluido*.25));
+                float veta=smoothstep(.86,.995,banda*sin(posicionFluido.z*.43-posicionFluido.x*.19+tiempoFluido*.5));
+                ${lava?`diffuseColor.rgb*=.72+.28*veta; totalEmissiveRadiance*=.8+.3*veta;`:`diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.56,.76,.82),veta*.08);`}`);
+        };
+        material.customProgramCacheKey=()=> 'condor_fluido_'+(lava?'lava':(hielo?'hielo':'agua'));
+        return {tiempo,intensidad};
+    }
+
     // ------------------------------------------------------------------------
     // CONSTRUCCIÓN DE UNA INSTANCIA DE ESCENARIO
     // ------------------------------------------------------------------------
@@ -979,6 +1126,8 @@ window.EscenariosCombate = (function () {
         const grupo = new THREE.Group();
         grupo.name = 'escenario_' + nivel;
         const sectores = [];
+        const direccionArtistica = crearDireccionArtistica(nivel, cfg, ctx, recursos);
+        grupo.add(direccionArtistica.grupo);
 
         // 1. Terreno periódico compartido por los 5 sectores
         let geomTerreno = null, matTerreno = null;
@@ -1024,7 +1173,7 @@ window.EscenariosCombate = (function () {
         }
 
         // 2. Agua / lava / hielo
-        let geomAgua = null, matAgua = null, texAgua = null;
+        let geomAgua = null, matAgua = null, texAgua = null, fluidoArtistico = null;
         if (cfg.agua) {
             const a = cfg.agua;
             geomAgua = new THREE.PlaneGeometry(a.ancho, PERIODO, a.tipo === 'rio' ? 24 : 8, 96);
@@ -1041,6 +1190,7 @@ window.EscenariosCombate = (function () {
             const props = { map: texAgua, color: a.color, emissive: a.emisivo, emissiveIntensity: a.intEmisiva, metalness: a.metal, roughness: a.rugosidad, envMapIntensity: 0.6 };
             if (a.textura === 'lava') props.emissiveMap = texAgua;
             matAgua = new THREE.MeshStandardMaterial(props);
+            fluidoArtistico = mejorarMaterialFluido(matAgua, a, nivel);
             recursos.materiales.push(matAgua);
         }
 
@@ -1048,25 +1198,28 @@ window.EscenariosCombate = (function () {
         let planeta = null, nubesPlaneta = null;
         if (cfg.espacio === 'planeta') {
             const texP = texturaPlaneta('superficie');
-            texP.repeat.set(2, 2);
+            texP.repeat.set(1, 1);
             const texN = texturaPlaneta('nubes');
-            texN.repeat.set(2, 2);
+            texN.repeat.set(1, 1);
             recursos.texturas.push(texP, texN);
-            const geomP = new THREE.PlaneGeometry(900, 900);
-            geomP.rotateX(-Math.PI / 2);
+            const geomP = new THREE.SphereGeometry(170, 48, 32);
             recursos.geometrias.push(geomP);
-            const matP = new THREE.MeshStandardMaterial({ map: texP, roughness: 0.85, metalness: 0, emissive: 0x0a1a3a, emissiveIntensity: 0.4 });
-            const matN = new THREE.MeshBasicMaterial({ map: texN, transparent: true, opacity: 0.9, depthWrite: false });
+            const matP = new THREE.MeshStandardMaterial({ map: texP, color: 0x7e9ba3, roughness: 0.85, metalness: 0, emissive: 0x0a1a3a, emissiveIntensity: 0.12 });
+            const matN = new THREE.MeshBasicMaterial({ map: texN, transparent: true, opacity: 0.58, depthWrite: false });
             recursos.materiales.push(matP, matN);
             planeta = new THREE.Mesh(geomP, matP);
-            planeta.position.y = -70;
+            planeta.position.set(0, -195, -100);
+            planeta.rotation.set(0.85, 0.4, 0.25);
             nubesPlaneta = new THREE.Mesh(geomP, matN);
-            nubesPlaneta.position.y = -62;
+            nubesPlaneta.position.set(0, -195, -100);
+            nubesPlaneta.scale.setScalar(1.006);
+            nubesPlaneta.rotation.copy(planeta.rotation);
             grupo.add(planeta, nubesPlaneta);
         }
 
         // 4. Decoración (misma en cada sector: el escenario es periódico)
         const decoracion = construirDecoracion(cfg, recursos);
+        decoracion.add(agregarHitosOriginales(nivel, cfg, recursos, direccionArtistica.detalle));
 
         SECTORES_Z.forEach((z, idx) => {
             const sector = new THREE.Group();
@@ -1130,6 +1283,8 @@ window.EscenariosCombate = (function () {
             grad.addColorStop(1, 'rgba(60,255,170,0)');
             g2.fillStyle = grad;
             g2.fillRect(0, 0, 128, 128);
+            const filamentos = rng(nivel * 183);
+            for (let i = 0; i < 90; i++) { const x=filamentos()*128; g2.fillStyle='rgba(160,255,215,'+(0.04+filamentos()*.11)+')'; g2.fillRect(x,10+filamentos()*40,.4+filamentos()*.8,60+filamentos()*60); }
             const texA = new THREE.CanvasTexture(c);
             recursos.texturas.push(texA);
             const geomA = new THREE.PlaneGeometry(70, 16, 24, 1);
@@ -1185,35 +1340,54 @@ window.EscenariosCombate = (function () {
             ctx.renderizador.toneMappingExposure = a.exposicion;
         }
 
+        let ultimaCalidadArtistica = null, climaVisualPreparado = false;
         function actualizar(dt, t, desplazamiento) {
+            const opciones = window.EntradaJuego && window.EntradaJuego.configuracion ? window.EntradaJuego.configuracion() : {};
+            const reducirMovimiento = ctx.reducirMovimiento ? !!ctx.reducirMovimiento() : !!opciones.reducirMovimiento;
+            const reducirDestellos = ctx.reducirDestellos ? !!ctx.reducirDestellos() : !!opciones.reducirDestellos;
+            const tiempoVisual = reducirMovimiento ? 0 : t;
+            const calidad = ctx.calidadGrafica ? ctx.calidadGrafica() : 'alta';
+            if (calidad !== ultimaCalidadArtistica) {
+                ultimaCalidadArtistica = calidad;
+                const bajo = calidad === 'baja';
+                direccionArtistica.grupo.children.forEach(obj => {
+                    if (obj.name === 'horizonte_2') obj.visible = !bajo;
+                    if (obj.name === 'estrellas_lejanas') obj.geometry.setDrawRange(0, Math.floor(obj.userData.cantidadOriginal * (bajo ? .5 : 1)));
+                });
+            }
+            direccionArtistica.cielo.uniforms.tiempo.value = tiempoVisual;
+            if (fluidoArtistico) { fluidoArtistico.tiempo.value=tiempoVisual; fluidoArtistico.intensidad.value=reducirMovimiento?.15:1; }
             // Corriente de agua / lava
-            if (texAgua) texAgua.offset.y = (texAgua.offset.y + dt * cfg.agua.flujo) % 1;
-            if (matAgua && cfg.agua.pulso) matAgua.emissiveIntensity = cfg.agua.intEmisiva * (0.85 + 0.2 * Math.sin(t * 2.4) + estado.pulsoErupcion * 0.6);
+            if (texAgua && !reducirMovimiento) texAgua.offset.y = (texAgua.offset.y + dt * cfg.agua.flujo) % 1;
+            if (matAgua && cfg.agua.pulso && !reducirDestellos) matAgua.emissiveIntensity = cfg.agua.intEmisiva * (0.85 + 0.2 * Math.sin(t * 2.4) + estado.pulsoErupcion * 0.6);
 
             // Planeta con paralaje (las nubes viajan más rápido que la superficie)
-            if (planeta) {
+            if (planeta && !reducirMovimiento) {
                 planeta.material.map.offset.y -= desplazamiento / 900 * 0.35;
                 nubesPlaneta.material.map.offset.y -= desplazamiento / 900 * 0.6;
                 nubesPlaneta.material.map.offset.x += dt * 0.0015;
             }
 
             nubes.forEach(n => {
-                n.position.z += desplazamiento * 1.25;
+                if (!reducirMovimiento) n.position.z += desplazamiento * 1.25;
                 if (n.position.z > 40) n.position.z -= 240;
             });
 
-            recursos.fuentes.forEach(m => { m.material.opacity = 0.55 + 0.4 * Math.abs(Math.sin(t * 3.1)); });
-            recursos.alertas.forEach(m => { m.color.setHex(Math.sin(t * 5) > 0 ? 0xff2a3a : 0x4a0810); });
-            recursos.conductos.forEach(m => { m.emissiveIntensity = (cfg.emisionTrinchera ? cfg.emisionTrinchera.intensidad : 0.9) * (0.75 + 0.25 * Math.sin(t * 2.2)); });
+            recursos.fuentes.forEach(m => { m.material.opacity = reducirDestellos ? .65 : 0.65 + 0.18 * Math.sin(tiempoVisual * .8); });
+            recursos.alertas.forEach(m => { m.color.setHex(reducirDestellos ? 0x9a2838 : (Math.sin(t * 2) > 0 ? 0xb82a3a : 0x4a0810)); });
+            recursos.conductos.forEach(m => { m.emissiveIntensity = (cfg.emisionTrinchera ? cfg.emisionTrinchera.intensidad : 0.9) * (0.75 + 0.25 * Math.sin(tiempoVisual * .8)); });
 
             auroras.forEach((m, k) => {
                 const p = m.geometry.attributes.position.array, base = m.userData.base;
-                for (let i = 0; i < p.length; i += 3) p[i + 2] = base[i + 2] + Math.sin(base[i] * 0.12 + t * 0.7 + k) * 3.5;
+                for (let i = 0; i < p.length; i += 3) p[i + 2] = base[i + 2] + Math.sin(base[i] * 0.12 + tiempoVisual * 0.25 + k) * 3.5;
                 m.geometry.attributes.position.needsUpdate = true;
-                m.material.opacity = 0.42 + 0.18 * Math.sin(t * 0.5 + k * 2);
+                m.material.opacity = 0.36 + (reducirDestellos ? 0 : .08 * Math.sin(tiempoVisual * .25 + k * 2));
             });
 
-            actualizarClima(clima, dt, desplazamiento, t);
+            if (!reducirMovimiento || !climaVisualPreparado) {
+                actualizarClima(clima, reducirMovimiento ? 0 : dt, reducirMovimiento ? 0 : desplazamiento, tiempoVisual);
+                climaVisualPreparado = true;
+            }
 
             // Relámpagos: destello de toda la escena, rayo visible en los flancos y trueno con retardo
             estado.proximoRelampago -= dt;
@@ -1245,7 +1419,7 @@ window.EscenariosCombate = (function () {
             ctx.luces.ambiente.intensity = a.intHemi * (1 + estado.destello * 2.2 + estado.pulsoErupcion * 0.8);
             ctx.luces.sol.intensity = a.intSol * (1 + estado.destello * 1.4);
             if (rayo) rayo.material.opacity = estado.destello > 0.55 ? 1 : 0;
-            if (cfg.alerta) ctx.luces.ambiente.groundColor.setHex(Math.sin(t * 2.5) > 0.6 ? 0x5a0a14 : a.suelo);
+            if (cfg.alerta) ctx.luces.ambiente.groundColor.setHex(reducirDestellos ? a.suelo : (Math.sin(t * 1.1) > 0.6 ? 0x3b0b16 : a.suelo));
         }
 
         return {
