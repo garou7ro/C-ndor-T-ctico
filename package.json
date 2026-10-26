@@ -1,0 +1,16 @@
+{
+  "name": "condor-tactico-validacion",
+  "private": true,
+  "version": "5.3.1",
+  "description": "Pruebas de regresión de la interfaz y del motor real de Cóndor Táctico",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test tools/verificar-repositorio.test.cjs tools/tests/arena.test.cjs tools/tests/interfaz.test.cjs",
+    "test:browser": "node --test tools/tests/campana-regresion.cjs"
+  },
+  "devDependencies": {
+    "playwright": "1.62.1"
+  }
+}

@@ -1,7 +1,7 @@
 // ==============================================================================
 // PROYECTO: CÓNDOR TÁCTICO 3D (MOTOR WEBGL 2.0 + WEBVIEW2 GPU + RED UDP NATIVA)
 // AUTOR: garou7ro
-// VERSION: 5.3.0
+// VERSION: 5.3.1
 // ==============================================================================
 
 using System;
@@ -218,6 +218,15 @@ namespace CondorTactico.UI
                 // condor.local, y retrasaba unos 2 s la carga de la página. El juego solo sirve archivos locales.
                 ajustes.IsReputationCheckingRequired = false;
                 _vista3D.CoreWebView2.NavigationCompleted += (_, _) => MarcarArranque("Documento cargado (NavigationCompleted)");
+                _vista3D.CoreWebView2.NavigationStarting += (_, e) =>
+                {
+                    // El puente nativo solo pertenece al documento local del juego.
+                    if (!EsOrigenJuego(e.Uri)) e.Cancel = true;
+                };
+                _vista3D.CoreWebView2.NewWindowRequested += (_, e) => e.Handled = true;
+#if DEBUG
+                await _vista3D.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync("window.__CONDOR_DEBUG__ = true;");
+#endif
 
                 if (RecursosEmpaquetados.Disponibles)
                 {
@@ -310,6 +319,7 @@ namespace CondorTactico.UI
 
         private void AlRecibirMensajeDesdeMotor3D(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
         {
+            if (!EsOrigenJuego(e.Source)) return;
             try
             {
                 string json = e.TryGetWebMessageAsString();
@@ -358,16 +368,34 @@ namespace CondorTactico.UI
                         break;
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                // Ignorar mensajes malformados
+                RegistrarError("mensaje del motor", ex);
             }
+        }
+
+        private static bool EsOrigenJuego(string origen) =>
+            Uri.TryCreate(origen, UriKind.Absolute, out var uri) &&
+            uri.Scheme == Uri.UriSchemeHttps && uri.Host == "condor.local" && uri.IsDefaultPort;
+
+        private static void RegistrarError(string contexto, Exception error)
+        {
+            // No registrar el cuerpo del mensaje: puede contener contraseñas o tokens.
+            try
+            {
+                string ruta = Path.Combine(Path.GetDirectoryName(_rutaDiagnostico)!, "errores.log");
+                Directory.CreateDirectory(Path.GetDirectoryName(ruta)!);
+                if (File.Exists(ruta) && new FileInfo(ruta).Length > 1024 * 1024) File.WriteAllText(ruta, "");
+                File.AppendAllText(ruta, $"{DateTimeOffset.Now:O} {contexto}: {error.GetType().Name}{Environment.NewLine}");
+            }
+            catch { }
         }
 
         private void PublicarJson(object payload)
         {
             if (_vista3D.CoreWebView2 == null) return;
-            try { _vista3D.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(payload)); } catch { }
+            try { _vista3D.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(payload)); }
+            catch (Exception ex) { RegistrarError("publicar respuesta", ex); }
         }
 
         private void GuardarDiagnosticoArranque(JsonElement root)

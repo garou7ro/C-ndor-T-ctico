@@ -24,6 +24,59 @@ window.Arena3D = (function () {
 
     let S = null;          // servicios del motor (THREE, escena, cámara, modelos, partículas, audio...)
     let activo = false;
+    let sesion = 0;
+    const temporizadores = new Set();
+
+    function programarSesion(callback, ms) {
+        const actual = sesion;
+        const timer = setTimeout(() => {
+            temporizadores.delete(timer);
+            if (activo && actual === sesion) callback();
+        }, ms);
+        temporizadores.add(timer);
+        return timer;
+    }
+
+    function cancelarTemporizadores() {
+        sesion++;
+        temporizadores.forEach(clearTimeout);
+        temporizadores.clear();
+    }
+
+    // Solo para geometrías/materiales propiedad de este efecto, nunca los GLB compartidos.
+    function liberarObjetoPropio(objeto, liberarGeometria = true, liberarTexturas = false) {
+        if (!objeto) return;
+        if (objeto.parent) objeto.parent.remove(objeto);
+        const geometrias = new Set(), materiales = new Set();
+        objeto.traverse(o => {
+            if (liberarGeometria && o.geometry) geometrias.add(o.geometry);
+            if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => materiales.add(m));
+        });
+        geometrias.forEach(g => g.dispose());
+        const texturas = new Set();
+        if (liberarTexturas) materiales.forEach(m => Object.values(m).forEach(v => { if (v && v.isTexture) texturas.add(v); }));
+        texturas.forEach(t => t.dispose());
+        materiales.forEach(m => m.dispose());
+    }
+
+    function liberarEfecto(e) {
+        if (e.tipo === 'rayo' || e.tipo === 'singularidad') liberarObjetoPropio(e.g);
+        else if (e.tipo === 'senuelo') {
+            if (S.liberarRecursosTemporales) S.liberarRecursosTemporales(e.ref.mesh);
+            liberarObjetoPropio(e.ref.mesh, false);
+        }
+        else if (e.mesh) {
+            if (e.mesh.parent) e.mesh.parent.remove(e.mesh);
+            if (S.liberarRecursosTemporales) S.liberarRecursosTemporales(e.mesh);
+        }
+    }
+
+    function danoPorLimites(p, dt) {
+        p.danoLimites = (p.danoLimites || 0) + Math.max(0, dt) * 30;
+        const entero = Math.floor(p.danoLimites + 1e-9);
+        p.danoLimites -= entero;
+        return entero;
+    }
 
     // ------------------------------------------------------------------ Constantes
     const RADIO_ARENA = 1300;          // a partir de aquí el avión vuelve solo (antes del anillo de montañas)
@@ -445,7 +498,11 @@ window.Arena3D = (function () {
 
     function eliminarPiloto(p) {
         if (!p) return;
-        if (p.mesh && p.mesh.parent) p.mesh.parent.remove(p.mesh);
+        if (p.mesh) {
+            if (p.mesh.parent) p.mesh.parent.remove(p.mesh);
+            if (S.liberarRecursosTemporales) S.liberarRecursosTemporales(p.mesh);
+            p.mesh.children.filter(c => c !== p.mesh.userData.modelo).forEach(c => liberarObjetoPropio(c));
+        }
         (p.estelas || []).forEach(liberarEstela);
         if (p.marcadorDom) p.marcadorDom.remove();
     }
@@ -776,8 +833,8 @@ window.Arena3D = (function () {
         yo.ultimoKiller = killer || '';
         const datos = { objetivo: killer || '', dano: secuenciaMuerte };
         enviarRed('derribadoRed', datos);
-        setTimeout(() => enviarRed('derribadoRed', datos), 180);
-        setTimeout(() => enviarRed('derribadoRed', datos), 520);
+        programarSesion(() => enviarRed('derribadoRed', datos), 180);
+        programarSesion(() => enviarRed('derribadoRed', datos), 520);
         registrarBaja(cfg.nombreLocal, killer || '', secuenciaMuerte, choqueCon);
         avisar(choqueCon ? `Te estrellaste contra ${choqueCon}` : (killer ? `Te derribó ${killer}` : 'Te derribaron'), 'peligro', 2.8);
     }
@@ -803,6 +860,7 @@ window.Arena3D = (function () {
         p.vida = p.vidaMax;
         p.escudo = p.escudoMax;
         p.turbo = 1;
+        p.danoLimites = 0;
         p.muerto = false;
         p.invulnerable = SEG_INVULNERABLE;
         p.tonel = 0;
@@ -917,7 +975,7 @@ window.Arena3D = (function () {
                 continue;
             }
             if (p.tipo === 'SCORE' || p.tipo === 'END') {
-                if (cfg.esHost) continue;
+                if (cfg.esHost || p.esHost !== true) continue;
                 const m = leerMarcador(p.objetivo);
                 ultimoMarcadorRecibido = relojRed;
                 Object.keys(m.filas).forEach(n => { const e = entradaMarcador(n); e.derribos = m.filas[n].derribos; e.muertes = m.filas[n].muertes; });
@@ -1440,6 +1498,13 @@ window.Arena3D = (function () {
     // --- Salto Cuántico ------------------------------------------------------------------------
     function crearHolograma(piloto, color) {
         const holo = S.crearModelo(piloto.nave, color);
+        const anteriores = new Set();
+        holo.traverse(o => {
+            if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => {
+                if (m.userData && m.userData.temporalCondor) anteriores.add(m);
+            });
+        });
+        anteriores.forEach(m => m.dispose());
         holo.traverse(o => { if (o.isMesh) o.material = materialBrillo(color, 0.3); if (o.name === 'burbujaEscudo') o.visible = false; });
         holo.scale.setScalar(ESCALA_AVION);
         holo.position.copy(piloto.pos);
@@ -1544,7 +1609,6 @@ window.Arena3D = (function () {
                 const s = 0.5 + 0.5 * k + Math.sin(elapsed * 70) * 0.05;
                 e.g.scale.set(s, 1, s);
                 fin = e.t >= e.dur;
-                if (fin) { mundo.grupo.remove(e.g); e.g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
             } else if (e.tipo === 'singularidad') {
                 e.t += dt;
                 const ap = Math.min(1, e.t / 0.4);
@@ -1588,7 +1652,6 @@ window.Arena3D = (function () {
                 }
                 if (e.t >= e.dur) {
                     fin = true;
-                    mundo.grupo.remove(e.g);
                     S.sonarEspecial('implosion', e.nivel);
                     onda(e.centro, 0xb388ff, e.radio);
                     explosion(e.centro, 0xb388ff);
@@ -1633,7 +1696,6 @@ window.Arena3D = (function () {
                 }
                 if (!mundo.bioma.espacio && e.pos.y < alturaSuelo(e.pos.x, e.pos.z)) { chispas(e.pos, 0xffab40, 8, 3); fin = true; }
                 if (e.t > e.dur) fin = true;
-                if (fin) mundo.grupo.remove(e.mesh);
             } else if (e.tipo === 'senuelo') {
                 const s = e.ref;
                 s.t += dt;
@@ -1646,20 +1708,16 @@ window.Arena3D = (function () {
                 s.mesh.traverse(o => { if (o.isMesh && o.material) o.material.opacity = 0.3 * k * cerca; });
                 if (s.t >= s.dur) {
                     fin = true;
-                    mundo.grupo.remove(s.mesh);
                     chispas(s.pos, 0x69f0ae, 12, 4);
                     if (senueloArena === s) senueloArena = null;
                 }
             }
-            if (fin) efectosArena.splice(i, 1);
+            if (fin) { liberarEfecto(e); efectosArena.splice(i, 1); }
         }
     }
 
     function limpiarPoderesArena() {
-        efectosArena.forEach(e => {
-            const m = e.g || e.mesh || (e.ref && e.ref.mesh);
-            if (m && m.parent) m.parent.remove(m);
-        });
+        efectosArena.forEach(liberarEfecto);
         efectosArena = [];
         senueloArena = null;
         cargaArena = null;
@@ -1767,7 +1825,7 @@ window.Arena3D = (function () {
         // METEOROS no necesita preparación (se generan sobre la marcha)
         anotarRareza(id);
         const info = PC.rareza(id);
-        setTimeout(() => { if (activo && !terminado) { S.sonarEspecial('rareza'); avisar(`Fenómeno raro: ${info ? info.nombre : id}`, 'exito', 3.2); anadirFeed(`Fenómeno raro: ${info ? info.nombre : ''}`, true); } }, 3500);
+        programarSesion(() => { if (activo && !terminado) { S.sonarEspecial('rareza'); avisar(`Fenómeno raro: ${info ? info.nombre : id}`, 'exito', 3.2); anadirFeed(`Fenómeno raro: ${info ? info.nombre : ''}`, true); } }, 3500);
     }
 
     function atenuarLuces(factor, colorFondo, factorAmbiente) {
@@ -1788,7 +1846,12 @@ window.Arena3D = (function () {
     }
 
     function limpiarRarezas() {
+        if (condor && condor.mesh) {
+            if (condor.mesh.parent) condor.mesh.parent.remove(condor.mesh);
+            if (S.liberarRecursosTemporales) S.liberarRecursosTemporales(condor.mesh);
+        }
         if (rareza) {
+            liberarObjetoPropio(rareza.grupo, true, true);
             if (rareza.grupo.parent) rareza.grupo.parent.remove(rareza.grupo);
             const a = rareza.lucesAntes, L = S && S.luces;
             if (a && L) {
@@ -1814,7 +1877,11 @@ window.Arena3D = (function () {
             const v = V.tmp.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(30 + Math.random() * 70);
             S.emitirParticula(false, pos.x, pos.y, pos.z, v.x, v.y, v.z, 1.0, 5, 0.3, Math.random() < 0.7 ? 0xffd54f : 0xffffff, 0.95, 1, -4);
         }
-        if (condor && condor.mesh && condor.mesh.parent) condor.mesh.parent.remove(condor.mesh);
+        if (condor && condor.mesh) {
+            if (condor.mesh.parent) condor.mesh.parent.remove(condor.mesh);
+            if (S.liberarRecursosTemporales) S.liberarRecursosTemporales(condor.mesh);
+            condor.mesh = null;
+        }
     }
 
     function posicionCondor(t, salida) {
@@ -1871,7 +1938,7 @@ window.Arena3D = (function () {
                 if (c.userData.rayo !== undefined) {
                     c.userData.rayo -= dt;
                     c.visible = c.userData.rayo > 0 && Math.random() > 0.2;
-                    if (c.userData.rayo <= 0) { rareza.grupo.remove(c); c.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+                    if (c.userData.rayo <= 0) liberarObjetoPropio(c);
                 }
             }
         }
@@ -1900,6 +1967,7 @@ window.Arena3D = (function () {
                 if (yo && !yo.muerto && yo.pos.distanceTo(p) < 55) capturarCondor();
             } else if (t >= condor.fin && condor.mesh) {
                 rareza.grupo.remove(condor.mesh);
+                if (S.liberarRecursosTemporales) S.liberarRecursosTemporales(condor.mesh);
                 condor.mesh = null;
                 condor.capturado = true;
                 anadirFeed('El Cóndor Dorado se marchó', false);
@@ -2421,7 +2489,10 @@ window.Arena3D = (function () {
                     yo.mesh.quaternion.copy(yo.quat);
                     if (ent.disparo) dispararLocal();
                     // Daño por salir demasiado de la arena
-                    if (Math.hypot(yo.pos.x, yo.pos.z) > RADIO_ARENA + 380) recibirDano(Math.ceil(dt * 30), '');
+                    if (Math.hypot(yo.pos.x, yo.pos.z) > RADIO_ARENA + 380) {
+                        const dano = danoPorLimites(yo, dt);
+                        if (dano > 0) recibirDano(dano, '');
+                    } else yo.danoLimites = 0;
                 }
                 alertas(fuera);
                 efectosAvion(yo, dt);
@@ -2474,7 +2545,7 @@ window.Arena3D = (function () {
         // El anfitrión anuncia el resultado oficial varias veces (por si se pierde algún paquete)
         if (cfg.esHost) {
             const texto = textoMarcador(true);
-            [0, 150, 320, 520, 800].forEach(ms => setTimeout(() => enviarRed('marcadorRed', { objetivo: texto, final: true }), ms));
+            [0, 150, 320, 520, 800].forEach(ms => programarSesion(() => enviarRed('marcadorRed', { objetivo: texto, final: true }), ms));
         }
         terminado = true;
         mostrarTabla = false;
@@ -2520,13 +2591,13 @@ window.Arena3D = (function () {
             fueEspectador: false
         };
         // Breve pausa para ver el final antes del informe
-        setTimeout(() => {
-            if (!activo) return;
+        programarSesion(() => {
             if (window.InterfazJuego && window.InterfazJuego.alTerminarPartida) window.InterfazJuego.alTerminarPartida(res);
         }, 1400);
     }
 
     function detener() {
+        cancelarTemporizadores();
         if (!activo && !mundo) return;
         activo = false;
         limpiarPoderesArena();
@@ -2585,7 +2656,7 @@ window.Arena3D = (function () {
             alturaSuelo: yo ? Math.round(alturaSuelo(yo.pos.x, yo.pos.z)) : null
         }),
         // Pruebas: forzar una situación concreta
-        _pruebas: {
+        _pruebas: window.__CONDOR_DEBUG__ === true ? {
             dano: (d, a) => recibirDano(d, a),
             colocar: (x, y, z) => { if (yo) { yo.pos.set(x, y, z); } },
             alturaSuelo: (x, z) => alturaSuelo(x, z),
@@ -2609,6 +2680,6 @@ window.Arena3D = (function () {
                 let t = performance.now() / 1000;
                 for (let s = 0; s < segundos && activo; s += paso) { t += paso; actualizar(paso, t, paso); }
             }
-        }
+        } : undefined
     };
 })();

@@ -98,6 +98,9 @@ window.InterfazJuego = (function () {
     const conBaseDatos = () => !!(window.chrome && window.chrome.webview);
     let sesion = { iniciada: false, pendiente: true, cuentas: [], hayCuentas: false, rutaBaseDatos: '' };
     let compraEnCurso = false;
+    let regaloEnCurso = false;
+    let partidaActivaId = null;
+    const resultadosProcesados = new Set();
 
     const crearEstadoInicial = () => ({
         nombrePiloto: 'CÓNDOR-01',
@@ -314,16 +317,14 @@ window.InterfazJuego = (function () {
 
     const CLAVE_LOCAL = 'condor_tactico_3d_estado';
 
-    // Lo que la interfaz calcula y guarda en la cuenta. El inventario, las mejoras, el MMR y las horas
-    // de vuelo solo los modifica la base de datos (compras y resultados validados en C#).
+    // El host recibe preferencias, nunca saldos o progreso como snapshots del cliente.
     function estadoParaGuardar() {
-        const e = estado;
         return {
-            nombrePiloto: e.nombrePiloto, monedas: e.monedas, xp: e.xp, nivelMaxCampana: e.nivelMaxCampana,
-            aeronaveEquipada: e.aeronaveEquipada, skinEquipada: e.skinEquipada, poderEquipado: e.poderEquipado,
-            estrellasNivel: e.estrellasNivel, logros: e.logros, partidas: e.partidas, victorias: e.victorias,
-            bajas: e.bajas, jefes: e.jefes, comboMax: e.comboMax, ultimoDiaRecompensa: e.ultimoDiaRecompensa,
-            rachaDias: e.rachaDias, config: e.config, redPermitida: !!e.redPermitida, jugoMultijugador: !!e.jugoMultijugador
+            aeronaveEquipada: estado.aeronaveEquipada,
+            skinEquipada: estado.skinEquipada,
+            poderEquipado: estado.poderEquipado,
+            config: estado.config,
+            redPermitida: !!estado.redPermitida
         };
     }
 
@@ -363,6 +364,7 @@ window.InterfazJuego = (function () {
         estado = Object.assign(base, perfil, { red });
         estado.config = Object.assign({}, CONFIG_POR_DEFECTO, perfil.config || {});
         normalizarInventario();
+        sincronizarEquipamientoSala();
     }
 
     function cargarEstadoInicial() {
@@ -432,20 +434,27 @@ window.InterfazJuego = (function () {
                     const texto = art.categoria === 'Mejora'
                         ? `${art.nombre}: nivel ${nivelMejora(msg.id, msg.nave)}${art.porAvion ? ' en ' + nombreAvion(msg.nave) : ''}`
                         : `Compraste y equipaste ${art.nombre || 'el artículo'}`;
-                    const logrosNuevos = verificarNuevosLogros();
-                    if (logrosNuevos.length) guardarEstadoLocal();
-                    refrescarMenuPrincipal();
-                    mostrarToast(logrosNuevos.length ? `${texto} · Logro: ${logrosNuevos.join(', ')}` : texto);
+                    mostrarToast(texto);
                 } else {
                     mostrarToast(msg.mensaje || 'No se pudo completar la compra');
                 }
                 if (seccionModalActual === 'tienda') renderizarModalTienda(ultimaCategoriaTienda);
                 break;
+            case 'resultadoRegalo':
+                regaloEnCurso = false;
+                if (msg.perfil) aplicarPerfil(msg.perfil);
+                refrescarMenuPrincipal();
+                mostrarToast(msg.mensaje || (msg.ok ? `Regalo del día: +${msg.premio} monedas` : 'No se pudo reclamar el regalo'));
+                break;
             case 'resultadoPartidaRegistrado':
+                if (msg.perfil) aplicarPerfil(msg.perfil);
                 if (msg.datos) {
                     if (msg.datos.competitivo) estado.competitivo = msg.datos.competitivo;
                     if (msg.datos.historial) estado.historial = msg.datos.historial;
-                    mostrarResultadoCompetitivo(msg.datos);
+                    if (!msg.datos.partidaId || msg.datos.partidaId === partidaActivaId) {
+                        mostrarResultadoCompetitivo(msg.datos);
+                        mostrarPremiosRegistrados(msg.datos);
+                    }
                     refrescarMenuPrincipal();
                 }
                 break;
@@ -463,13 +472,18 @@ window.InterfazJuego = (function () {
                 if (msg.ok && seccionModalActual === 'ajustes') renderizarModalAjustes('cuenta');
                 break;
             case 'errorBaseDatos':
+                regaloEnCurso = false;
                 compraEnCurso = false;
                 sesion.pendiente = false;
+                refrescarMenuPrincipal();
+                const pendiente = document.getElementById('fin-monedas');
+                if (pendiente && pendiente.textContent.includes('Guardando')) pendiente.textContent = 'No se pudo guardar el resultado';
                 mostrarToast(msg.mensaje || 'Error de la base de datos');
                 console.error('[Base de datos]', msg.mensaje, msg.ruta);
                 break;
             case 'estadoRed':
                 if (!msg.red) break;
+                if (msg.red.errorConexion && msg.red.errorConexion !== estado.red.errorConexion) mostrarToast(msg.red.errorConexion);
                 estado.red = Object.assign(estado.red, msg.red);
                 actualizarListaLobbyRed();
                 actualizarIndicadoresRed();
@@ -609,7 +623,7 @@ window.InterfazJuego = (function () {
     function rangoPropio() {
         const c = estado.competitivo || {};
         if (c.rango) return c.rango;
-        const r = rangoDesdeMmr(c.mmr || 1000);
+        const r = rangoDesdeMmr(c.mmr ?? 1000);
         return { nombre: r.nombre, color: r.color, calibrando: false };
     }
 
@@ -641,8 +655,12 @@ window.InterfazJuego = (function () {
         return item ? item.color : 0x00dcff;
     }
 
+    function fechaDiaLocal(fecha = new Date()) {
+        return `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}-${String(fecha.getDate()).padStart(2, '0')}`;
+    }
+
     function regaloDisponible() {
-        return estado.ultimoDiaRecompensa !== new Date().toISOString().slice(0, 10);
+        return estado.ultimoDiaRecompensa !== fechaDiaLocal();
     }
 
     // Nivel de una mejora en un avión concreto (las mejoras son individuales por avión)
@@ -687,21 +705,40 @@ window.InterfazJuego = (function () {
     // ========================================================================
     // MENÚ PRINCIPAL Y HANGAR 3D
     // ========================================================================
+    // El hangar, la sala y el motor consumen la misma selección de equipamiento.
+    function sincronizarEquipamientoSala() {
+        if (!salaMultijugador || partidaRedEnCurso) return;
+        const yo = jugadorLocalSala();
+        if (!yo) return;
+        const color = obtenerColorSkinActual();
+        if (yo.nave === estado.aeronaveEquipada && yo.color === color) return;
+        yo.nave = estado.aeronaveEquipada;
+        yo.color = color;
+        yo.listo = false;
+        enviarPresencia();
+        if (seccionModalActual === 'multijugador') renderizarSalaEspera();
+    }
+
     function refrescarMenuPrincipal() {
+        sincronizarEquipamientoSala();
         const { niv, pct } = progresoNivel();
         document.getElementById('ui-nombre-piloto').textContent = conBaseDatos() && !sesion.iniciada ? 'Sin sesión' : estado.nombrePiloto;
         document.getElementById('ui-rango-piloto').textContent = `Nivel ${niv} · ${obtenerRangoAmigable(niv)}`;
         const elMmr = document.getElementById('ui-mmr-piloto');
         if (elMmr) {
             const r = rangoPropio();
-            elMmr.innerHTML = insigniaRangoHtml(r, r.calibrando ? 0 : (estado.competitivo.mmr || 1000));
+            elMmr.innerHTML = insigniaRangoHtml(r, r.calibrando ? 0 : (estado.competitivo.mmr ?? 1000));
             elMmr.title = r.calibrando ? `Juega ${r.partidasParaRango} partidas competitivas más para obtener tu rango` : 'Rango competitivo (MMR)';
         }
         document.getElementById('ui-barra-xp').style.width = Math.max(4, pct) + '%';
         document.getElementById('ui-monedas-top').textContent = formatoNumero(estado.monedas);
 
         const btnRegalo = document.getElementById('btn-regalo-diario');
-        if (btnRegalo) btnRegalo.classList.toggle('disponible', regaloDisponible());
+        if (btnRegalo) {
+            btnRegalo.classList.toggle('disponible', regaloDisponible());
+            btnRegalo.title = 'Se renueva a medianoche según la fecha local del equipo. La racha requiere días consecutivos.';
+            btnRegalo.disabled = regaloEnCurso || (conBaseDatos() && !sesion.iniciada);
+        }
 
         const siguiente = misionesCampana[Math.min(9, Math.max(0, estado.nivelMaxCampana - 1))];
         const elSiguiente = document.getElementById('menu-siguiente-mision');
@@ -731,7 +768,7 @@ window.InterfazJuego = (function () {
         if (window.Motor3D) {
             window.Motor3D.actualizarNaveHangar3D(estado.aeronaveEquipada, obtenerColorSkinActual());
             window.Motor3D.configurarPreferencias(
-                (estado.config.volumenEfectos || 80) / 100,
+                (estado.config.volumenEfectos ?? 80) / 100,
                 !!estado.config.audioSilenciado,
                 !!estado.config.controlRaton,
                 {
@@ -754,14 +791,24 @@ window.InterfazJuego = (function () {
     }
 
     function reclamarRecompensaDiaria() {
+        if (conBaseDatos()) {
+            if (!sesion.iniciada || regaloEnCurso) return;
+            regaloEnCurso = true;
+            enviarComandoNativo('reclamarRegaloDiario');
+            refrescarMenuPrincipal();
+            return;
+        }
         if (!regaloDisponible()) {
             sonar('click');
             mostrarToast('Ya recibiste el regalo de hoy. Vuelve mañana.');
             return;
         }
         sonar('item');
-        estado.ultimoDiaRecompensa = new Date().toISOString().slice(0, 10);
-        estado.rachaDias = (estado.rachaDias || 0) + 1;
+        const ahora = new Date();
+        const hoy = fechaDiaLocal(ahora);
+        const ayer = fechaDiaLocal(new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() - 1));
+        estado.rachaDias = estado.ultimoDiaRecompensa === ayer ? (estado.rachaDias || 0) + 1 : 1;
+        estado.ultimoDiaRecompensa = hoy;
         const premio = 200 + Math.min(300, (estado.rachaDias - 1) * 50);
         estado.monedas += premio;
         estado.xp += 100;
@@ -1036,7 +1083,7 @@ window.InterfazJuego = (function () {
             jugadores: [{
                 id: estado.nombrePiloto, nombre: estado.nombrePiloto, esLocal: true, esBot: false,
                 nave: estado.aeronaveEquipada, color: obtenerColorSkinActual(), equipo, listo: false, visto: Date.now(),
-                mmr: (estado.competitivo && estado.competitivo.mmr) || 1000
+                mmr: (estado.competitivo && estado.competitivo.mmr) ?? 1000
             }]
         }, datos);
         clearInterval(temporizadorSala);
@@ -1051,7 +1098,7 @@ window.InterfazJuego = (function () {
             color: yo.color,
             listo: !!yo.listo,
             equipo: yo.equipo,
-            mmr: (estado.competitivo && estado.competitivo.mmr) || 1000,
+            mmr: (estado.competitivo && estado.competitivo.mmr) ?? 1000,
             // El anfitrión anuncia mapa, límite de derribos y duración (mundo 3D)
             objetivo: salaMultijugador.esHost ? `MAPA=${salaMultijugador.mapa};LIM=${salaMultijugador.limiteDerribos};T=${salaMultijugador.duracionMin}` : ''
         };
@@ -1100,9 +1147,9 @@ window.InterfazJuego = (function () {
             const p = paquetes[i];
             if (!p || p.piloto === estado.nombrePiloto) continue;
 
-            if (p.tipo === 'DENIED_PASSWORD') {
+            if (['DENIED_PASSWORD', 'DENIED_NAME', 'DENIED_FULL'].includes(p.tipo)) {
                 sonar('peligro');
-                salirDeSala('Contraseña incorrecta: el anfitrión rechazó la conexión');
+                salirDeSala(p.tipo === 'DENIED_FULL' ? 'La sala está llena. Elige otra sala.' : p.tipo === 'DENIED_NAME' ? 'Ese nombre de piloto ya está en uso en la sala. Cámbialo en Ajustes.' : 'Contraseña incorrecta: el anfitrión rechazó la conexión');
                 if (seccionModalActual === 'multijugador') renderizarModalMultijugador('codigo');
                 return;
             }
@@ -1130,7 +1177,7 @@ window.InterfazJuego = (function () {
                 continue;
             }
             if (p.tipo === 'START') {
-                if (!salaMultijugador.esHost && !salaEnCombate()) {
+                if (!salaMultijugador.esHost && p.esHost === true && !salaEnCombate()) {
                     if (p.objetivo && p.objetivo.startsWith('MAPA=')) leerOpcionesAnfitrion(p.objetivo);
                     mostrarToast(salaMultijugador.votosRevancha ? '¡Revancha! Despegando…' : 'El anfitrión inició la partida');
                     lanzarPartidaMultijugador();
@@ -1185,7 +1232,7 @@ window.InterfazJuego = (function () {
             j.visto = ahora;
             if (p.ping) j.ping = p.ping;
             if (p.mmr) { if (j.mmr !== p.mmr) huboCambio = true; j.mmr = p.mmr; }
-            if (!salaMultijugador.esHost && p.objetivo && p.objetivo.startsWith('MAPA=')) {
+            if (!salaMultijugador.esHost && p.esHost === true && p.objetivo && p.objetivo.startsWith('MAPA=')) {
                 j.esHost = true;
                 if (leerOpcionesAnfitrion(p.objetivo)) huboCambio = true;
             }
@@ -1411,7 +1458,7 @@ window.InterfazJuego = (function () {
                 </div>
                 <span class="slot-nombre">${ico(j.esBot ? 'objetivo' : 'usuario')}<span class="slot-nombre-texto">${escapar(j.nombre)}</span>${j.esLocal ? '<small>Tú</small>' : ''}${j.esBot ? '<small>IA</small>' : ''}${j.esHost || (j.esLocal && sala.esHost) ? '<small>Anfitrión</small>' : ''}</span>
                 <span class="slot-detalle"><span class="muestra-mini" style="background:${colorCss(j.color)}"></span>${escapar(nombreAvion(j.nave))}</span>
-                ${j.esBot ? '<span class="slot-rango"><span class="insignia" title="Las partidas con IA no cuentan para el MMR">IA de práctica</span></span>' : `<span class="slot-rango">${insigniaRangoHtml(j.esLocal ? rangoPropio() : rangoDesdeMmr(j.mmr || 1000), j.mmr || 1000)}</span>`}
+                ${j.esBot ? '<span class="slot-rango"><span class="insignia" title="Las partidas con IA no cuentan para el MMR">IA de práctica</span></span>' : `<span class="slot-rango">${insigniaRangoHtml(j.esLocal ? rangoPropio() : rangoDesdeMmr(j.mmr ?? 1000), j.mmr ?? 1000)}</span>`}
                 ${j.esBot ? '' : `<span class="slot-ping"><span data-ping-de="${escapar(j.nombre)}" class="ping ${j.esHost || (j.esLocal && sala.esHost) ? 'anfitrion' : clasePing(pingDe(j))}">${textoPing(j)}</span></span>`}
                 ${j.esBot && sala.esHost ? `<button class="boton fantasma pequeno" data-quitar="${escapar(j.id)}">${ico('cerrar')}<span>Quitar</span></button>` : ''}
             </div>`;
@@ -1544,7 +1591,7 @@ window.InterfazJuego = (function () {
         const coop = sala.modalidad === 'Multijugador_Cooperativo';
         const ffa = sala.modalidad === 'Multijugador_Deathmatch';
         const pilotos = {};
-        humanosRemotos().forEach(j => { pilotos[j.nombre] = { nave: j.nave, color: j.color, equipo: j.equipo, mmr: j.mmr || 1000 }; });
+        humanosRemotos().forEach(j => { pilotos[j.nombre] = { nave: j.nave, color: j.color, equipo: j.equipo, mmr: j.mmr ?? 1000 }; });
         const datosBot = (b) => ({ nombre: b.nombre, nave: b.nave, color: b.color, equipo: b.equipo });
         // Competitiva: solo humanos (con IA es práctica y no mueve el MMR)
         sala.clasificatoria = bots.length === 0 && humanosRemotos().length > 0 && esModoCompetitivo(sala.modalidad);
@@ -1556,8 +1603,9 @@ window.InterfazJuego = (function () {
                 aliadosIA: (coop ? bots : (ffa ? [] : bots.filter(b => b.equipo === yo.equipo))).map(datosBot),
                 // Mundo 3D: el anfitrión lleva el marcador oficial y decide el final
                 esHost: !!sala.esHost,
+                nombreHost: sala.esHost ? estado.nombrePiloto : (sala.jugadores.find(j => j.esHost) || {}).nombre,
                 nombreLocal: estado.nombrePiloto,
-                mmrLocal: (estado.competitivo && estado.competitivo.mmr) || 1000,
+                mmrLocal: (estado.competitivo && estado.competitivo.mmr) ?? 1000,
                 limiteDerribos: sala.limiteDerribos || 10,
                 duracionSeg: (sala.duracionMin || 5) * 60,
                 invertirCabeceo: !!estado.config.invertirCabeceo,
@@ -1970,7 +2018,7 @@ window.InterfazJuego = (function () {
     function renderizarCompetitivo(cuerpo) {
         const c = estado.competitivo || {};
         const r = rangoPropio();
-        const mmr = c.mmr || 1000;
+        const mmr = c.mmr ?? 1000;
         const pct = r.mmrSiguiente > 0 ? Math.max(0, Math.min(100, ((mmr - r.mmrMinimo) / Math.max(1, r.mmrSiguiente - r.mmrMinimo)) * 100)) : 100;
         const pc = c.partidasClasificatorias || 0;
         const tasa = pc > 0 ? Math.round(((c.victoriasClasificatorias || 0) / pc) * 100) : 0;
@@ -2164,6 +2212,7 @@ window.InterfazJuego = (function () {
             seccionModalActual = null;
             document.getElementById('contenedor-modal').classList.add('oculta');
         }
+        partidaActivaId = crypto.randomUUID();
         ultimaConfigPartida = { modalidad, nivel, extra };
 
         document.getElementById('capa-menu-principal').classList.add('oculta');
@@ -2174,6 +2223,7 @@ window.InterfazJuego = (function () {
         window.Motor3D.iniciarPartida3D({
             modalidad: modalidad,
             nivel: nivel,
+            forzarJefe: !!(extra && extra.forzarJefe),
             modeloId: estado.aeronaveEquipada,
             colorSkin: obtenerColorSkinActual(),
             vidaMax: s.vida,
@@ -2280,13 +2330,18 @@ window.InterfazJuego = (function () {
     }
 
     function alTerminarPartida(res) {
-        estado.partidas++;
-        if (res.victoria) estado.victorias++;
-        estado.bajas += res.bajas;
-        if (res.jefeDerrotado) estado.jefes++;
-        if (res.comboMax > estado.comboMax) estado.comboMax = res.comboMax;
-        if (res.modalidad && res.modalidad.startsWith('Multijugador') && !estado.logros.includes('LOGRO_MULTIJUGADOR')) estado.jugoMultijugador = true;
+        if (!partidaActivaId || resultadosProcesados.has(partidaActivaId)) return;
+        resultadosProcesados.add(partidaActivaId);
+        const nativo = conBaseDatos();
+        if (!nativo) {
+            estado.partidas++;
+            if (res.victoria) estado.victorias++;
+            estado.bajas += res.bajas;
+            if (res.jefeDerrotado) estado.jefes++;
+            if (res.comboMax > estado.comboMax) estado.comboMax = res.comboMax;
+            if (res.modalidad && res.modalidad.startsWith('Multijugador') && !estado.logros.includes('LOGRO_MULTIJUGADOR')) estado.jugoMultijugador = true;
 
+        }
         const bonoEco = 1 + (estado.mejoras.MEJORA_ECONOMIA || 0) * 0.2;
         const misionInfo = misionesCampana[res.nivelCampana - 1] || misionesCampana[0];
         const esMulti = !!(res.modalidad && res.modalidad.startsWith('Multijugador'));
@@ -2296,21 +2351,24 @@ window.InterfazJuego = (function () {
         // Experiencia por resultado + por tiempo de vuelo (8 XP por minuto): jugar más sube de nivel
         const xpVuelo = Math.floor(Math.max(0, res.tiempoMisionSegundos || 0) / 60) * 8;
         const xpGanada = Math.round(((res.victoria ? 180 : 50) + xpVuelo) * bonoEco);
-        estado.monedas += monedasGanadas;
-        estado.xp += xpGanada;
+        let rarezasNuevas = [], nuevosLogros = [];
+        if (!nativo) {
+            estado.monedas += monedasGanadas;
+            estado.xp += xpGanada;
 
-        if (res.victoria && res.modalidad === 'CampanaCasual') {
-            if (res.nivelCampana >= estado.nivelMaxCampana && res.nivelCampana < 10) estado.nivelMaxCampana = res.nivelCampana + 1;
-            const prevEst = estado.estrellasNivel[res.nivelCampana] || 0;
-            if (res.estrellas > prevEst) estado.estrellasNivel[res.nivelCampana] = res.estrellas;
+            if (res.victoria && res.modalidad === 'CampanaCasual') {
+                if (res.nivelCampana >= estado.nivelMaxCampana && res.nivelCampana < 10) estado.nivelMaxCampana = res.nivelCampana + 1;
+                const prevEst = estado.estrellasNivel[res.nivelCampana] || 0;
+                if (res.estrellas > prevEst) estado.estrellasNivel[res.nivelCampana] = res.estrellas;
+            }
+
+            if (res.cargasMaximas > 0) estado.cargaMaximaLograda = true;
+            rarezasNuevas = procesarRarezas(res.rarezas);
+            nuevosLogros = verificarNuevosLogros();
+            guardarEstadoLocal();
         }
-
-        if (res.cargasMaximas > 0) estado.cargaMaximaLograda = true;
-        const rarezasNuevas = procesarRarezas(res.rarezas);
-        const nuevosLogros = verificarNuevosLogros();
-        guardarEstadoLocal();
         enviarComandoNativo('registrarResultadoPartida', Object.assign({}, res, {
-            monedasGanadas, xpGanada, nave: estado.aeronaveEquipada,
+            partidaId: partidaActivaId, nave: estado.aeronaveEquipada,
             competitivo: datosCompetitivos(res)
         }));
 
@@ -2357,8 +2415,8 @@ window.InterfazJuego = (function () {
                     <div class="dato-grande"><span>Tiempo</span><strong>${tiempo}</strong></div>
                 </div>
                 <div class="recompensas">
-                    <span class="recompensa">${ico('moneda')}+${formatoNumero(monedasGanadas)}</span>
-                    <span class="recompensa xp">${ico('progreso')}+${xpGanada} XP${xpVuelo > 0 ? ` <small>(${xpVuelo} por tiempo de vuelo)</small>` : ''}</span>
+                    <span id="fin-monedas" class="recompensa">${ico('moneda')}${nativo ? 'Guardando…' : '+' + formatoNumero(monedasGanadas)}</span>
+                    <span id="fin-xp" class="recompensa xp">${ico('progreso')}${nativo ? 'Guardando…' : '+' + xpGanada + ' XP'}</span>
                     ${esModoCompetitivo(res.modalidad) ? `<span id="fin-competitivo" class="recompensa mmr">${salaMultijugador && salaMultijugador.clasificatoria ? (conBaseDatos() ? 'Calculando MMR…' : 'MMR: solo en el juego nativo') : 'Práctica: no cuenta para el MMR'}</span>` : ''}
                 </div>
                 <div id="fin-medallas"></div>
@@ -2429,20 +2487,28 @@ window.InterfazJuego = (function () {
         const datos = { clasificatoria: !!(sala && sala.clasificatoria), derribos: res.bajas || 0, muertes: res.muertes || 0, empate: !!res.empate, aliados: [], rivales: [] };
         if (res.modalidad === 'Multijugador_Deathmatch' && Array.isArray(res.tabla)) {
             datos.posicion = res.posicion || 1;
-            datos.tabla = res.tabla.filter(f => !f.esLocal && !f.esBot).map(f => ({ mmr: f.mmr || 1000, posicion: f.posicion }));
+            datos.tabla = res.tabla.filter(f => !f.esLocal && !f.esBot).map(f => ({ mmr: f.mmr ?? 1000, posicion: f.posicion }));
             if (res.tabla.some(f => f.esBot)) datos.clasificatoria = false;
             return datos;
         }
         if (sala) {
             const yo = jugadorLocalSala() || {};
             sala.jugadores.filter(j => !j.esLocal && !j.esBot).forEach(j => {
-                (j.equipo === yo.equipo ? datos.aliados : datos.rivales).push(j.mmr || 1000);
+                (j.equipo === yo.equipo ? datos.aliados : datos.rivales).push(j.mmr ?? 1000);
             });
             // Rivales que ya salieron de la sala: se usa el MMR anunciado al empezar
             if (datos.rivales.length === 0 && res.mmrRivales) datos.rivales = res.mmrRivales;
         }
         if (Array.isArray(res.tabla) && res.tabla.some(f => f.esBot)) datos.clasificatoria = false;
         return datos;
+    }
+
+    function mostrarPremiosRegistrados(d) {
+        const moneda = document.getElementById('fin-monedas'), xp = document.getElementById('fin-xp');
+        if (moneda) moneda.textContent = `+${formatoNumero(d.monedasGanadas || 0)} monedas`;
+        if (xp) xp.textContent = `+${d.xpGanada || 0} XP`;
+        const premios = [].concat(d.nuevosLogros || [], (d.rarezasNuevas || []).map(r => `${r.nombre}: +${r.premio}`));
+        if (premios.length) mostrarToast(premios.join(' · '));
     }
 
     function mostrarResultadoCompetitivo(d) {
@@ -2554,8 +2620,8 @@ window.InterfazJuego = (function () {
         alternarPantallaCompleta,
         obtenerPoderEquipado: () => estado.poderEquipado,
         obtenerNombrePiloto: () => (estado && estado.nombrePiloto) ? estado.nombrePiloto : 'PILOTO',
-        relanzarMisionActual: function (forzarNivel) {
-            lanzarPartida(ultimaConfigPartida.modalidad, forzarNivel || ultimaConfigPartida.nivel, ultimaConfigPartida.extra);
+        relanzarMisionActual: function (forzarNivel, opciones) {
+            lanzarPartida(ultimaConfigPartida.modalidad, forzarNivel || ultimaConfigPartida.nivel, Object.assign({}, ultimaConfigPartida.extra, opciones));
         },
         enviarEstadoRed: function (x, z, vida, disparo, extra) {
             if (!salaMultijugador || !esPartidaMultijugador() || !partidaRedEnCurso) return;
@@ -2571,15 +2637,15 @@ window.InterfazJuego = (function () {
                 x: +d.x.toFixed(1), y: +d.y.toFixed(1), z: +d.z.toFixed(1),
                 qx: +d.qx.toFixed(3), qy: +d.qy.toFixed(3), qz: +d.qz.toFixed(3), qw: +d.qw.toFixed(3),
                 vel: +d.vel.toFixed(1), vida: d.vida, disparo: !!d.disparo, dano: d.rafaga || 0, angulo: d.maniobra || 0,
-                nave: yo.nave, color: yo.color, mmr: (estado.competitivo && estado.competitivo.mmr) || 1000
+                nave: yo.nave, color: yo.color, mmr: (estado.competitivo && estado.competitivo.mmr) ?? 1000
             });
         },
         enviarAccionRed: function (accion, datos) {
             if (!salaMultijugador || !esPartidaMultijugador()) return;
-            if (!['impactoRed', 'derribadoRed', 'enemigoDerribadoRed', 'espectadorRed', 'marcadorRed'].includes(accion)) return;
+            if (!['impactoRed', 'derribadoRed', 'enemigoDerribadoRed', 'espectadorRed', 'marcadorRed', 'estadoCooperativoRed'].includes(accion)) return;
             enviarComandoNativo(accion, Object.assign({}, presenciaLocal(), datos || {}));
         },
-        obtenerJugadoresSala: () => salaMultijugador ? salaMultijugador.jugadores.map(j => ({ nombre: j.nombre, nave: j.nave, color: j.color, equipo: j.equipo, mmr: j.mmr || 1000, esBot: !!j.esBot, esLocal: !!j.esLocal })) : [],
+        obtenerJugadoresSala: () => salaMultijugador ? salaMultijugador.jugadores.map(j => ({ nombre: j.nombre, nave: j.nave, color: j.color, equipo: j.equipo, mmr: j.mmr ?? 1000, esBot: !!j.esBot, esLocal: !!j.esLocal })) : [],
         cerrarSesion,
         salirDelJuego: function () {
             salirDeSala();

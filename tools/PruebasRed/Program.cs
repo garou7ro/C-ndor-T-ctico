@@ -1,0 +1,107 @@
+using CondorTactico;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
+
+static class Pruebas
+{
+    static int total;
+    static void Exigir(bool ok, string nombre) { if (!ok) throw new Exception(nombre); Console.WriteLine("OK " + nombre); total++; }
+    static PaqueteRedAeronave Paquete(string tipo, string id = "CLIENTE") => new() { TipoMensaje = tipo, IdAeronave = id, NombrePiloto = id, Vida = 100, Equipo = 2, Qw = 1 };
+    static List<PaqueteRedAeronave> Extraer(GestorRedClienteServidor red) { var l = new List<PaqueteRedAeronave>(); red.ExtraerPaquetesRecibidos(l); return l; }
+    static async Task<List<PaqueteRedAeronave>> Esperar(GestorRedClienteServidor red, string tipo)
+    {
+        var resultado = new List<PaqueteRedAeronave>();
+        for (int i = 0; i < 60; i++) { resultado.AddRange(Extraer(red)); if (resultado.Any(p => p.TipoMensaje == tipo)) return resultado; await Task.Delay(50); }
+        throw new Exception("Timeout esperando " + tipo);
+    }
+    public static async Task Main()
+    {
+        using var reserva = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        int puerto = ((IPEndPoint)reserva.Client.LocalEndPoint!).Port; reserva.Close();
+        using var host = new GestorRedClienteServidor { IdPilotoLocal = "HOST", PasswordSala = "clave", ModalidadMultijugador = ModalidadPartida.Multijugador_Deathmatch };
+        host.IniciarArquitectura(ModoRedJuego.Servidor_Host_Online, "127.0.0.1", puerto);
+        using var ajeno = new UdpClient(0);
+        await ajeno.SendAsync(Encoding.UTF8.GetBytes(Paquete("START", "HOST").Serializar()), new IPEndPoint(IPAddress.Loopback, puerto));
+        await Task.Delay(100); Exigir(Extraer(host).Count == 0, "datagrama sin autenticar no suplanta host");
+        var mal = Paquete("STATE").Serializar().Split('|'); mal[4] = "NaN";
+        Exigir(!PaqueteRedAeronave.IntentarDeserializar(string.Join('|', mal), out _), "NaN rechazado");
+        mal[4] = "Infinity"; Exigir(!PaqueteRedAeronave.IntentarDeserializar(string.Join('|', mal), out _), "Infinity rechazado antes de clamp");
+        mal[4] = "-Infinity"; Exigir(!PaqueteRedAeronave.IntentarDeserializar(string.Join('|', mal), out _), "-Infinity rechazado antes de clamp");
+        var grande = Paquete("SCORE"); grande.Objetivo = string.Join(';', Enumerable.Range(1, 8).Select(i => Uri.EscapeDataString("ÁÉÍÓÚÑáéíóúñ" + i.ToString("D4")) + ":12:3"));
+        Exigir(PaqueteRedAeronave.IntentarDeserializar(grande.Serializar(), out var leido) && grande.Objetivo == leido.Objetivo, "marcador Unicode completo");
+        using var proxy = new Proxy(puerto);
+        using var cliente = new GestorRedClienteServidor { IdPilotoLocal = "CLIENTE" };
+        cliente.IniciarArquitectura(ModoRedJuego.Cliente_Remoto_Online, "127.0.0.1", proxy.Puerto);
+        proxy.PerderWelcome = true;
+        var join = Paquete("JOIN", "CLIENTE:::PASS=clave"); join.NombrePiloto = "CLIENTE"; cliente.TransmitirPaquete(join);
+        Exigir((await Esperar(host, "JOIN")).Any(p => p.NombrePiloto == "CLIENTE" && !p.EsHost), "handshake privado válido");
+        await Task.Delay(600);
+        Exigir(proxy.WelcomePerdido, "handshake recupera WELCOME perdido");
+        host.EnviarMensajeControl("LOBBY", "HOST", "HOST", TipoAeronave.F35_Lightning_II);
+        Exigir((await Esperar(cliente, "LOBBY")).Any(p => p.EsHost), "control host usa socket servidor y marca autoridad");
+        proxy.PerderStart = true;
+        host.EnviarMensajeControl("START", "HOST", "HOST", TipoAeronave.F35_Lightning_II);
+        Exigir((await Esperar(cliente, "START")).Count(p => p.TipoMensaje == "START") == 1 && proxy.StartPerdido, "START recuperado tras pérdida UDP");
+        proxy.DuplicarHit = true;
+        cliente.EnviarMensajeControl("HIT", "CLIENTE", "CLIENTE", TipoAeronave.F35_Lightning_II, objetivo: "HOST", dano: 20);
+        var hits = await Esperar(host, "HIT"); await Task.Delay(350); hits.AddRange(Extraer(host));
+        Exigir(hits.Count(p => p.TipoMensaje == "HIT") == 1, "HIT duplicado se aplica una vez");
+        Exigir(cliente.LatenciaRttMs >= 0, "RTT procede de ACK autenticado");
+        cliente.EnviarMensajeControl("END", "HOST", "HOST", TipoAeronave.F35_Lightning_II);
+        await Task.Delay(150); Exigir(!Extraer(host).Any(p => p.TipoMensaje == "END"), "invitado no emite END");
+        using var duplicado = new GestorRedClienteServidor { IdPilotoLocal = "CLIENTE" };
+        duplicado.IniciarArquitectura(ModoRedJuego.Cliente_Remoto_Online, "127.0.0.1", puerto); duplicado.TransmitirPaquete(join);
+        Exigir((await Esperar(duplicado, "DENIED_NAME")).Any(), "nombre repetido rechazado sin secuestrar endpoint");
+        host.EnviarMensajeControl("END", "HOST", "HOST", TipoAeronave.F35_Lightning_II);
+        await Esperar(cliente, "END");
+        host.EnviarMensajeControl("START", "HOST", "HOST", TipoAeronave.F35_Lightning_II);
+        await Esperar(cliente, "START");
+        // Dejar FIN pendiente en la cola; START de revancha debe eliminarlo antes del próximo tic UI.
+        host.EnviarMensajeControl("COOPFIN", "HOST", "HOST", TipoAeronave.F35_Lightning_II, objetivo: "{fin:true}");
+        await Task.Delay(150);
+        host.EnviarMensajeControl("START", "HOST", "HOST", TipoAeronave.F35_Lightning_II);
+        await Task.Delay(150);
+        var loteNuevaRonda = await Esperar(cliente, "START");
+        Exigir(!loteNuevaRonda.Any(p => p.TipoMensaje == "COOPFIN") && loteNuevaRonda.All(p => p.Ronda == 3), "lote de revancha purga final cooperativo anterior");
+        await proxy.RepetirEnd(); await Task.Delay(150);
+        Exigir(!Extraer(cliente).Any(p => p.TipoMensaje == "END"), "END de ronda anterior rechazado");
+        host.EnviarMensajeControl("LOBBY", "HOST", "HOST", TipoAeronave.F35_Lightning_II);
+        await Task.Delay(100); cliente.Detener();
+        Exigir(Extraer(cliente).Count == 0, "cierre vacía cola de sesión");
+        Console.WriteLine($"{total} comprobaciones de red aprobadas");
+    }
+    sealed class Proxy : IDisposable
+    {
+        readonly UdpClient socket = new(new IPEndPoint(IPAddress.Loopback, 0));
+        readonly IPEndPoint servidor;
+        IPEndPoint? cliente;
+        readonly CancellationTokenSource cts = new();
+        readonly Task bucle;
+        byte[]? end;
+        public bool PerderStart, StartPerdido, DuplicarHit, PerderWelcome, WelcomePerdido;
+        public int Puerto => ((IPEndPoint)socket.Client.LocalEndPoint!).Port;
+        public Proxy(int puerto) { servidor = new(IPAddress.Loopback, puerto); bucle = Bucle(); }
+        async Task Bucle()
+        {
+            try { while (!cts.IsCancellationRequested)
+            {
+                var r = await socket.ReceiveAsync(cts.Token);
+                bool desdeHost = r.RemoteEndPoint.Equals(servidor);
+                if (!desdeHost) cliente = r.RemoteEndPoint;
+                if (cliente == null) continue;
+                using var doc = JsonDocument.Parse(r.Buffer);
+                if (desdeHost && PerderWelcome && doc.RootElement.GetProperty("Tipo").GetString() == "WELCOME") { PerderWelcome = false; WelcomePerdido = true; continue; }
+                string dato = doc.RootElement.TryGetProperty("Dato", out var d) ? d.GetString() ?? "" : "";
+                if (desdeHost && dato.StartsWith("END|")) end = r.Buffer;
+                if (desdeHost && PerderStart && dato.StartsWith("START|")) { PerderStart = false; StartPerdido = true; continue; }
+                var destino = desdeHost ? cliente : servidor;
+                await socket.SendAsync(r.Buffer, destino);
+                if (!desdeHost && DuplicarHit && dato.StartsWith("HIT|")) await socket.SendAsync(r.Buffer, destino);
+            }} catch (OperationCanceledException) { } catch (ObjectDisposedException) { }
+        }
+        public async Task RepetirEnd() { if (end != null && cliente != null) await socket.SendAsync(end, cliente); }
+        public void Dispose() { cts.Cancel(); socket.Dispose(); try { bucle.Wait(1000); } catch { } cts.Dispose(); }
+    }
+}

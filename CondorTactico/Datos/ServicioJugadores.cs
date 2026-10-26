@@ -5,8 +5,8 @@
 //   · El servidor (C#) es dueño de: cuentas y contraseñas, inventario, mejoras
 //     por avión, compras (valida precio y saldo en una transacción), MMR, horas de
 //     vuelo e historial de partidas.
-//   · La interfaz calcula las recompensas de cada partida (monedas, XP, estrellas,
-//     logros) y las envía con "guardarEstado"; aquí se validan y se guardan.
+//   · La interfaz informa del resultado; C# calcula monedas, XP y logros en una
+//     transacción idempotente. guardarEstado solo acepta preferencias y equipo.
 // ==============================================================================
 
 using System;
@@ -30,8 +30,9 @@ namespace CondorTactico.Datos
         private static readonly Regex PatronUsuario = new(@"^[A-Za-z0-9_.\-]{3,20}$", RegexOptions.Compiled);
 
         private readonly BaseDatosJuego _bd;
+        private readonly TimeProvider _reloj;
 
-        public ServicioJugadores(BaseDatosJuego bd) { _bd = bd; }
+        public ServicioJugadores(BaseDatosJuego bd, TimeProvider? reloj = null) { _bd = bd; _reloj = reloj ?? TimeProvider.System; }
 
         // ======================================================================
         // CUENTAS
@@ -64,13 +65,14 @@ namespace CondorTactico.Datos
                 return ResultadoOperacion.Error("Ese nombre de piloto ya está en uso. Elige otro.", "piloto");
 
             // El progreso guardado antes de las cuentas se traspasa solo a la primera cuenta del equipo
-            bool importar = legado.HasValue && legado.Value.ValueKind == JsonValueKind.Object && CantidadCuentas() == 0;
+            bool importar = false;
 
             byte[] sal = RandomNumberGenerator.GetBytes(16);
             byte[] hash = DerivarClave(contrasena, sal, IteracionesPbkdf2);
             long id = 0;
             _bd.Transaccion(() =>
             {
+                importar = legado.HasValue && legado.Value.ValueKind == JsonValueKind.Object && CantidadCuentas() == 0;
                 _bd.Ejecutar("INSERT INTO usuarios (usuario, nombre_piloto, hash_contrasena, sal, iteraciones, creado_en, ultimo_acceso) VALUES ($p0, $p1, $p2, $p3, $p4, $p5, $p5);",
                     usuario, piloto, hash, sal, IteracionesPbkdf2, BaseDatosJuego.Ahora());
                 id = _bd.Escalar<long>("SELECT last_insert_rowid();");
@@ -119,14 +121,21 @@ namespace CondorTactico.Datos
         public string CrearTokenSesion(long id)
         {
             string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-            _bd.Ejecutar("INSERT INTO sesiones (token_hash, usuario_id, creada_en) VALUES ($p0, $p1, $p2);", HashToken(token), id, BaseDatosJuego.Ahora());
+            _bd.Transaccion(() =>
+            {
+                _bd.Ejecutar("DELETE FROM sesiones WHERE usuario_id = $p0;", id);
+                _bd.Ejecutar("INSERT INTO sesiones (token_hash, usuario_id, creada_en, expira_en) VALUES ($p0, $p1, $p2, $p3);",
+                    HashToken(token), id, _reloj.GetUtcNow().ToString("O"), _reloj.GetUtcNow().AddDays(30).ToString("O"));
+            });
             return token;
         }
 
         public long? ValidarTokenSesion(string? token)
         {
             if (string.IsNullOrWhiteSpace(token)) return null;
-            long id = _bd.Escalar<long>("SELECT usuario_id FROM sesiones WHERE token_hash = $p0;", HashToken(token.Trim()));
+            string ahora = _reloj.GetUtcNow().ToString("O");
+            _bd.Ejecutar("DELETE FROM sesiones WHERE expira_en <= $p0;", ahora);
+            long id = _bd.Escalar<long>("SELECT usuario_id FROM sesiones WHERE token_hash = $p0 AND expira_en > $p1;", HashToken(token.Trim()), ahora);
             if (id <= 0) return null;
             _bd.Ejecutar("UPDATE usuarios SET ultimo_acceso = $p0 WHERE id = $p1;", BaseDatosJuego.Ahora(), id);
             return id;
@@ -165,6 +174,7 @@ namespace CondorTactico.Datos
         // ======================================================================
         public Dictionary<string, object?> ObtenerPerfil(long id)
         {
+            RepararEquipo(id);
             var p = _bd.ConsultarUno(@"SELECT u.usuario, u.nombre_piloto, u.creado_en, p.monedas, p.xp, p.nivel_max_campana, p.nave_equipada, p.skin_equipada, p.poder_equipado,
                     p.partidas, p.victorias, p.bajas, p.jefes, p.combo_max, p.ultimo_dia_regalo, p.racha_dias,
                     p.mmr, p.mmr_max, p.partidas_clasificatorias, p.victorias_clasificatorias, p.derribos_pvp, p.muertes_pvp, p.segundos_vuelo,
@@ -239,6 +249,29 @@ namespace CondorTactico.Datos
             return p;
         }
 
+        // Repara también perfiles persistidos por versiones que no validaban categorías.
+        private void RepararEquipo(long id)
+        {
+            _bd.Transaccion(() =>
+            {
+                var equipo = _bd.ConsultarUno("SELECT nave_equipada,skin_equipada,poder_equipado FROM perfiles WHERE usuario_id=$p0;",
+                    r => new[] { r.GetString(0), r.GetString(1), r.GetString(2) }, id);
+                if (equipo == null) return;
+                var categorias = new[] { CategoriaArticulo.Aeronave, CategoriaArticulo.Apariencia, CategoriaArticulo.Poder };
+                var iniciales = new[] { CatalogoJuego.NaveInicial, CatalogoJuego.SkinInicial, CatalogoJuego.PoderInicial };
+                bool cambio = false;
+                for (int i = 0; i < equipo.Length; i++)
+                {
+                    if (CatalogoJuego.Buscar(equipo[i])?.Categoria == categorias[i] &&
+                        _bd.Escalar<int>("SELECT COUNT(*) FROM inventario WHERE usuario_id=$p0 AND articulo_id=$p1;", id, equipo[i]) > 0) continue;
+                    equipo[i] = iniciales[i];
+                    AnadirInventario(id, equipo[i]);
+                    cambio = true;
+                }
+                if (cambio) _bd.Ejecutar("UPDATE perfiles SET nave_equipada=$p0,skin_equipada=$p1,poder_equipado=$p2 WHERE usuario_id=$p3;", equipo[0], equipo[1], equipo[2], id);
+            });
+        }
+
         private static object DescribirCompetitivo(int mmr, int mmrMax, int pc, int vc, int dpvp, int mpvp, long segundos) => new
         {
             mmr,
@@ -274,69 +307,66 @@ namespace CondorTactico.Datos
             }, id, Math.Clamp(limite, 1, 100));
 
         // ======================================================================
-        // GUARDADO DEL ESTADO QUE CALCULA LA INTERFAZ
+        // PREFERENCIAS Y EQUIPAMIENTO (sin saldos ni progreso enviados por la interfaz)
         // ======================================================================
         public void GuardarEstado(long id, JsonElement e)
         {
             if (e.ValueKind != JsonValueKind.Object) return;
-            var inventario = new HashSet<string>(_bd.Consultar("SELECT articulo_id FROM inventario WHERE usuario_id = $p0;", r => r.GetString(0), id));
-            string Equipable(string clave, string actual) { string v = Texto(e, clave, actual); return inventario.Contains(v) ? v : actual; }
-
-            var actual = _bd.ConsultarUno("SELECT nave_equipada, skin_equipada, poder_equipado FROM perfiles WHERE usuario_id = $p0;", r => new[] { r.GetString(0), r.GetString(1), r.GetString(2) }, id);
-            if (actual == null) return;
-
+            // Un snapshot atrasado nunca modifica economía, logros ni estadísticas.
             _bd.Transaccion(() =>
             {
-                _bd.Ejecutar(@"UPDATE perfiles SET monedas = $p0, xp = $p1, nivel_max_campana = $p2, nave_equipada = $p3, skin_equipada = $p4, poder_equipado = $p5,
-                                partidas = $p6, victorias = $p7, bajas = $p8, jefes = $p9, combo_max = $p10, ultimo_dia_regalo = $p11, racha_dias = $p12,
-                                config_json = $p13, extras_json = $p14 WHERE usuario_id = $p15;",
-                    Math.Max(0, Entero(e, "monedas", 0)),
-                    Math.Max(0, Entero(e, "xp", 0)),
-                    Math.Clamp(Entero(e, "nivelMaxCampana", 1), 1, 10),
-                    Equipable("aeronaveEquipada", actual[0]),
-                    Equipable("skinEquipada", actual[1]),
-                    Equipable("poderEquipado", actual[2]),
-                    Math.Max(0, Entero(e, "partidas", 0)),
-                    Math.Max(0, Entero(e, "victorias", 0)),
-                    Math.Max(0, Entero(e, "bajas", 0)),
-                    Math.Max(0, Entero(e, "jefes", 0)),
-                    Math.Max(1, Entero(e, "comboMax", 1)),
-                    Texto(e, "ultimoDiaRecompensa", ""),
-                    Math.Max(0, Entero(e, "rachaDias", 0)),
-                    e.TryGetProperty("config", out var cfg) && cfg.ValueKind == JsonValueKind.Object ? cfg.GetRawText() : "{}",
-                    JsonSerializer.Serialize(new Dictionary<string, object>
-                    {
-                        ["redPermitida"] = Bool(e, "redPermitida"),
-                        ["jugoMultijugador"] = Bool(e, "jugoMultijugador")
-                    }),
-                    id);
-
-                if (e.TryGetProperty("estrellasNivel", out var est) && est.ValueKind == JsonValueKind.Object)
+                var actual = _bd.ConsultarUno("SELECT nave_equipada, skin_equipada, poder_equipado, config_json, extras_json FROM perfiles WHERE usuario_id = $p0;",
+                    r => new[] { r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4) }, id);
+                if (actual == null) return;
+                string Equipable(string clave, string previo, CategoriaArticulo categoria)
                 {
-                    foreach (var kv in est.EnumerateObject())
-                    {
-                        if (!int.TryParse(kv.Name, out int nivel) || nivel < 1 || nivel > 10 || kv.Value.ValueKind != JsonValueKind.Number) continue;
-                        int estrellas = Math.Clamp(kv.Value.GetInt32(), 0, 3);
-                        _bd.Ejecutar(@"INSERT INTO progreso_campana (usuario_id, nivel, estrellas) VALUES ($p0, $p1, $p2)
-                                       ON CONFLICT(usuario_id, nivel) DO UPDATE SET estrellas = MAX(estrellas, excluded.estrellas);", id, nivel, estrellas);
-                    }
+                    string valor = Texto(e, clave, previo);
+                    return CatalogoJuego.Buscar(valor)?.Categoria == categoria &&
+                        _bd.Escalar<long>("SELECT COUNT(*) FROM inventario WHERE usuario_id=$p0 AND articulo_id=$p1;", id, valor) > 0 ? valor : previo;
                 }
-                if (e.TryGetProperty("logros", out var logros) && logros.ValueKind == JsonValueKind.Array)
-                {
-                    foreach (var l in logros.EnumerateArray())
-                    {
-                        string? idLogro = l.ValueKind == JsonValueKind.String ? l.GetString() : null;
-                        if (!string.IsNullOrWhiteSpace(idLogro) && idLogro.Length <= 40)
-                            _bd.Ejecutar("INSERT OR IGNORE INTO logros (usuario_id, logro_id, obtenido_en) VALUES ($p0, $p1, $p2);", id, idLogro, BaseDatosJuego.Ahora());
-                    }
-                }
+                var extras = ParsearObjeto(actual[4]);
+                if (e.TryGetProperty("redPermitida", out var red) && (red.ValueKind == JsonValueKind.True || red.ValueKind == JsonValueKind.False)) extras["redPermitida"] = red.GetBoolean();
+                _bd.Ejecutar(@"UPDATE perfiles SET nave_equipada=$p0, skin_equipada=$p1, poder_equipado=$p2,
+                    config_json=$p3, extras_json=$p4 WHERE usuario_id=$p5;",
+                    Equipable("aeronaveEquipada", actual[0], CategoriaArticulo.Aeronave),
+                    Equipable("skinEquipada", actual[1], CategoriaArticulo.Apariencia),
+                    Equipable("poderEquipado", actual[2], CategoriaArticulo.Poder),
+                    e.TryGetProperty("config", out var cfg) && cfg.ValueKind == JsonValueKind.Object ? cfg.GetRawText() : actual[3],
+                    JsonSerializer.Serialize(extras), id);
             });
+        }
+
+        /// <summary>El día se determina en el equipo, nunca con una fecha o premio enviados por JS.</summary>
+        public (bool Ok, string Mensaje, int Premio, int RachaDias) ReclamarRegaloDiario(long id)
+        {
+            return EnTransaccion(() =>
+            {
+                string hoy = _reloj.GetLocalNow().Date.ToString("yyyy-MM-dd");
+                string ayer = _reloj.GetLocalNow().Date.AddDays(-1).ToString("yyyy-MM-dd");
+                var actual = _bd.ConsultarUno("SELECT ultimo_dia_regalo, racha_dias FROM perfiles WHERE usuario_id=$p0;",
+                    r => new { Dia = r.GetString(0), Racha = r.GetInt32(1) }, id) ?? throw new InvalidOperationException("El perfil no existe.");
+                if (string.CompareOrdinal(actual.Dia, hoy) >= 0) return (false, "Ya recibiste el regalo de hoy. Vuelve mañana.", 0, actual.Racha);
+                int racha = actual.Dia == ayer ? Math.Min(10000, actual.Racha + 1) : 1;
+                int premio = 200 + Math.Min(300, (racha - 1) * 50);
+                _bd.Ejecutar(@"UPDATE perfiles SET monedas=MIN(2147483647,monedas+$p0), xp=MIN(2147483647,xp+100), ultimo_dia_regalo=$p1, racha_dias=$p2 WHERE usuario_id=$p3;", premio, hoy, racha, id);
+                EvaluarLogros(id);
+                return (true, $"Regalo del día {racha}: +{premio} monedas y +100 XP", premio, racha);
+            });
+        }
+
+        private T EnTransaccion<T>(Func<T> trabajo)
+        {
+            T resultado = default!;
+            _bd.Transaccion(() => resultado = trabajo());
+            return resultado;
         }
 
         // ======================================================================
         // TIENDA (precio y saldo validados aquí, en una sola transacción)
         // ======================================================================
-        public ResultadoOperacion Comprar(long id, string? articuloId)
+        public ResultadoOperacion Comprar(long id, string? articuloId) => EnTransaccion(() => ComprarDentro(id, articuloId));
+
+        private ResultadoOperacion ComprarDentro(long id, string? articuloId)
         {
             var art = CatalogoJuego.Buscar(articuloId);
             if (art == null || art.Categoria == CategoriaArticulo.Mejora) return ResultadoOperacion.Error("Ese artículo no existe en la tienda.");
@@ -358,10 +388,13 @@ namespace CondorTactico.Datos
                 _bd.Ejecutar($"UPDATE perfiles SET {columna} = $p0 WHERE usuario_id = $p1;", art.Id, id);
                 _bd.Ejecutar("INSERT INTO compras (usuario_id, articulo_id, nave_id, nivel_resultante, precio, fecha) VALUES ($p0, $p1, NULL, NULL, $p2, $p3);", id, art.Id, art.Precio, BaseDatosJuego.Ahora());
             });
+            EvaluarLogros(id);
             return new ResultadoOperacion(true, "Comprado y equipado", "", id);
         }
 
-        public ResultadoOperacion ComprarMejora(long id, string? mejoraId, string? naveId)
+        public ResultadoOperacion ComprarMejora(long id, string? mejoraId, string? naveId) => EnTransaccion(() => ComprarMejoraDentro(id, mejoraId, naveId));
+
+        private ResultadoOperacion ComprarMejoraDentro(long id, string? mejoraId, string? naveId)
         {
             var mejora = CatalogoJuego.Buscar(mejoraId);
             if (mejora == null || mejora.Categoria != CategoriaArticulo.Mejora) return ResultadoOperacion.Error("Esa mejora no existe.");
@@ -389,6 +422,7 @@ namespace CondorTactico.Datos
                 _bd.Ejecutar("INSERT INTO compras (usuario_id, articulo_id, nave_id, nivel_resultante, precio, fecha) VALUES ($p0, $p1, $p2, $p3, $p4, $p5);",
                     id, mejora.Id, clave, nivel + 1, precio, BaseDatosJuego.Ahora());
             });
+            EvaluarLogros(id);
             return new ResultadoOperacion(true, $"Nivel {nivel + 1}", "", id);
         }
 
@@ -399,6 +433,21 @@ namespace CondorTactico.Datos
         // RESULTADO DE UNA PARTIDA: historial, horas de vuelo y MMR
         // ======================================================================
         public object RegistrarPartida(long id, JsonElement res)
+        {
+            string partidaId = Texto(res, "partidaId", "");
+            if (!Guid.TryParse(partidaId, out var partida)) throw new ArgumentException("La partida no tiene un identificador válido.");
+            partidaId = partida.ToString("D");
+            return EnTransaccion(() =>
+            {
+                string? anterior = _bd.Escalar<string>("SELECT respuesta_json FROM resultados_procesados WHERE usuario_id=$p0 AND partida_id=$p1;", id, partidaId);
+                if (anterior != null) return (object)JsonSerializer.Deserialize<JsonElement>(anterior);
+                object respuesta = RegistrarPartidaDentro(id, res, partidaId);
+                _bd.Ejecutar("INSERT INTO resultados_procesados (usuario_id, partida_id, respuesta_json) VALUES ($p0,$p1,$p2);", id, partidaId, JsonSerializer.Serialize(respuesta));
+                return respuesta;
+            });
+        }
+
+        private object RegistrarPartidaDentro(long id, JsonElement res, string partidaId)
         {
             var antes = _bd.ConsultarUno("SELECT mmr, mmr_max, partidas_clasificatorias, victorias_clasificatorias, derribos_pvp, muertes_pvp, segundos_vuelo FROM perfiles WHERE usuario_id = $p0;",
                 r => new int[] { r.GetInt32(0), r.GetInt32(1), r.GetInt32(2), r.GetInt32(3), r.GetInt32(4), r.GetInt32(5), (int)Math.Min(int.MaxValue, r.GetInt64(6)) }, id)
@@ -442,16 +491,28 @@ namespace CondorTactico.Datos
             }
 
             int mmrDespues = Math.Max(0, antes[0] + delta);
-            int monedas = Entero(res, "monedasGanadas", 0);
-            int xp = Entero(res, "xpGanada", 0);
+            if (!Enum.TryParse<ModalidadPartida>(modalidad, out var modo) || !Enum.IsDefined(modo)) throw new ArgumentException("Modalidad desconocida.");
+            int nivelMision = Math.Clamp(Entero(res, "nivelCampana", 1), 1, 10);
+            int bajas = Math.Clamp(Entero(res, "bajas", 0), 0, 10000);
+            int extrasMonedas = Math.Clamp(Entero(res, "monedasExtra", 0), 0, 100000);
+            int nivelEconomia = _bd.Escalar<int>("SELECT nivel FROM mejoras_nave WHERE usuario_id=$p0 AND nave_id='PILOTO' AND mejora_id='MEJORA_ECONOMIA';", id);
+            double bono = 1 + Math.Clamp(nivelEconomia, 0, 5) * 0.2;
+            int[] premiosCampana = { 350, 480, 650, 850, 1100, 1400, 1750, 2200, 2800, 3800 };
+            int premioVictoria = InfoModalidad.EsMultijugador(modalidad) ? 400 : premiosCampana[nivelMision - 1];
+            int monedas = (int)Math.Round(((victoria ? premioVictoria : 60) + extrasMonedas + bajas * 15) * bono, MidpointRounding.AwayFromZero);
+            int xp = (int)Math.Round(((victoria ? 180 : 50) + (duracion / 60) * 8) * bono, MidpointRounding.AwayFromZero);
+            var nuevasRarezas = new List<object>();
+            string nave = Texto(res, "nave", CatalogoJuego.NaveInicial);
+            if (!CatalogoJuego.EsAeronave(nave) || _bd.Escalar<int>("SELECT COUNT(*) FROM inventario WHERE usuario_id=$p0 AND articulo_id=$p1;", id, nave) == 0)
+                nave = _bd.Escalar<string>("SELECT nave_equipada FROM perfiles WHERE usuario_id=$p0;", id) ?? CatalogoJuego.NaveInicial;
 
             _bd.Transaccion(() =>
             {
                 _bd.Ejecutar(@"INSERT INTO partidas (usuario_id, fecha, modalidad, mapa, nave_id, victoria, clasificatoria, posicion, jugadores, derribos, muertes, disparos, impactos, puntaje, duracion_seg, monedas, xp, mmr_antes, mmr_despues)
                                VALUES ($p0, $p1, $p2, $p3, $p4, $p5, $p6, $p7, $p8, $p9, $p10, $p11, $p12, $p13, $p14, $p15, $p16, $p17, $p18);",
-                    id, BaseDatosJuego.Ahora(), modalidad, Math.Clamp(Entero(res, "nivelCampana", 1), 1, 10), Texto(res, "nave", ""),
+                    id, BaseDatosJuego.Ahora(), modalidad, nivelMision, nave,
                     victoria ? 1 : 0, clasificatoria ? 1 : 0, posicion > 0 ? (object)posicion : null, jugadores,
-                    Math.Max(0, Entero(res, "bajas", 0)), muertesPvp, Math.Max(0, Entero(res, "disparos", 0)), Math.Max(0, Entero(res, "impactos", 0)),
+                    bajas, muertesPvp, Math.Max(0, Entero(res, "disparos", 0)), Math.Max(0, Entero(res, "impactos", 0)),
                     Math.Max(0, Entero(res, "puntaje", 0)), duracion, Math.Max(0, monedas), Math.Max(0, xp),
                     clasificatoria ? (object)antes[0] : null, clasificatoria ? (object)mmrDespues : null);
 
@@ -470,11 +531,47 @@ namespace CondorTactico.Datos
                 }
             });
 
+            _bd.Ejecutar(@"UPDATE perfiles SET monedas=MIN(2147483647,monedas+$p0), xp=MIN(2147483647,xp+$p1), partidas=MIN(2147483647,partidas+1),
+                victorias=MIN(2147483647,victorias+$p2), bajas=MIN(2147483647,bajas+$p3), jefes=MIN(2147483647,jefes+$p4), combo_max=MAX(combo_max,$p5) WHERE usuario_id=$p6;",
+                monedas, xp, victoria ? 1 : 0, bajas, Bool(res, "jefeDerrotado") ? 1 : 0, Math.Clamp(Entero(res, "comboMax", 1), 1, 10000), id);
+            if (victoria && modalidad == nameof(ModalidadPartida.CampanaCasual))
+            {
+                int estrellas = Math.Clamp(Entero(res, "estrellas", 1), 1, 3);
+                _bd.Ejecutar("UPDATE perfiles SET nivel_max_campana=MAX(nivel_max_campana,$p0) WHERE usuario_id=$p1;", Math.Min(10, nivelMision + 1), id);
+                _bd.Ejecutar(@"INSERT INTO progreso_campana(usuario_id,nivel,estrellas) VALUES($p0,$p1,$p2)
+                    ON CONFLICT(usuario_id,nivel) DO UPDATE SET estrellas=MAX(estrellas,excluded.estrellas);", id, nivelMision, estrellas);
+            }
+            var extras = ParsearObjeto(_bd.Escalar<string>("SELECT extras_json FROM perfiles WHERE usuario_id=$p0;", id) ?? "{}");
+            if (InfoModalidad.EsMultijugador(modalidad)) extras["jugoMultijugador"] = true;
+            if (Entero(res, "cargasMaximas", 0) > 0) extras["cargaMaximaLograda"] = true;
+            if (res.TryGetProperty("rarezas", out var rarezas) && rarezas.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var valor in rarezas.EnumerateArray().Take(32))
+                {
+                    if (valor.ValueKind != JsonValueKind.String) continue;
+                    string? rarezaId = valor.GetString();
+                    if (rarezaId == "RAREZA_CONDOR_DORADO_CAPTURADO" || rarezaId == "RAREZA_CONDOR_FUGAZ_CAZADO") extras["cazoLeyenda"] = true;
+                    var rareza = Rarezas.FirstOrDefault(r => r.Id == rarezaId);
+                    if (rareza.Id == null) continue;
+                    if (_bd.Ejecutar("INSERT OR IGNORE INTO logros(usuario_id,logro_id,obtenido_en) VALUES($p0,$p1,$p2);", id, rareza.Id, BaseDatosJuego.Ahora()) == 1)
+                    {
+                        _bd.Ejecutar("UPDATE perfiles SET monedas=MIN(2147483647,monedas+$p0) WHERE usuario_id=$p1;", rareza.Premio, id);
+                        nuevasRarezas.Add(new { id = rareza.Id, nombre = rareza.Nombre, premio = rareza.Premio });
+                    }
+                }
+            }
+            _bd.Ejecutar("UPDATE perfiles SET extras_json=$p0 WHERE usuario_id=$p1;", JsonSerializer.Serialize(extras), id);
+            var nuevosLogros = EvaluarLogros(id);
             var desp = _bd.ConsultarUno("SELECT mmr, mmr_max, partidas_clasificatorias, victorias_clasificatorias, derribos_pvp, muertes_pvp, segundos_vuelo FROM perfiles WHERE usuario_id = $p0;",
                 r => new long[] { r.GetInt32(0), r.GetInt32(1), r.GetInt32(2), r.GetInt32(3), r.GetInt32(4), r.GetInt32(5), r.GetInt64(6) }, id)!;
             var medallas = SistemaRango.Medallas(desp[6], (int)desp[4], (int)desp[3], (int)desp[1], (int)desp[2]);
             return new
             {
+                partidaId,
+                monedasGanadas = monedas,
+                xpGanada = xp,
+                nuevosLogros,
+                rarezasNuevas = nuevasRarezas,
                 clasificatoria,
                 mmrAntes = antes[0],
                 mmrDespues,
@@ -487,6 +584,45 @@ namespace CondorTactico.Datos
             };
         }
 
+        private static readonly (string Id, string Nombre, int Premio)[] Rarezas = {
+            ("RAREZA_CONDOR_DORADO","Cóndor Dorado",150), ("RAREZA_CONDOR_FUGAZ","Cóndor Fugaz",200),
+            ("RAREZA_NUCLEO_PRISMATICO","Núcleo Prismático",100), ("RAREZA_AURORA","Aurora austral",60),
+            ("RAREZA_METEOROS","Lluvia de meteoros",60), ("RAREZA_ECLIPSE","Eclipse total",80),
+            ("RAREZA_TORMENTA","Tormenta de rayos",80), ("RAREZA_HALO_SOLAR","Halo solar",60)
+        };
+
+        private List<string> EvaluarLogros(long id)
+        {
+            var p = _bd.ConsultarUno("SELECT victorias,bajas,combo_max,jefes,monedas,extras_json FROM perfiles WHERE usuario_id=$p0;",
+                r => new { Victorias = r.GetInt32(0), Bajas = r.GetInt32(1), Combo = r.GetInt32(2), Jefes = r.GetInt32(3), Monedas = r.GetInt32(4), Extras = r.GetString(5) }, id)!;
+            using var extras = JsonDocument.Parse(p.Extras);
+            int maxMejora = _bd.Escalar<int>("SELECT MAX(nivel) FROM mejoras_nave WHERE usuario_id=$p0;", id);
+            int rarezas = _bd.Escalar<int>("SELECT COUNT(*) FROM logros WHERE usuario_id=$p0 AND logro_id LIKE 'RAREZA_%';", id);
+            var nuevos = new List<string>();
+            void Dar(string clave, string titulo, int premio, bool condicion)
+            {
+                if (!condicion) return;
+                if (_bd.Ejecutar("INSERT OR IGNORE INTO logros(usuario_id,logro_id,obtenido_en) VALUES($p0,$p1,$p2);", id, clave, BaseDatosJuego.Ahora()) != 1) return;
+                _bd.Ejecutar("UPDATE perfiles SET monedas=MIN(2147483647,monedas+$p0) WHERE usuario_id=$p1;", premio, id);
+                nuevos.Add(titulo);
+            }
+            Dar("LOGRO_PRIMERA_VICTORIA", "Primera victoria", 150, p.Victorias >= 1);
+            Dar("LOGRO_CAZADOR_10", "Piloto defensor", 250, p.Bajas >= 10);
+            Dar("LOGRO_CAZADOR_50", "As de los cielos", 600, p.Bajas >= 50);
+            Dar("LOGRO_COMBO_5", "Puntería perfecta", 300, p.Combo >= 5);
+            Dar("LOGRO_PRIMER_JEFE", "Cazador de gigantes", 350, p.Jefes >= 1);
+            Dar("LOGRO_CAMPANA_COMPLETA", "Héroe del Cóndor", 2500, _bd.Escalar<int>("SELECT estrellas FROM progreso_campana WHERE usuario_id=$p0 AND nivel=10;", id) >= 1);
+            Dar("LOGRO_PRIMERA_COMPRA", "Avión mejorado", 150, _bd.Escalar<int>("SELECT COUNT(*) FROM compras WHERE usuario_id=$p0;", id) > 0);
+            Dar("LOGRO_MEJORA_MAX", "Potencia máxima", 700, maxMejora >= 5);
+            Dar("LOGRO_MILLONARIO", "Tesoro dorado", 400, _bd.Escalar<int>("SELECT monedas FROM perfiles WHERE usuario_id=$p0;", id) >= 2000);
+            Dar("LOGRO_MULTIJUGADOR", "Vuelo con amigos", 300, Bool(extras.RootElement, "jugoMultijugador"));
+            Dar("LOGRO_CARGA_MAXIMA", "Al límite", 250, Bool(extras.RootElement, "cargaMaximaLograda"));
+            Dar("LOGRO_LEYENDA_DORADA", "Leyenda dorada", 600, Bool(extras.RootElement, "cazoLeyenda"));
+            Dar("LOGRO_TESTIGO", "Testigo del cielo", 400, rarezas >= 3);
+            Dar("LOGRO_BITACORA", "Bitácora completa", 2000, rarezas >= Rarezas.Length);
+            return nuevos;
+        }
+
         // ======================================================================
         // TRASPASO DEL PROGRESO ANTERIOR A LAS CUENTAS (localStorage de la v5.1)
         // ======================================================================
@@ -497,6 +633,21 @@ namespace CondorTactico.Datos
                 foreach (var c in comp.EnumerateArray())
                     if (c.ValueKind == JsonValueKind.String && validos.Contains(c.GetString()!)) AnadirInventario(id, c.GetString()!);
 
+            // Importación única: los snapshots habituales nunca tienen este permiso.
+            _bd.Ejecutar(@"UPDATE perfiles SET monedas=$p0,xp=$p1,nivel_max_campana=$p2,partidas=$p3,victorias=$p4,
+                bajas=$p5,jefes=$p6,combo_max=$p7,ultimo_dia_regalo=$p8,racha_dias=$p9 WHERE usuario_id=$p10;",
+                Math.Max(0, Entero(e, "monedas", CatalogoJuego.MonedasIniciales)), Math.Max(0, Entero(e, "xp", 0)),
+                Math.Clamp(Entero(e, "nivelMaxCampana", 1), 1, 10), Math.Max(0, Entero(e, "partidas", 0)), Math.Max(0, Entero(e, "victorias", 0)),
+                Math.Max(0, Entero(e, "bajas", 0)), Math.Max(0, Entero(e, "jefes", 0)), Math.Max(1, Entero(e, "comboMax", 1)),
+                Texto(e, "ultimoDiaRecompensa", ""), Math.Clamp(Entero(e, "rachaDias", 0), 0, 10000), id);
+            if (e.TryGetProperty("logros", out var logros) && logros.ValueKind == JsonValueKind.Array)
+                foreach (var l in logros.EnumerateArray())
+                    if (l.ValueKind == JsonValueKind.String && l.GetString() is string nombre && nombre.Length <= 40 && (nombre.StartsWith("LOGRO_", StringComparison.Ordinal) || Rarezas.Any(r => r.Id == nombre)))
+                        _bd.Ejecutar("INSERT OR IGNORE INTO logros(usuario_id,logro_id,obtenido_en) VALUES($p0,$p1,$p2);", id, nombre, BaseDatosJuego.Ahora());
+            if (e.TryGetProperty("estrellasNivel", out var estrellas) && estrellas.ValueKind == JsonValueKind.Object)
+                foreach (var kv in estrellas.EnumerateObject())
+                    if (int.TryParse(kv.Name, out int nivel) && nivel >= 1 && nivel <= 10 && kv.Value.ValueKind == JsonValueKind.Number && kv.Value.TryGetInt32(out int valor))
+                        _bd.Ejecutar("INSERT OR REPLACE INTO progreso_campana(usuario_id,nivel,estrellas) VALUES($p0,$p1,$p2);", id, nivel, Math.Clamp(valor, 0, 3));
             GuardarEstado(id, e);
 
             // Antes las mejoras eran globales: se asignan al avión que estaba equipado

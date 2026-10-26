@@ -56,6 +56,7 @@ namespace CondorTactico.Datos
                 case "cambiarNombrePiloto":
                 case "cambiarContrasena":
                 case "registrarResultadoPartida":
+                case "reclamarRegaloDiario":
                     break;
                 default:
                     return null;
@@ -75,7 +76,11 @@ namespace CondorTactico.Datos
                     case "solicitarEstadoInicial":
                         {
                             long? recordado = _servicio.ValidarTokenSesion(LeerToken());
-                            if (recordado.HasValue) ActivarSesion(recordado.Value);
+                            if (recordado.HasValue)
+                            {
+                                ActivarSesion(recordado.Value);
+                                GuardarToken(_servicio.CrearTokenSesion(recordado.Value));
+                            }
                             salida.Add(EstadoSesion(recordado.HasValue ? "Sesión recordada en este equipo" : ""));
                         }
                         break;
@@ -90,6 +95,7 @@ namespace CondorTactico.Datos
                             {
                                 ActivarSesion(r.UsuarioId);
                                 if (ServicioJugadores.Bool(root, "recordar")) GuardarToken(_servicio.CrearTokenSesion(r.UsuarioId));
+                                else { _servicio.EliminarTokenSesion(LeerToken()); BorrarToken(); }
                                 salida.Add(EstadoSesion(r.Mensaje));
                             }
                         }
@@ -103,7 +109,7 @@ namespace CondorTactico.Datos
                             {
                                 ActivarSesion(r.UsuarioId);
                                 if (ServicioJugadores.Bool(root, "recordar")) GuardarToken(_servicio.CrearTokenSesion(r.UsuarioId));
-                                else BorrarToken();
+                                else { _servicio.EliminarTokenSesion(LeerToken()); BorrarToken(); }
                                 salida.Add(EstadoSesion(""));
                             }
                         }
@@ -129,8 +135,6 @@ namespace CondorTactico.Datos
                     case "comprarArticulo":
                         if (!UsuarioActivo.HasValue) { salida.Add(SinSesion()); break; }
                         {
-                            // Se guarda primero lo pendiente (monedas ganadas) para que el saldo sea el real
-                            if (root.TryGetProperty("estado", out var estPrevio)) _servicio.GuardarEstado(UsuarioActivo.Value, estPrevio);
                             string id = ServicioJugadores.Texto(root, "id", "");
                             var r = _servicio.Comprar(UsuarioActivo.Value, id);
                             salida.Add(new { tipo = "resultadoCompra", ok = r.Ok, mensaje = r.Mensaje, id, nave = "", perfil = _servicio.ObtenerPerfil(UsuarioActivo.Value) });
@@ -140,7 +144,6 @@ namespace CondorTactico.Datos
                     case "comprarMejora":
                         if (!UsuarioActivo.HasValue) { salida.Add(SinSesion()); break; }
                         {
-                            if (root.TryGetProperty("estado", out var estPrevio)) _servicio.GuardarEstado(UsuarioActivo.Value, estPrevio);
                             string id = ServicioJugadores.Texto(root, "id", "");
                             string nave = ServicioJugadores.Texto(root, "nave", "");
                             var r = _servicio.ComprarMejora(UsuarioActivo.Value, id, nave);
@@ -166,9 +169,15 @@ namespace CondorTactico.Datos
                         }
                         break;
 
+                    case "reclamarRegaloDiario":
+                        if (!UsuarioActivo.HasValue) { salida.Add(new { tipo = "resultadoRegalo", ok = false, mensaje = "Inicia sesión para reclamar el regalo." }); break; }
+                        var regalo = _servicio.ReclamarRegaloDiario(UsuarioActivo.Value);
+                        salida.Add(new { tipo = "resultadoRegalo", ok = regalo.Ok, mensaje = regalo.Mensaje, premio = regalo.Premio, rachaDias = regalo.RachaDias, perfil = _servicio.ObtenerPerfil(UsuarioActivo.Value) });
+                        break;
+
                     case "registrarResultadoPartida":
                         if (!UsuarioActivo.HasValue) break;
-                        salida.Add(new { tipo = "resultadoPartidaRegistrado", datos = _servicio.RegistrarPartida(UsuarioActivo.Value, root) });
+                        salida.Add(new { tipo = "resultadoPartidaRegistrado", datos = _servicio.RegistrarPartida(UsuarioActivo.Value, root), perfil = _servicio.ObtenerPerfil(UsuarioActivo.Value) });
                         break;
                 }
             }

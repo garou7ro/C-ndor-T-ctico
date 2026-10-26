@@ -14,6 +14,8 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.Json;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -155,6 +157,8 @@ namespace CondorTactico
     /// </summary>
     public struct PaqueteRedAeronave
     {
+        public int Ronda; // Derivada de la sesión autenticada, no del DTO de juego
+        public bool EsHost; // Derivado del transporte autenticado; nunca del contenido de juego
         public string TipoMensaje;      // "STATE", "FIRE", "PONG", "START", "REMATCH", "DISCONNECT", "SPEC" (espectador/esperando reaparición), "SCORE"/"END" (marcador del anfitrión en el mundo 3D), "ALIVE" (latido nativo)
         public string IdAeronave;
         public string NombrePiloto;
@@ -190,6 +194,7 @@ namespace CondorTactico
         /// </summary>
         public string Serializar()
         {
+            if ((Objetivo?.Length ?? 0) > 4096) throw new ArgumentException("Contenido de red demasiado grande");
             return string.Format(
                 CultureInfo.InvariantCulture,
                 "{0}|{1}|{2}|{3}|{4:F1}|{5:F1}|{6:F0}|{7}|{8}|{9}|{10}|{11}|{12}|{13}|{14}|{15}|{16}|{17}|{18:F1}|{19:F3}|{20:F3}|{21:F3}|{22:F3}|{23:F1}|{24}",
@@ -208,7 +213,7 @@ namespace CondorTactico
                 Limpiar(NaveId, 24),
                 ColorSkin & 0xFFFFFF,
                 Listo ? 1 : 0,
-                Limpiar(Objetivo, 480),
+                Limpiar(Objetivo, 4096),
                 Math.Clamp(Dano, 0, 999),
                 Math.Clamp(Ping, 0, 9999),
                 Alt,
@@ -220,10 +225,17 @@ namespace CondorTactico
         /// <summary>
         /// Función de deserialización segura desde trama UDP con validación anti-trampas básica.
         /// </summary>
+        private static float LeerFinito(string texto, IFormatProvider cultura)
+        {
+            float n = float.Parse(texto, cultura);
+            if (!float.IsFinite(n)) throw new FormatException("Coordenada no finita");
+            return n;
+        }
+
         public static bool IntentarDeserializar(string trama, out PaqueteRedAeronave paquete)
         {
             paquete = default;
-            if (string.IsNullOrWhiteSpace(trama)) return false;
+            if (string.IsNullOrWhiteSpace(trama) || Encoding.UTF8.GetByteCount(trama) > 8192) return false;
 
             string[] partes = trama.Split('|');
             if (partes.Length < 11) return false;
@@ -235,9 +247,9 @@ namespace CondorTactico
                 paquete.NombrePiloto = partes[2];
                 paquete.Modelo = (TipoAeronave)Math.Clamp(int.Parse(partes[3], CultureInfo.InvariantCulture), 0, 1);
                 // El mundo 3D abierto usa coordenadas negativas y lejanas (arena de ±1400)
-                paquete.X = Math.Clamp(float.Parse(partes[4], CultureInfo.InvariantCulture), -5000f, 5000f);
-                paquete.Y = Math.Clamp(float.Parse(partes[5], CultureInfo.InvariantCulture), -5000f, 5000f);
-                paquete.Angulo = Math.Clamp(float.Parse(partes[6], CultureInfo.InvariantCulture), -45f, 45f);
+                paquete.X = Math.Clamp(LeerFinito(partes[4], CultureInfo.InvariantCulture), -5000f, 5000f);
+                paquete.Y = Math.Clamp(LeerFinito(partes[5], CultureInfo.InvariantCulture), -5000f, 5000f);
+                paquete.Angulo = Math.Clamp(LeerFinito(partes[6], CultureInfo.InvariantCulture), -45f, 45f);
                 paquete.Vida = Math.Clamp(int.Parse(partes[7], CultureInfo.InvariantCulture), 0, 200);
                 paquete.Acelerando = partes[8] == "1";
                 paquete.DisparoActivo = partes[9] == "1";
@@ -257,15 +269,16 @@ namespace CondorTactico
                 }
                 if (partes.Length >= 25)
                 {
-                    paquete.Alt = Math.Clamp(float.Parse(partes[18], CultureInfo.InvariantCulture), -500f, 5000f);
-                    paquete.Qx = Math.Clamp(float.Parse(partes[19], CultureInfo.InvariantCulture), -1f, 1f);
-                    paquete.Qy = Math.Clamp(float.Parse(partes[20], CultureInfo.InvariantCulture), -1f, 1f);
-                    paquete.Qz = Math.Clamp(float.Parse(partes[21], CultureInfo.InvariantCulture), -1f, 1f);
-                    paquete.Qw = Math.Clamp(float.Parse(partes[22], CultureInfo.InvariantCulture), -1f, 1f);
-                    paquete.Vel = Math.Clamp(float.Parse(partes[23], CultureInfo.InvariantCulture), 0f, 2000f);
+                    paquete.Alt = Math.Clamp(LeerFinito(partes[18], CultureInfo.InvariantCulture), -500f, 5000f);
+                    paquete.Qx = Math.Clamp(LeerFinito(partes[19], CultureInfo.InvariantCulture), -1f, 1f);
+                    paquete.Qy = Math.Clamp(LeerFinito(partes[20], CultureInfo.InvariantCulture), -1f, 1f);
+                    paquete.Qz = Math.Clamp(LeerFinito(partes[21], CultureInfo.InvariantCulture), -1f, 1f);
+                    paquete.Qw = Math.Clamp(LeerFinito(partes[22], CultureInfo.InvariantCulture), -1f, 1f);
+                    paquete.Vel = Math.Clamp(LeerFinito(partes[23], CultureInfo.InvariantCulture), 0f, 2000f);
                     paquete.Mmr = Math.Clamp(int.Parse(partes[24], CultureInfo.InvariantCulture), 0, 9999);
                 }
-                return true;
+                return new[] { paquete.X, paquete.Y, paquete.Angulo, paquete.Alt, paquete.Qx, paquete.Qy, paquete.Qz, paquete.Qw, paquete.Vel }.All(float.IsFinite)
+                    && paquete.IdAeronave.Length <= 64 && paquete.NombrePiloto.Length <= 24 && (paquete.Objetivo?.Length ?? 0) <= 4096;
             }
             catch
             {
@@ -311,7 +324,6 @@ namespace CondorTactico
         private readonly ConcurrentDictionary<string, IPEndPoint> _clientesConectados = new ConcurrentDictionary<string, IPEndPoint>();
         private readonly ConcurrentDictionary<string, DateTime> _ultimaActividadClientes = new ConcurrentDictionary<string, DateTime>();
         private readonly ConcurrentDictionary<string, SalaMultijugadorDetectada> _salasDetectadas = new ConcurrentDictionary<string, SalaMultijugadorDetectada>();
-        private readonly ConcurrentDictionary<string, bool> _pilotosAutorizados = new ConcurrentDictionary<string, bool>();
         public string IdPilotoLocal { get; set; } = "";
         private readonly Queue<string> _bitacoraEventos = new Queue<string>(16);
 
@@ -331,77 +343,32 @@ namespace CondorTactico
         public void IniciarArquitectura(ModoRedJuego modo, string ipServidor, int puerto)
         {
             Detener();
-
-            ModoActual = modo;
-            DireccionServidor = string.IsNullOrWhiteSpace(ipServidor) ? "127.0.0.1" : ipServidor.Trim();
-            PuertoServidor = puerto <= 0 ? 15050 : puerto;
-            _cts = new CancellationTokenSource();
-
+            ModoActual = modo; DireccionServidor = string.IsNullOrWhiteSpace(ipServidor) ? "127.0.0.1" : ipServidor.Trim();
+            PuertoServidor = puerto <= 0 ? 15050 : puerto; ErrorConexion = "";
+            _cts = new CancellationTokenSource(); var token = _cts.Token;
+            _sesion = Guid.NewGuid().ToString("N"); _idCliente = Guid.NewGuid().ToString("N");
             try
             {
                 if (modo == ModoRedJuego.Servidor_Host_Online)
                 {
-                    _socketServidor = new UdpClient(new IPEndPoint(IPAddress.Any, PuertoServidor));
-                    ConfigurarSocketUdpSeguro(_socketServidor);
-                    _socketCliente = new UdpClient(new IPEndPoint(IPAddress.Any, 0));
-                    ConfigurarSocketUdpSeguro(_socketCliente);
+                    _socketServidor = new UdpClient(new IPEndPoint(IPAddress.Any, PuertoServidor)); ConfigurarSocketUdpSeguro(_socketServidor);
+                    var socket = _socketServidor;
                     EstaActivo = true;
-                    string tipoRed = EsConexionInternet ? "INTERNET HOST" : "LAN HOST";
-                    EstadoConexionTexto = $"{tipoRed} UDP :{PuertoServidor} [ACTIVO]";
-                    RegistrarEvento($"Servidor {tipoRed} iniciado en 0.0.0.0:{PuertoServidor}");
-
-                    Task.Run(() => BucleEscuchaServidorAsync(_cts.Token));
-                    Task.Run(() => BucleEscuchaClienteAsync(_cts.Token));
-                    Task.Run(() => BucleAnuncioLanBroadcastAsync(_cts.Token));
-                }
-                else if (modo == ModoRedJuego.Cliente_Remoto_Online)
-                {
-                    _socketCliente = new UdpClient(new IPEndPoint(IPAddress.Any, 0));
-                    ConfigurarSocketUdpSeguro(_socketCliente);
-                    EstaActivo = true;
-                    string tipoRed = EsConexionInternet ? "INTERNET" : "LAN";
-                    EstadoConexionTexto = $"CLIENTE {tipoRed} -> {DireccionServidor}:{PuertoServidor}";
-                    RegistrarEvento($"Cliente {tipoRed} conectado a {DireccionServidor}:{PuertoServidor}");
-
-                    try
-                    {
-                        if (DireccionServidor == "127.0.0.1" || DireccionServidor == "localhost")
-                        {
-                            _socketServidor = new UdpClient(new IPEndPoint(IPAddress.Any, PuertoServidor));
-                            ConfigurarSocketUdpSeguro(_socketServidor);
-                            Task.Run(() => BucleEscuchaServidorAsync(_cts.Token));
-                            RegistrarEvento($"Nodo Loopback autoiniciado en :{PuertoServidor}");
-                        }
-                    }
-                    catch
-                    {
-                        RegistrarEvento($"Unido a Host existente en {DireccionServidor}:{PuertoServidor}");
-                    }
-
-                    Task.Run(() => BucleEscuchaClienteAsync(_cts.Token));
+                    _tareas.Add(Task.Run(() => BucleEscuchaServidorAsync(socket, token)));
+                    _tareas.Add(Task.Run(() => BucleAnuncioLanBroadcastAsync(token)));
                 }
                 else
                 {
-                    _socketCliente = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
-                    ConfigurarSocketUdpSeguro(_socketCliente);
+                    _socketCliente = new UdpClient(new IPEndPoint(IPAddress.Any, 0)); ConfigurarSocketUdpSeguro(_socketCliente);
+                    var socket = _socketCliente;
                     EstaActivo = true;
-                    EstadoConexionTexto = "MODO UN JUGADOR + TELEMETRÍA LOCAL";
-                    RegistrarEvento("Simulación local activa");
+                    if (modo == ModoRedJuego.Cliente_Remoto_Online) _tareas.Add(Task.Run(() => BucleEscuchaClienteAsync(socket, token)));
                 }
-
-                // La búsqueda de salas LAN sigue activa (se inicia al abrir el multijugador)
+                _tareas.Add(Task.Run(() => MantenerProtocolo(token)));
+                EstadoConexionTexto = modo == ModoRedJuego.Servidor_Host_Online ? $"HOST UDP :{PuertoServidor}" : $"CLIENTE {DireccionServidor}:{PuertoServidor}";
                 ActivarDescubrimientoLan();
             }
-            catch (SocketException)
-            {
-                ModoActual = ModoRedJuego.Cliente_Remoto_Online;
-                _socketCliente = new UdpClient(new IPEndPoint(IPAddress.Any, 0));
-                ConfigurarSocketUdpSeguro(_socketCliente);
-                EstaActivo = true;
-                EstadoConexionTexto = $"CLIENTE -> {DireccionServidor}:{PuertoServidor}";
-                RegistrarEvento($"Puerto {PuertoServidor} ocupado: operando como Cliente");
-                Task.Run(() => BucleEscuchaClienteAsync(_cts.Token));
-            }
+            catch (SocketException ex) { ErrorConexion = $"No se pudo abrir el puerto {PuertoServidor}: {ex.SocketErrorCode}"; Detener(); }
         }
 
         /// <summary>
@@ -522,7 +489,7 @@ namespace CondorTactico
         public void EnviarMensajeControl(string tipoControl, string idEmisor, string nombrePiloto, TipoAeronave modelo,
             string naveId = "", int colorSkin = 0, bool listo = false, string objetivo = "", int dano = 0, int mmr = 0)
         {
-            if (!EstaActivo || _socketCliente == null) return;
+            if (!EstaActivo) return;
 
             var pkt = new PaqueteRedAeronave
             {
@@ -551,40 +518,38 @@ namespace CondorTactico
 
         public void TransmitirPaquete(PaqueteRedAeronave paquete)
         {
-            if (_socketCliente == null) return;
-
-            paquete.Ping = LatenciaRttMs < 0 ? 0 : (int)Math.Round(LatenciaRttMs);
-            string trama = paquete.Serializar();
-            byte[] bytes = Encoding.UTF8.GetBytes(trama);
-
-            try
+            if (!EstaActivo || !TiposPermitidos.Contains(paquete.TipoMensaje)) return;
+            lock (_protocolo)
             {
-                if (_socketServidor != null || ModoActual == ModoRedJuego.Cliente_Remoto_Online)
+                if (ModoActual == ModoRedJuego.Servidor_Host_Online && _socketServidor != null)
                 {
-                    if (IPAddress.TryParse(DireccionServidor, out IPAddress? ipDest))
+                    if (paquete.TipoMensaje == "START") { _ronda++; _pendientes.Clear(); while (_colaEntrada.TryDequeue(out _)) { } }
+                    paquete.IdAeronave = IdPilotoLocal; paquete.NombrePiloto = IdPilotoLocal; paquete.EsHost = true;
+                    foreach (var par in _pares.Values) EnviarAutenticado(_socketServidor, par, paquete, true);
+                }
+                else if (ModoActual == ModoRedJuego.Cliente_Remoto_Online && _socketCliente != null)
+                {
+                    if (ExclusivosHost.Contains(paquete.TipoMensaje)) return;
+                    if (_anfitrion != null) EnviarAutenticado(_socketCliente, _anfitrion, paquete, false);
+                    else
                     {
-                        IPEndPoint destino = new IPEndPoint(ipDest, PuertoServidor);
-                        _socketCliente.Send(bytes, bytes.Length, destino);
-                        PaquetesEnviados++;
+                        if (paquete.TipoMensaje == "JOIN") { _solicitudJoin = paquete; _inicioConexion = DateTime.UtcNow; EnviarHello(); }
+                        else if (_esperandoConexion.Count < 128) _esperandoConexion.Enqueue(paquete);
                     }
                 }
-                else
-                {
-                    PaquetesEnviados++;
-                    PaquetesRecibidos++;
-                }
             }
-            catch { }
-
             ActualizarTasaPaquetes();
         }
 
         public int ExtraerPaquetesRecibidos(List<PaqueteRedAeronave> destino)
         {
             destino.Clear();
-            while (_colaEntrada.TryDequeue(out PaqueteRedAeronave pkt))
+            lock (_protocolo)
             {
-                destino.Add(pkt);
+                while (_colaEntrada.TryDequeue(out PaqueteRedAeronave pkt))
+                {
+                    if (pkt.Ronda == _ronda) destino.Add(pkt);
+                }
             }
 
             // Limpiar clientes inactivos (>8 segundos sin paquetes)
@@ -604,118 +569,229 @@ namespace CondorTactico
             return destino.Count;
         }
 
-        private async Task BucleEscuchaServidorAsync(CancellationToken token)
+        // El protocolo de juego viaja dentro de una sesión autenticada. El identificador visible
+        // no acredita identidad: cada endpoint obtiene un ID aleatorio y una clave por handshake.
+        private sealed class Sobre
         {
-            while (!token.IsCancellationRequested && _socketServidor != null)
+            public string Tipo { get; set; } = "";
+            public string Sesion { get; set; } = "";
+            public string Cliente { get; set; } = "";
+            public string Dato { get; set; } = "";
+            public string Firma { get; set; } = "";
+            public long Secuencia { get; set; }
+            public bool Host { get; set; }
+            public int Ronda { get; set; }
+        }
+        private sealed class Par
+        {
+            public string Id = "", Nombre = "", Clave = "";
+            public IPEndPoint Endpoint = new(IPAddress.Loopback, 0);
+            public readonly HashSet<long> Vistos = new();
+            public readonly Queue<long> OrdenVistos = new();
+            public long MayorSecuencia;
+            public DateTime Ultimo = DateTime.UtcNow;
+        }
+        private sealed class Pendiente
+        {
+            public Sobre Sobre = new();
+            public Par Par = new();
+            public DateTime Creado = DateTime.UtcNow, Ultimo = DateTime.MinValue;
+        }
+        private readonly object _protocolo = new();
+        private readonly Dictionary<string, Par> _pares = new();
+        private readonly Dictionary<string, Pendiente> _pendientes = new();
+        private readonly Dictionary<string, long> _tiemposEnvio = new();
+        private readonly Queue<PaqueteRedAeronave> _esperandoConexion = new();
+        private string _sesion = "", _idCliente = "";
+        private Par? _anfitrion;
+        private PaqueteRedAeronave? _solicitudJoin;
+        private long _secuencia;
+        private int _ronda;
+        private DateTime _ultimoHello, _inicioConexion;
+        private readonly List<Task> _tareas = new();
+        public string ErrorConexion { get; private set; } = "";
+        private static readonly HashSet<string> ExclusivosHost = new(StringComparer.Ordinal) { "START", "SCORE", "END", "COOP", "COOPFIN" };
+        private static readonly HashSet<string> TiposPermitidos = new(StringComparer.Ordinal) { "JOIN", "LOBBY", "READY", "UNREADY", "START", "REMATCH", "NOREMATCH", "HIT", "DOWN", "KILL", "DISCONNECT", "SPEC", "SCORE", "END", "ALIVE", "STATE", "FIRE", "COOP", "COOPFIN", "COOPREQ" };
+        private static bool Fiable(string tipo) => tipo is not ("STATE" or "FIRE" or "LOBBY" or "ALIVE" or "SPEC" or "SCORE" or "COOP");
+        private static string Firmar(Sobre s, string clave) => Convert.ToHexString(HMACSHA256.HashData(Convert.FromHexString(clave), Encoding.UTF8.GetBytes($"{s.Tipo}|{s.Sesion}|{s.Cliente}|{s.Secuencia}|{s.Host}|{s.Ronda}|{s.Dato}")));
+        private static bool FirmaValida(Sobre s, string clave)
+        {
+            try { return CryptographicOperations.FixedTimeEquals(Convert.FromHexString(s.Firma), Convert.FromHexString(Firmar(s, clave))); } catch { return false; }
+        }
+        private static bool MismoEndpoint(IPEndPoint a, IPEndPoint b) => a.Equals(b);
+        private void EnviarSobre(UdpClient socket, Sobre s, IPEndPoint destino)
+        {
+            byte[] datos = JsonSerializer.SerializeToUtf8Bytes(s);
+            if (datos.Length > 12288) return;
+            try { socket.Send(datos, datos.Length, destino); PaquetesEnviados++; } catch { }
+        }
+        private void EnviarAutenticado(UdpClient socket, Par par, PaqueteRedAeronave paquete, bool host)
+        {
+            var s = new Sobre { Tipo = "DATA", Sesion = _sesion, Cliente = par.Id, Secuencia = ++_secuencia, Dato = paquete.Serializar(), Host = host, Ronda = _ronda };
+            s.Firma = Firmar(s, par.Clave);
+            if (Fiable(paquete.TipoMensaje) && _pendientes.Count >= 1024) { ErrorConexion = "Cola de órdenes pendientes saturada"; return; }
+            EnviarSobre(socket, s, par.Endpoint);
+            string claveTiempo = par.Id + ":" + s.Secuencia;
+            _tiemposEnvio[claveTiempo] = Stopwatch.GetTimestamp();
+            if (_tiemposEnvio.Count > 1024) _tiemposEnvio.Remove(_tiemposEnvio.Keys.First());
+            if (Fiable(paquete.TipoMensaje) && _pendientes.Count < 1024) _pendientes[par.Id + ":" + s.Secuencia] = new Pendiente { Sobre = s, Par = par, Ultimo = DateTime.UtcNow };
+        }
+        private bool RecibirAutenticado(UdpClient socket, Sobre s, Par par, IPEndPoint endpoint)
+        {
+            if (s.Sesion != _sesion || s.Cliente != par.Id || !MismoEndpoint(endpoint, par.Endpoint) || !FirmaValida(s, par.Clave)) return false;
+            par.Ultimo = DateTime.UtcNow;
+            if (s.Tipo == "ACK")
+            {
+                string clave = par.Id + ":" + s.Secuencia;
+                _pendientes.Remove(clave);
+                if (_tiemposEnvio.Remove(clave, out long inicio) && ModoActual == ModoRedJuego.Cliente_Remoto_Online)
+                {
+                    double ms = (Stopwatch.GetTimestamp() - inicio) * 1000.0 / Stopwatch.Frequency;
+                    LatenciaRttMs = LatenciaRttMs < 0 ? ms : LatenciaRttMs * 0.8 + ms * 0.2;
+                }
+                return false;
+            }
+            if (s.Tipo != "DATA" || !PaqueteRedAeronave.IntentarDeserializar(s.Dato, out var p) || !TiposPermitidos.Contains(p.TipoMensaje)) return false;
+            // No confirmar un final que adelantó a START: se retransmitirá al entrar en la ronda.
+            if (s.Ronda > _ronda && !(ModoActual == ModoRedJuego.Cliente_Remoto_Online && p.TipoMensaje == "START" && s.Host)) return false;
+            if (Fiable(p.TipoMensaje) && _colaEntrada.Count >= 2048) return false;
+            {
+                var ack = new Sobre { Tipo = "ACK", Sesion = _sesion, Cliente = par.Id, Secuencia = s.Secuencia, Ronda = s.Ronda };
+                ack.Firma = Firmar(ack, par.Clave); EnviarSobre(socket, ack, endpoint);
+            }
+            if (s.Secuencia <= 0 || s.Secuencia <= par.MayorSecuencia - 4096 || !par.Vistos.Add(s.Secuencia)) return false;
+            par.MayorSecuencia = Math.Max(par.MayorSecuencia, s.Secuencia);
+            par.OrdenVistos.Enqueue(s.Secuencia);
+            while (par.OrdenVistos.Count > 4096) par.Vistos.Remove(par.OrdenVistos.Dequeue());
+            return true;
+        }
+        private void Encolar(PaqueteRedAeronave p)
+        {
+            // Tráfico de estado no debe poder agotar memoria si la UI está detenida.
+            if (_colaEntrada.Count < 2048) _colaEntrada.Enqueue(p);
+        }
+        private async Task BucleEscuchaServidorAsync(UdpClient socket, CancellationToken token)
+        {
+            while (!token.IsCancellationRequested)
             {
                 try
                 {
-                    UdpReceiveResult res = await _socketServidor.ReceiveAsync(token);
-                    string trama = Encoding.UTF8.GetString(res.Buffer);
-                    PaquetesRecibidos++;
-
-                    if (PaqueteRedAeronave.IntentarDeserializar(trama, out PaqueteRedAeronave pkt))
+                    var res = await socket.ReceiveAsync(token).ConfigureAwait(false);
+                    if (res.Buffer.Length > 12288) continue;
+                    var s = JsonSerializer.Deserialize<Sobre>(res.Buffer); if (s == null) continue;
+                    lock (_protocolo)
                     {
-                        if (pkt.TipoMensaje == "JOIN")
+                        if (token.IsCancellationRequested) break;
+                        PaquetesRecibidos++;
+                        if (s.Tipo == "HELLO")
                         {
-                            string passRecibida = "";
-                            int idxPass = pkt.IdAeronave.IndexOf(":::PASS=");
-                            if (idxPass >= 0)
+                            if (s.Cliente.Length != 32 || !PaqueteRedAeronave.IntentarDeserializar(s.Dato, out var join) || join.TipoMensaje != "JOIN") continue;
+                            string id = join.IdAeronave, pass = ""; int i = id.IndexOf(":::PASS=", StringComparison.Ordinal);
+                            if (i >= 0) { pass = id[(i + 8)..]; id = id[..i]; }
+                            string rechazo = RequierePassword && pass != PasswordSala ? "DENIED_PASSWORD" : "";
+                            if (string.IsNullOrWhiteSpace(join.NombrePiloto) || join.NombrePiloto != id) continue;
+                            if (id == IdPilotoLocal || _pares.Values.Any(p => p.Nombre == id && (p.Id != s.Cliente || !MismoEndpoint(p.Endpoint, res.RemoteEndPoint)))) rechazo = "DENIED_NAME";
+                            if (!_pares.ContainsKey(s.Cliente) && _pares.Count >= InfoModalidad.MaxJugadores(ModalidadMultijugador) - 1) rechazo = "DENIED_FULL";
+                            if (rechazo != "") { EnviarSobre(socket, new Sobre { Tipo = rechazo, Cliente = s.Cliente }, res.RemoteEndPoint); continue; }
+                            if (!_pares.TryGetValue(s.Cliente, out var par))
                             {
-                                passRecibida = pkt.IdAeronave.Substring(idxPass + 8);
-                                pkt.IdAeronave = pkt.IdAeronave.Substring(0, idxPass);
+                                par = new Par { Id = s.Cliente, Nombre = id, Clave = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)), Endpoint = res.RemoteEndPoint };
+                                _pares[par.Id] = par;
+                                join.IdAeronave = id; join.EsHost = false;
+                                _clientesConectados[id] = res.RemoteEndPoint; _ultimaActividadClientes[id] = DateTime.Now;
+                                Encolar(join);
                             }
-
-                            if (RequierePassword && passRecibida != PasswordSala)
-                            {
-                                RegistrarEvento($"Unión rechazada para {pkt.NombrePiloto}: Clave incorrecta");
-                                string denied = $"DENIED_PASSWORD|SERVER|SERVIDOR|0|0|0|0|0|0|0|0|1";
-                                byte[] bDenied = Encoding.UTF8.GetBytes(denied);
-                                await _socketServidor.SendAsync(bDenied, bDenied.Length, res.RemoteEndPoint);
-                                continue;
-                            }
-                            _pilotosAutorizados[pkt.IdAeronave] = true;
-                            // La trama retransmitida no debe llevar la contraseña
-                            pkt.TipoMensaje = "JOIN";
-                            res = new UdpReceiveResult(Encoding.UTF8.GetBytes(pkt.Serializar()), res.RemoteEndPoint);
-                        }
-                        else if (RequierePassword && pkt.IdAeronave != IdPilotoLocal && !_pilotosAutorizados.ContainsKey(pkt.IdAeronave))
-                        {
-                            // Sala privada: se ignora a quien no entró con la contraseña correcta
+                            else if (!MismoEndpoint(par.Endpoint, res.RemoteEndPoint)) continue;
+                            EnviarSobre(socket, new Sobre { Tipo = "WELCOME", Cliente = par.Id, Sesion = _sesion, Dato = par.Clave }, par.Endpoint);
                             continue;
                         }
-
-                        bool eraNuevo = !_clientesConectados.ContainsKey(pkt.IdAeronave);
-                        _clientesConectados[pkt.IdAeronave] = res.RemoteEndPoint;
-                        _ultimaActividadClientes[pkt.IdAeronave] = DateTime.Now;
-
-                        if (eraNuevo)
-                        {
-                            RegistrarEvento($"Piloto conectado: {pkt.NombrePiloto} ({res.RemoteEndPoint.Address})");
-                        }
-
-                        // Retransmitir a los demás clientes conectados. El anfitrión ya recibe el paquete
-                        // por la cola local (abajo): reenviárselo duplicaría impactos y mensajes.
-                        foreach (var kvp in _clientesConectados)
-                        {
-                            if (kvp.Key == IdPilotoLocal && pkt.IdAeronave != IdPilotoLocal) continue;
-                            if (kvp.Key != pkt.IdAeronave)
-                            {
-                                await _socketServidor.SendAsync(res.Buffer, res.Buffer.Length, kvp.Value);
-                                PaquetesEnviados++;
-                            }
-                            else
-                            {
-                                string pong = $"PONG|{pkt.IdAeronave}|{pkt.NombrePiloto}|{(int)pkt.Modelo}|0|0|0|{pkt.Vida}|0|0|{pkt.TimestampTicks}|{pkt.Equipo}";
-                                byte[] bPong = Encoding.UTF8.GetBytes(pong);
-                                await _socketServidor.SendAsync(bPong, bPong.Length, res.RemoteEndPoint);
-                            }
-                        }
-
-                        if (pkt.TipoMensaje == "DISCONNECT")
-                        {
-                            _clientesConectados.TryRemove(pkt.IdAeronave, out _);
-                            _ultimaActividadClientes.TryRemove(pkt.IdAeronave, out _);
-                            _pilotosAutorizados.TryRemove(pkt.IdAeronave, out _);
-                        }
-
-                        _colaEntrada.Enqueue(pkt);
+                        if (!_pares.TryGetValue(s.Cliente, out var peer) || !RecibirAutenticado(socket, s, peer, res.RemoteEndPoint)) continue;
+                        if (s.Ronda != _ronda || !PaqueteRedAeronave.IntentarDeserializar(s.Dato, out var pkt) || ExclusivosHost.Contains(pkt.TipoMensaje)) continue;
+                        pkt.IdAeronave = peer.Nombre; pkt.NombrePiloto = peer.Nombre; pkt.EsHost = false; pkt.Ronda = s.Ronda;
+                        _ultimaActividadClientes[peer.Nombre] = DateTime.Now;
+                        if (pkt.TipoMensaje != "COOPREQ") foreach (var otro in _pares.Values) if (otro.Id != peer.Id) EnviarAutenticado(socket, otro, pkt, false);
+                        Encolar(pkt);
+                        if (pkt.TipoMensaje == "DISCONNECT") { _pares.Remove(peer.Id); _clientesConectados.TryRemove(peer.Nombre, out _); _ultimaActividadClientes.TryRemove(peer.Nombre, out _); }
                     }
                 }
                 catch (OperationCanceledException) { break; }
+                catch (ObjectDisposedException) { break; }
                 catch { }
             }
         }
-
-        private async Task BucleEscuchaClienteAsync(CancellationToken token)
+        private async Task BucleEscuchaClienteAsync(UdpClient socket, CancellationToken token)
         {
-            while (!token.IsCancellationRequested && _socketCliente != null)
+            while (!token.IsCancellationRequested)
             {
                 try
                 {
-                    UdpReceiveResult res = await _socketCliente.ReceiveAsync(token);
-                    string trama = Encoding.UTF8.GetString(res.Buffer);
-                    PaquetesRecibidos++;
-
-                    if (PaqueteRedAeronave.IntentarDeserializar(trama, out PaqueteRedAeronave pkt))
+                    var res = await socket.ReceiveAsync(token).ConfigureAwait(false);
+                    if (res.Buffer.Length > 12288 || !IPAddress.TryParse(DireccionServidor, out var ip) || !res.RemoteEndPoint.Equals(new IPEndPoint(ip, PuertoServidor))) continue;
+                    var s = JsonSerializer.Deserialize<Sobre>(res.Buffer); if (s == null) continue;
+                    lock (_protocolo)
                     {
-                        if (pkt.TipoMensaje == "PONG" && pkt.IdAeronave == IdPilotoLocal)
+                        if (token.IsCancellationRequested) break;
+                        if (_anfitrion == null)
                         {
-                            // El PONG devuelve nuestra propia marca de tiempo: ida y vuelta real con el anfitrión
-                            double ms = (double)(Stopwatch.GetTimestamp() - pkt.TimestampTicks) * 1000.0 / Stopwatch.Frequency;
-                            if (ms >= 0 && ms < 5000)
-                                LatenciaRttMs = LatenciaRttMs < 0 ? ms : LatenciaRttMs * 0.8 + ms * 0.2;
+                            if (s.Cliente != _idCliente) continue;
+                            if (s.Tipo.StartsWith("DENIED_", StringComparison.Ordinal)) { ErrorConexion = s.Tipo; Encolar(new PaqueteRedAeronave { TipoMensaje = s.Tipo, NombrePiloto = "SERVIDOR", EsHost = true }); _solicitudJoin = null; continue; }
+                            if (s.Tipo != "WELCOME" || s.Dato.Length != 64 || s.Sesion.Length != 32) continue;
+                            try { _ = Convert.FromHexString(s.Dato); } catch { continue; }
+                            _sesion = s.Sesion;
+                            _anfitrion = new Par { Id = _idCliente, Clave = s.Dato, Endpoint = res.RemoteEndPoint };
+                            _solicitudJoin = null;
+                            while (_esperandoConexion.TryDequeue(out var esperando)) EnviarAutenticado(socket, _anfitrion, esperando, false);
+                            continue;
                         }
-
-                        if (pkt.TipoMensaje != "PONG")
+                        if (!RecibirAutenticado(socket, s, _anfitrion, res.RemoteEndPoint)) continue;
+                        if (PaqueteRedAeronave.IntentarDeserializar(s.Dato, out var pkt))
                         {
-                            _colaEntrada.Enqueue(pkt);
+                            if (pkt.TipoMensaje == "START" && s.Host && s.Ronda > _ronda) { _ronda = s.Ronda; _pendientes.Clear(); while (_colaEntrada.TryDequeue(out _)) { } }
+                            if (s.Ronda != _ronda) continue;
+                            pkt.EsHost = s.Host; pkt.Ronda = s.Ronda; Encolar(pkt);
                         }
                     }
                 }
                 catch (OperationCanceledException) { break; }
+                catch (ObjectDisposedException) { break; }
                 catch { }
             }
+        }
+        private void EnviarHello()
+        {
+            if (_solicitudJoin == null || _socketCliente == null || !IPAddress.TryParse(DireccionServidor, out var ip)) return;
+            EnviarSobre(_socketCliente, new Sobre { Tipo = "HELLO", Cliente = _idCliente, Dato = _solicitudJoin.Value.Serializar() }, new IPEndPoint(ip, PuertoServidor));
+            _ultimoHello = DateTime.UtcNow;
+        }
+        private async Task MantenerProtocolo(CancellationToken token)
+        {
+            try
+            {
+                while (!token.IsCancellationRequested)
+                {
+                    await Task.Delay(100, token).ConfigureAwait(false);
+                    lock (_protocolo)
+                    {
+                        if (token.IsCancellationRequested) break;
+                        var socket = _socketServidor ?? _socketCliente; if (socket == null) continue;
+                        var ahora = DateTime.UtcNow;
+                        if (_solicitudJoin != null && (ahora - _ultimoHello).TotalMilliseconds >= 400)
+                        {
+                            if ((ahora - _inicioConexion).TotalSeconds > 10) { ErrorConexion = "No responde el anfitrión"; _solicitudJoin = null; }
+                            else EnviarHello();
+                        }
+                        foreach (var kv in _pendientes.ToArray())
+                        {
+                            var p = kv.Value;
+                            if ((ahora - p.Creado).TotalSeconds > 10) { ErrorConexion = "No se confirmó una orden de red"; _pendientes.Remove(kv.Key); continue; }
+                            if ((ahora - p.Ultimo).TotalMilliseconds >= 200) { EnviarSobre(socket, p.Sobre, p.Par.Endpoint); p.Ultimo = ahora; }
+                        }
+                        foreach (var par in _pares.Values.Where(p => (ahora - p.Ultimo).TotalSeconds > 10).ToArray())
+                        { _pares.Remove(par.Id); _clientesConectados.TryRemove(par.Nombre, out _); _ultimaActividadClientes.TryRemove(par.Nombre, out _); }
+                    }
+                }
+            }
+            catch (OperationCanceledException) { }
         }
 
         private void ActualizarTasaPaquetes()
@@ -750,14 +826,18 @@ namespace CondorTactico
         {
             EstaActivo = false;
             try { _cts?.Cancel(); } catch { }
-            try { _socketServidor?.Close(); _socketServidor?.Dispose(); } catch { }
-            try { _socketCliente?.Close(); _socketCliente?.Dispose(); } catch { }
-            _socketServidor = null;
-            _socketCliente = null;
-            LatenciaRttMs = -1;
-            _clientesConectados.Clear();
-            _ultimaActividadClientes.Clear();
-            _pilotosAutorizados.Clear();
+            try { _socketServidor?.Dispose(); } catch { }
+            try { _socketCliente?.Dispose(); } catch { }
+            try { Task.WaitAll(_tareas.ToArray(), 2000); } catch { }
+            _tareas.Clear(); _cts?.Dispose(); _cts = null;
+            lock (_protocolo)
+            {
+                _socketServidor = null; _socketCliente = null; _anfitrion = null; _solicitudJoin = null;
+                _pares.Clear(); _pendientes.Clear(); _tiemposEnvio.Clear(); _esperandoConexion.Clear(); _secuencia = 0; _ronda = 0;
+                while (_colaEntrada.TryDequeue(out _)) { }
+                _clientesConectados.Clear(); _ultimaActividadClientes.Clear();
+                LatenciaRttMs = -1;
+            }
         }
 
         public void Dispose()

@@ -109,6 +109,14 @@ namespace CondorTactico
                     return true;
 
                 // Marcador oficial del anfitrión en el mundo 3D y fin de partida
+                case "solicitudCooperativaRed":
+                    EnviarControl("COOPREQ", root);
+                    return true;
+
+                case "estadoCooperativoRed":
+                    EnviarControl(LeerBool(root, "fiable") ? "COOPFIN" : "COOP", root);
+                    return true;
+
                 case "marcadorRed":
                     EnviarControl(LeerBool(root, "final") ? "END" : "SCORE", root);
                     return true;
@@ -223,7 +231,10 @@ namespace CondorTactico
             {
                 listaPkts.Add(new
                 {
-                    tipo = p.TipoMensaje,
+                    tipo = p.TipoMensaje == "COOPFIN" ? "COOP" : p.TipoMensaje,
+                    esHost = p.EsHost,
+                    ronda = p.Ronda,
+                    contenido = p.TipoMensaje is "COOP" or "COOPFIN" or "COOPREQ" ? p.Objetivo : "",
                     id = p.IdAeronave,
                     piloto = p.NombrePiloto,
                     x = p.X,
@@ -273,6 +284,7 @@ namespace CondorTactico
                     equipoLocal = _gestorRed.EquipoLocal,
                     latencia = _gestorRed.LatenciaRttMs < 0 ? -1 : (int)Math.Round(_gestorRed.LatenciaRttMs),
                     activo = _gestorRed.EstaActivo,
+                    errorConexion = _gestorRed.ErrorConexion,
                     buscando = _gestorRed.DescubrimientoActivo,
                     paquetes = listaPkts
                 }
@@ -285,7 +297,7 @@ namespace CondorTactico
             string piloto = _nombrePiloto();
             _gestorRed.EnviarMensajeControl(tipo, string.IsNullOrEmpty(idEmisor) ? piloto : idEmisor, piloto, TipoAeronave.F35_Lightning_II,
                 LeerTexto(root, "nave", "NAVE_CONDOR_X"), LeerEntero(root, "color", 0x00dcff), LeerBool(root, "listo"),
-                LeerTexto(root, "objetivo"), LeerEntero(root, "dano"), LeerEntero(root, "mmr"));
+                LeerTexto(root, tipo is "COOP" or "COOPFIN" or "COOPREQ" ? "contenido" : "objetivo"), LeerEntero(root, "dano"), LeerEntero(root, "mmr"));
             _ticksUltimoPaqueteEnviado = Environment.TickCount64;
         }
 

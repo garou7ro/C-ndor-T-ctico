@@ -3,7 +3,7 @@
 
   <h1>Cóndor Táctico 3D</h1>
   <p><strong>Del Lago Titicaca a la Trinchera Apu-Supay.</strong><br>Combate aéreo, identidad andina y una flota que evoluciona contigo.</p>
-  <p>Versión 5.3 · Windows · Campaña · Multijugador UDP · Cuentas locales SQLite</p>
+  <p>Versión 5.3.1 · Windows · Campaña · Multijugador UDP · Cuentas locales SQLite</p>
   <p>
     <a href="#primer-despegue">Primer despegue</a> ·
     <a href="#modos-de-juego">Modos de juego</a> ·
@@ -149,6 +149,8 @@ En **Ajustes → Controles** puedes cambiar el pilotaje a ratón e invertir el c
 
 ## Multijugador
 
+Todos los participantes deben utilizar la misma versión del juego: la 5.3.1 incorpora un protocolo de sesión que no es compatible con versiones anteriores. Los nombres de piloto deben ser distintos dentro de una sala.
+
 1. Abre **Multijugador** y activa la red. Permite el acceso del juego en el firewall de Windows para la red en la que vayas a jugar.
 2. Crea una sala o entra en una de las detectadas en la LAN. También puedes introducir el código de invitación `CT-…` del anfitrión.
 3. Elige avión, pintura y equipo. El anfitrión configura modalidad, mapa y reglas.
@@ -175,6 +177,8 @@ Las cuentas son **locales al equipo**. El juego almacena los datos en:
 ```
 
 SQLite conserva perfiles, inventario, compras, mejoras por avión, estrellas, logros, historial de partidas y MMR. El registro de una compra y el descuento se realizan en una misma transacción. Las contraseñas se derivan con **PBKDF2-SHA256**, sal aleatoria y 120.000 iteraciones; las sesiones recordadas se validan mediante el hash del token.
+
+Al actualizar a la versión 5.3.1, la migración conserva cuentas y progreso. Las sesiones recordadas antiguas se invalidan una vez: inicia sesión de nuevo. Las nuevas sesiones caducan a los 30 días y se revocan al cambiar la contraseña.
 
 El esquema se versiona con `PRAGMA user_version`. El progreso anterior a la incorporación de cuentas puede migrarse a la primera cuenta creada en el equipo. Estos archivos personales no se versionan en Git.
 
@@ -212,11 +216,23 @@ Desde la raíz:
 
 ```powershell
 node tools/verificar-repositorio.cjs
-node --test tools/verificar-repositorio.test.cjs
+node --test tools/verificar-repositorio.test.cjs tools/tests/*.test.cjs
+dotnet run --project tools/PruebasLogica/PruebasLogica.csproj
+dotnet run --project tools/PruebasRed/PruebasRed.csproj
 git diff --check
 dotnet build CondorTactico/CondorTactico.csproj -c Debug
 dotnet build CondorTactico/CondorTactico.csproj -c Release
 ```
+
+Para ejecutar las regresiones del motor en un navegador real:
+
+```sh
+npm ci --ignore-scripts
+npx playwright install chromium
+npm run test:browser
+```
+
+En Linux, la instalación del navegador puede requerir `npx playwright install --with-deps chromium`. También se puede usar un Chromium instalado indicando `CHROMIUM_PATH`. La suite recorre el tutorial, checkpoint, meteoros, recursos gráficos y sincronización cooperativa.
 
 Comprueba la sintaxis de un JavaScript modificado con `node --check ruta/al/archivo.js`. Los [controles de GitHub Actions](.github/workflows/validacion.yml) revisan la limpieza, ejecutan las pruebas del verificador, comprueban JavaScript y compilan Debug y Release en Windows.
 
@@ -225,6 +241,8 @@ Para activar los mismos controles locales de contenido antes de confirmar o subi
 ```sh
 git config core.hooksPath .githooks
 ```
+
+Las regresiones de lógica cubren economía, persistencia y sesiones; las de red utilizan sockets locales, y las de JavaScript ejercitan estados del motor y la interfaz sin necesitar una GPU.
 
 Las compilaciones en Linux requieren `-p:EnableWindowsTargeting=true`. **La ejecución de WinForms/WebView2 y las pruebas de gráficos, audio y multijugador se realizan en Windows**; una compilación correcta no valida esas funciones.
 
@@ -266,13 +284,24 @@ Los recursos necesarios para ejecutar el juego ya están incluidos. Solo `Flota_
 
 | Versión | Hito conservado en el historial |
 | :--- | :--- |
-| **5.3** | Cuentas SQLite, mejoras por avión, MMR, mundo 3D, flota ampliada y poderes cargables. |
+| **5.3.1** | Corrige economía, tutorial, checkpoint, sincronización cooperativa, sesiones de red, marcador y recursos gráficos; incorpora pruebas de regresión. |
+| **5.3.0** | Cuentas SQLite, mejoras por avión, MMR, mundo 3D, flota ampliada y poderes cargables. |
 | **5.1.2** | Recursos cifrados y sincronización de ráfagas y maniobras. |
 | **5.1.1** | Correcciones de resultado, latencia y revancha en multijugador. |
 | **5.1** | Combate 3D, diez mapas y renovación del multijugador. |
 | **3.4** | Efectos visuales, HUD y audio del motor anterior. |
 | **3.3** | Pantalla de carga e introducción táctica. |
 | **3.2** | Controles y ventanas del motor anterior. |
+
+## Mejoras recomendadas
+
+- **Reconexión con recuperación de partida:** resincronizar al piloto tras una interrupción breve.
+- **Competición verificable:** separar el progreso local de una clasificación respaldada por un servicio de resultados; el MMR actual sigue almacenándose en cada equipo.
+- **Simulación a paso fijo:** mantener física y balance consistentes ante variaciones de rendimiento.
+- **Informe de combate:** explicar derribos, causas de muerte y eficacia de poderes con eventos confirmados.
+- **Accesibilidad:** retículas configurables y señales por forma y sonido además del color.
+
+Estas propuestas describen trabajo futuro, no funciones ya implementadas.
 
 ## Licencia
 

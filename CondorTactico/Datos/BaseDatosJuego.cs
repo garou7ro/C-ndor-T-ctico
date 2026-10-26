@@ -28,7 +28,7 @@ namespace CondorTactico.Datos
 {
     public sealed class BaseDatosJuego : IDisposable
     {
-        public const int VersionEsquema = 1;
+        public const int VersionEsquema = 2;
 
         private readonly SqliteConnection _conexion;
         public string RutaArchivo { get; }
@@ -52,6 +52,7 @@ namespace CondorTactico.Datos
         private void Migrar()
         {
             long version = Escalar<long>("PRAGMA user_version;");
+            if (version > VersionEsquema) throw new InvalidOperationException("La base de datos pertenece a una versión más reciente del juego.");
             if (version < 1)
             {
                 Transaccion(() =>
@@ -166,7 +167,23 @@ CREATE TABLE IF NOT EXISTS sesiones (
 CREATE INDEX IF NOT EXISTS ix_partidas_usuario ON partidas(usuario_id, fecha DESC);
 CREATE INDEX IF NOT EXISTS ix_compras_usuario  ON compras(usuario_id, fecha DESC);
 ");
-                    Ejecutar($"PRAGMA user_version = {VersionEsquema};");
+                    Ejecutar("PRAGMA user_version = 1;");
+                });
+            }
+            if (version < 2)
+            {
+                Transaccion(() =>
+                {
+                    // Los tokens anteriores no tenían caducidad: se invalidan al migrar.
+                    Ejecutar("DELETE FROM sesiones;");
+                    Ejecutar("ALTER TABLE sesiones ADD COLUMN expira_en TEXT NOT NULL DEFAULT ''; ");
+                    Ejecutar("CREATE UNIQUE INDEX IF NOT EXISTS ix_sesiones_usuario ON sesiones(usuario_id);");
+                    Ejecutar(@"CREATE TABLE IF NOT EXISTS resultados_procesados (
+                        usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+                        partida_id TEXT NOT NULL,
+                        respuesta_json TEXT NOT NULL,
+                        PRIMARY KEY(usuario_id, partida_id));");
+                    Ejecutar("PRAGMA user_version = 2;");
                 });
             }
             // Próximas versiones del esquema:
