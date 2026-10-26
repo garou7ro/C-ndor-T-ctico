@@ -1,5 +1,5 @@
 # ==============================================================================
-# PROYECTO: CÓNDOR TÁCTICO 3D - GENERADOR DE MODELOS 3D MASTER GLB (BLENDER 5.2 LTS)
+# PROYECTO: CÓNDOR TÁCTICO 3D - GENERADOR DE MODELOS 3D MASTER GLB (BLENDER 4.3+)
 # MODELADO AEROESPACIAL DE ALTA FIDELIDAD GUIADO POR HOJAS DE REFERENCIA DE ESTUDIO:
 # - CÓNDOR DORADO X (ALAS EN FLECHA INVERTIDA EMPLUMADAS, CANARDS Y BORDES ORO)
 # - F-35 LIGHTNING II (FUSELAJE STEALTH DSI, CINTAS RAM Y TOBERA F135 MONOMOTOR)
@@ -15,6 +15,7 @@ import bpy
 import bmesh
 import math
 import os
+import importlib.util
 from mathutils import Vector, Matrix
 
 # Única fuente de verdad: el juego carga los GLB desde wwwroot (la compilación los copia a bin)
@@ -36,7 +37,7 @@ def limpiar_escena():
 
 
 # ==============================================================================
-# GESTIÓN DE MATERIALES PBR PROFESIONALES (BLENDER 5.2 PRINCIPLED BSDF)
+# GESTIÓN DE MATERIALES PBR PROFESIONALES (BLENDER 4.3+ PRINCIPLED BSDF)
 # ==============================================================================
 def crear_mat(nombre, color_base, metalico=0.5, rugosidad=0.3, emision_color=(0, 0, 0, 1), emision_fuerza=0.0):
     mat = bpy.data.materials.new(name=nombre)
@@ -380,114 +381,7 @@ def construir_condor_x():
 
 
 # ==============================================================================
-# 2. F-35 LIGHTNING II (CAZA STEALTH MULTIPROPÓSITO MONOMOTOR)
-# Referencia: ref_flota_jugador_v3.jpg (Top-Right)
-# ==============================================================================
-def construir_f35():
-    limpiar_escena()
-    mat_ram = crear_mat("Mat_F35_RAM", (0.34, 0.37, 0.44, 1.0), metalico=0.55, rugosidad=0.35)
-    mat_borde_ram = crear_mat("Mat_F35_EdgeRAM", (0.48, 0.52, 0.58, 1.0), metalico=0.60, rugosidad=0.30)
-    mat_oscuro = crear_mat("Mat_F35_DarkIntake", (0.12, 0.14, 0.18, 1.0), metalico=0.70, rugosidad=0.25)
-    mat_cabina = crear_mat("Mat_F35_GoldCanopy", (0.98, 0.76, 0.18, 1.0), metalico=0.90, rugosidad=0.04,
-                           emision_color=(0.80, 0.48, 0.05, 1.0), emision_fuerza=0.6)
-    mat_llama = crear_mat("Mat_F135_Plume", (1.0, 0.50, 0.08, 1.0), metalico=0.1, rugosidad=0.1,
-                          emision_color=(1.0, 0.50, 0.08, 1.0), emision_fuerza=5.5)
-    mat_misil = crear_mat("Mat_AIM9X_White", (0.92, 0.94, 0.96, 1.0), metalico=0.4, rugosidad=0.25)
-
-    estaciones_f35 = [
-        (3.40, 0.01, 0.01, 0.01, 0.0),
-        (2.80, 0.22, 0.12, 0.10, 0.0),
-        (1.80, 0.45, 0.22, 0.16, 0.02),
-        (0.60, 0.72, 0.35, 0.22, 0.03),
-        (-0.60, 0.78, 0.38, 0.24, 0.03),
-        (-1.70, 0.54, 0.28, 0.20, 0.01),
-        (-2.20, 0.38, 0.26, 0.22, 0.0)
-    ]
-    anillos = []
-    for y, w, ht, hb, z0 in estaciones_f35:
-        pts = [
-            Vector((0.0, y, z0 + ht)),
-            Vector((w * 0.48, y, z0 + ht * 0.78)),
-            Vector((w, y, z0)),
-            Vector((w * 0.70, y, z0 - hb * 0.7)),
-            Vector((0.0, y, z0 - hb)),
-            Vector((-w * 0.70, y, z0 - hb * 0.7)),
-            Vector((-w, y, z0)),
-            Vector((-w * 0.48, y, z0 + ht * 0.78))
-        ]
-        anillos.append(pts)
-    loft_anillos("Fuselaje_F35", anillos, mat_ram)
-
-    # Cúpula ámbar horizontal
-    crear_cupula_cabina_stealth("Cabina_F35", 1.25, 0.22, 1.65, 0.27, 0.20, mat_cabina, mat_borde_ram)
-
-    # Tomas DSI con carenado supersónico
-    for sx in [-1.0, 1.0]:
-        bpy.ops.mesh.primitive_cube_add(size=1.0, location=(sx * 0.68, 0.55, -0.01))
-        toma = bpy.context.active_object
-        toma.scale = (0.28, 1.05, 0.26)
-        toma.rotation_euler = (math.radians(-4), 0, math.radians(-sx * 8))
-        bpy.ops.object.transform_apply(rotation=True, scale=True)
-        toma.data.materials.append(mat_oscuro)
-
-    # Alas trapezoidales con borde RAM diente de sierra
-    crear_ala_trapezoidal("Alas_F35", 0.62, 0.85, -1.35, 0.03, 0.12,
-                          2.85, -0.32, -1.15, 0.01, 0.035,
-                          mat_ram, mat_borde=mat_borde_ram, simetrico_x=True)
-
-    # Rieles lanzadores en puntas alares con misiles AIM-9X
-    for sx in [-1.0, 1.0]:
-        bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=0.048, depth=1.35, location=(sx * 2.92, -0.55, 0.01))
-        mis = bpy.context.active_object
-        mis.rotation_euler = (math.radians(90), 0, 0)
-        bpy.ops.object.transform_apply(rotation=True)
-        mis.data.materials.append(mat_misil)
-
-    # Estabilizadores horizontales
-    crear_ala_trapezoidal("Tailerons_F35", 0.48, -1.45, -2.18, 0.0, 0.06,
-                          1.75, -1.88, -2.38, 0.0, 0.02,
-                          mat_ram, mat_borde=mat_borde_ram, simetrico_x=True)
-
-    # Derivas dobles cantadas 65°
-    for sx in [-1.0, 1.0]:
-        bm = bmesh.new()
-        v_base = [
-            bm.verts.new(Vector((sx * 0.48, -0.95, 0.12))),
-            bm.verts.new(Vector((sx * 0.48, -1.98, 0.12))),
-            bm.verts.new(Vector((sx * 0.48, -1.92, 0.18))),
-            bm.verts.new(Vector((sx * 0.48, -1.02, 0.18)))
-        ]
-        v_top = [
-            bm.verts.new(Vector((sx * 0.95, -1.52, 0.92))),
-            bm.verts.new(Vector((sx * 0.95, -2.25, 0.92))),
-            bm.verts.new(Vector((sx * 0.92, -2.22, 0.93))),
-            bm.verts.new(Vector((sx * 0.92, -1.55, 0.93)))
-        ]
-        for j in range(4):
-            jn = (j + 1) % 4
-            f = bm.faces.new([v_base[j], v_base[jn], v_top[jn], v_top[j]] if sx > 0 else [v_top[j], v_top[jn], v_base[jn], v_base[j]])
-            f.material_index = 1 if j == 0 else 0
-        bm.faces.new(reversed(v_base) if sx > 0 else v_base).material_index = 0
-        bm.faces.new(v_top if sx > 0 else reversed(v_top)).material_index = 1
-        for f in bm.faces: f.smooth = True
-        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-        mesh = bpy.data.meshes.new(f"Deriva_F35_{sx}_Mesh")
-        bm.to_mesh(mesh)
-        bm.free()
-        obj = bpy.data.objects.new(f"Deriva_F35_{sx}", mesh)
-        bpy.context.collection.objects.link(obj)
-        obj.data.materials.append(mat_ram)
-        obj.data.materials.append(mat_borde_ram)
-
-    # Tobera Pratt & Whitney F135 masiva central con postcombustión
-    crear_tobera_con_flama("Tobera_F135", 0.0, -2.18, 0.01, 0.33, 0.45, 0.28, 0.88, mat_oscuro, mat_llama, mat_ring=mat_borde_ram)
-
-    exportar_glb("F35_Lightning_II")
-
-
-# ==============================================================================
-# 3. B-2 SPIRIT (BOMBARDERO STEALTH DE ALA VOLANTE PURA)
-# Referencia: ref_flota_jugador_v3.jpg (Bottom-Left)
+# 2. B-2 SPIRIT (BOMBARDERO DE ALA VOLANTE)
 # ==============================================================================
 def construir_b2():
     limpiar_escena()
@@ -592,116 +486,7 @@ def construir_b2():
 
 
 # ==============================================================================
-# 4. F-22 RAPTOR (DOMINANCIA AÉREA STEALTH DE 5.ª GENERACIÓN)
-# Referencia: ref_flota_jugador_v3.jpg (Bottom-Right)
-# ==============================================================================
-def construir_f22():
-    limpiar_escena()
-    mat_f22 = crear_mat("Mat_F22_Silver", (0.48, 0.54, 0.62, 1.0), metalico=0.82, rugosidad=0.22)
-    mat_camo = crear_mat("Mat_F22_SlateCamo", (0.32, 0.37, 0.44, 1.0), metalico=0.80, rugosidad=0.24)
-    mat_oscuro = crear_mat("Mat_F22_IntakeDark", (0.12, 0.15, 0.19, 1.0), metalico=0.75, rugosidad=0.20)
-    mat_cabina = crear_mat("Mat_F22_AmberCanopy", (1.0, 0.76, 0.18, 1.0), metalico=0.92, rugosidad=0.04,
-                           emision_color=(0.82, 0.50, 0.06, 1.0), emision_fuerza=0.6)
-    mat_llama = crear_mat("Mat_F22_Plasma2D", (0.2, 0.85, 1.0, 1.0), metalico=0.1, rugosidad=0.1,
-                          emision_color=(0.2, 0.85, 1.0, 1.0), emision_fuerza=5.5)
-
-    estaciones_f22 = [
-        (3.55, 0.01, 0.01, 0.01, 0.0),
-        (2.95, 0.20, 0.10, 0.08, 0.0),
-        (1.95, 0.42, 0.19, 0.13, 0.02),
-        (0.85, 0.72, 0.30, 0.19, 0.03),
-        (-0.55, 0.80, 0.33, 0.20, 0.03),
-        (-1.85, 0.58, 0.24, 0.16, 0.0)
-    ]
-    anillos = []
-    for y, w, ht, hb, z0 in estaciones_f22:
-        pts = [
-            Vector((0.0, y, z0 + ht)),
-            Vector((w * 0.48, y, z0 + ht * 0.75)),
-            Vector((w, y, z0)),
-            Vector((w * 0.68, y, z0 - hb * 0.7)),
-            Vector((0.0, y, z0 - hb)),
-            Vector((-w * 0.68, y, z0 - hb * 0.7)),
-            Vector((-w, y, z0)),
-            Vector((-w * 0.48, y, z0 + ht * 0.75))
-        ]
-        anillos.append(pts)
-    loft_anillos("Fuselaje_F22", anillos, mat_f22)
-
-    # Cúpula ámbar horizontal
-    crear_cupula_cabina_stealth("Cabina_F22", 1.25, 0.22, 1.70, 0.26, 0.20, mat_cabina, mat_oscuro)
-
-    # Tomas de aire supersónicas estilo Caret (2D biseladas)
-    for sx in [-1.0, 1.0]:
-        bpy.ops.mesh.primitive_cube_add(size=1.0, location=(sx * 0.72, 0.70, -0.01))
-        toma = bpy.context.active_object
-        toma.scale = (0.28, 1.10, 0.24)
-        toma.rotation_euler = (math.radians(-4), 0, math.radians(-sx * 10))
-        bpy.ops.object.transform_apply(rotation=True, scale=True)
-        toma.data.materials.append(mat_oscuro)
-
-    # Alas en diamante características del Raptor
-    crear_ala_trapezoidal("Alas_F22", 0.65, 1.15, -1.48, 0.03, 0.11,
-                          3.05, -0.42, -1.28, 0.01, 0.03,
-                          mat_f22, mat_borde=mat_camo, simetrico_x=True)
-
-    # Estabilizadores horizontales
-    crear_ala_trapezoidal("Stabilators_F22", 0.52, -1.45, -2.25, 0.0, 0.06,
-                          1.82, -1.90, -2.42, 0.0, 0.02,
-                          mat_f22, mat_borde=mat_camo, simetrico_x=True)
-
-    # Derivas dobles cantadas 62°
-    for sx in [-1.0, 1.0]:
-        bm = bmesh.new()
-        v_base = [
-            bm.verts.new(Vector((sx * 0.55, -0.85, 0.10))),
-            bm.verts.new(Vector((sx * 0.55, -1.96, 0.10))),
-            bm.verts.new(Vector((sx * 0.55, -1.90, 0.16))),
-            bm.verts.new(Vector((sx * 0.55, -0.92, 0.16)))
-        ]
-        v_top = [
-            bm.verts.new(Vector((sx * 1.08, -1.42, 0.94))),
-            bm.verts.new(Vector((sx * 1.08, -2.20, 0.94))),
-            bm.verts.new(Vector((sx * 1.05, -2.18, 0.95))),
-            bm.verts.new(Vector((sx * 1.05, -1.45, 0.95)))
-        ]
-        for j in range(4):
-            jn = (j + 1) % 4
-            f = bm.faces.new([v_base[j], v_base[jn], v_top[jn], v_top[j]] if sx > 0 else [v_top[j], v_top[jn], v_base[jn], v_base[j]])
-            f.material_index = 1 if j == 0 else 0
-        bm.faces.new(reversed(v_base) if sx > 0 else v_base).material_index = 0
-        bm.faces.new(v_top if sx > 0 else reversed(v_top)).material_index = 1
-        for f in bm.faces: f.smooth = True
-        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-        mesh = bpy.data.meshes.new(f"Deriva_F22_{sx}_Mesh")
-        bm.to_mesh(mesh)
-        bm.free()
-        obj = bpy.data.objects.new(f"Deriva_F22_{sx}", mesh)
-        bpy.context.collection.objects.link(obj)
-        obj.data.materials.append(mat_f22)
-        obj.data.materials.append(mat_camo)
-
-    # Toberas vectoriales 2D rectangulares con pétalos cerámicos
-    for sx in [-0.30, 0.30]:
-        bpy.ops.mesh.primitive_cube_add(size=1.0, location=(sx, -1.95, 0.02))
-        tob2d = bpy.context.active_object
-        tob2d.scale = (0.24, 0.38, 0.18)
-        bpy.ops.object.transform_apply(scale=True)
-        tob2d.data.materials.append(mat_oscuro)
-
-        bpy.ops.mesh.primitive_cone_add(vertices=12, radius1=0.15, radius2=0.015, depth=0.75, location=(sx, -2.35, 0.02))
-        llama = bpy.context.active_object
-        llama.name = "propulsor"
-        llama.rotation_euler = (math.radians(90), 0, 0)
-        bpy.ops.object.transform_apply(rotation=True)
-        llama.data.materials.append(mat_llama)
-
-    exportar_glb("F22_Raptor")
-
-
-# ==============================================================================
-# 5. HALCÓN CARMESÍ (INTERCEPTOR STEALTH LIGERO ENEMIGO)
-# Referencia: ref_flota_enemiga_v3.jpg (Top-Left)
+# 3. HALCÓN CARMESÍ (CAZA LIGERO DEL UNIVERSO CÓNDOR)
 # ==============================================================================
 def construir_enemigo_ligero():
     limpiar_escena()
@@ -1265,17 +1050,21 @@ def construir_items_y_recursos():
 
 
 def main():
-    print("=== INICIANDO CONSTRUCCIÓN MASTER DE MODELOS 3D (BLENDER 5.2 LTS) ===")
+    print("=== INICIANDO CONSTRUCCIÓN MASTER DE MODELOS 3D (BLENDER 4.3+) ===")
     construir_condor_x()
-    construir_f35()
     construir_b2()
-    construir_f22()
     construir_enemigo_ligero()
     construir_enemigo_ataque()
     construir_enemigo_pesado()
     construir_valkiria_boss()
     construir_asteroide_volcanico()
     construir_items_y_recursos()
+    ruta = os.path.join(os.path.dirname(__file__), "generar_cazas_contemporaneos.py")
+    spec = importlib.util.spec_from_file_location("cazas_contemporaneos", ruta)
+    cazas = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cazas)
+    for identificador in cazas.CAZAS:
+        cazas.construir(identificador)
     print("=== TODOS LOS MODELOS 3D MASTER HAN SIDO EXPORTADOS CON ÉXITO ===")
 
 

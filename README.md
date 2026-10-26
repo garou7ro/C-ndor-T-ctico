@@ -3,7 +3,7 @@
 
   <h1>Cóndor Táctico 3D</h1>
   <p><strong>Del Lago Titicaca a la Trinchera Apu-Supay.</strong><br>Combate aéreo, identidad andina y una flota que evoluciona contigo.</p>
-  <p>Versión 5.3.5 · Windows · Campaña · Multijugador UDP · Cuentas locales SQLite</p>
+  <p>Versión 5.3.6 · Windows · Campaña · Multijugador UDP · Cuentas locales SQLite</p>
   <p>
     <a href="#primer-despegue">Primer despegue</a> ·
     <a href="#modos-de-juego">Modos de juego</a> ·
@@ -15,7 +15,7 @@
 
 ![Render de los modelos originales de la flota de Cóndor Táctico](assets/renders/Flota_Showcase.png)
 
-<p align="center"><em>Flota base renderizada a partir de los modelos GLB del proyecto. La versión 5.3 amplía el hangar a ocho aeronaves.</em></p>
+<p align="center"><em>Diez cazas actuales, renderizados desde los modelos GLB originales que utiliza el juego. La flota completa incluye dieciséis aeronaves.</em></p>
 
 **Cóndor Táctico** es un videojuego de combate aéreo desarrollado por **garou7ro**. Combina una campaña de diez escenarios, enfrentamientos entre pilotos y un mundo 3D de vuelo libre con progresión, personalización y cuentas locales.
 
@@ -24,7 +24,7 @@ Su identidad visual nace del emblema del Cóndor Dorado, las aeronaves del proye
 ## Qué encontrarás
 
 - **Dos formas de volar.** Combate de campaña con cámara de persecución y arenas 3D abiertas con altura, alabeo y vuelo en cualquier dirección.
-- **Ocho aeronaves.** Desde el equilibrado Cóndor Dorado X hasta la Valkiria X-9, con manejo, armamento y rasgos propios.
+- **Dieciséis aeronaves.** Diez cazas actuales con modelos propios, el B-2 y cinco diseños del universo Cóndor. Galería 360°, materiales PBR y perfiles arcade diferenciados.
 - **Poderes con carga.** Mantén la tecla, elige el momento y suelta plasma, misiles o una singularidad; también puedes usar el salto con señuelo.
 - **Progreso por piloto.** Monedas, experiencia, inventario, mejoras por avión, logros, historial y clasificación MMR guardados en SQLite.
 - **Salas multijugador.** Descubrimiento en LAN, invitaciones por código, equipos, selección de mapa y estado de preparación.
@@ -58,7 +58,7 @@ NuGet restaura WebView2 y `Microsoft.Data.Sqlite`, incluido su motor nativo. **N
 
 Al abrir el juego entras como **invitado con guardado local**. El prólogo «Alerta sobre el Titicaca» introduce movimiento, disparo, evasión y poderes dentro de una misión breve. Puedes omitirlo desde la pausa. Crear una cuenta después conserva el mismo piloto y su progreso.
 
-El inventario inicial incluye el Cóndor Dorado X, el F-35, la pintura estándar y la Onda Paralizante; cada piloto comienza con 600 monedas. Desde **Centro de operaciones** puedes probar los ocho aviones antes de comprarlos.
+El inventario inicial incluye el Cóndor Dorado X, el F-35, la pintura estándar y la Onda Paralizante; cada piloto comienza con 600 monedas. Desde **Centro de operaciones** puedes probar las dieciséis aeronaves antes de comprarlas.
 
 ## Una partida, un objetivo y algo que dominar
 
@@ -141,6 +141,23 @@ Los precios se expresan en monedas del juego. La fuente de los importes cobrados
 | **Víbora Carmesí** | 700 | El medidor de superpoder se llena un 40 % más rápido. |
 | **Titán de Hierro** | 850 | Blindaje elevado y triple cañón pesado; poca velocidad. |
 | **Valkiria X-9** | 1.500 | Triple láser y regeneración de escudo tras dejar de recibir daño. |
+
+La flota incorpora también estos ocho cazas, además de los F-22 y F-35 anteriores:
+
+| Aeronave | Origen | Precio | Perfil arcade |
+| :--- | :--- | ---: | :--- |
+| **F-16V Viper** | Estados Unidos | 550 | Giro ágil y recuperación rápida. |
+| **Saab Gripen E** | Suecia | 650 | Respuesta inmediata y tonel corto. |
+| **F/A-18E Super Hornet** | Estados Unidos | 750 | Resistencia y control a baja velocidad. |
+| **F-15EX Eagle II** | Estados Unidos | 900 | Reserva de casco y ataque sostenido. |
+| **Dassault Rafale C** | Francia | 1.050 | Agilidad y cadencia equilibradas. |
+| **Eurofighter Typhoon** | Alemania, España, Italia y Reino Unido | 1.150 | Aceleración e intercepción. |
+| **Sukhoi Su-57** | Rusia | 1.300 | Maniobrabilidad y casco reforzado. |
+| **Chengdu J-20** | China | 1.400 | Velocidad y escudo; giro más amplio. |
+
+Las diez representaciones de cazas reales tienen geometrías diferenciadas: alas, canards, derivas, motores y proporciones propias. El acabado combina pintura, juntas, normales y rugosidad embebidas en cada GLB; la pintura del piloto modifica los acentos y conserva el fuselaje del modelo. Los valores de manejo y combate son decisiones de equilibrio del juego.
+
+**Explorar flota 360°** abre una galería desde el menú o desde las tarjetas de tienda, hangar y entrenamiento. Permite ver también aviones bloqueados, rotar horizontal y verticalmente, acercar, alejar y restablecer la vista; al salir se recupera el avión equipado. La exploración no compra ni equipa el modelo mostrado.
 
 El hangar permite elegir aeronave y pintura. Las mejoras de blindaje, escudo, motor y cañón pertenecen a cada avión; la mejora de economía pertenece al piloto.
 
@@ -302,16 +319,17 @@ En Debug se utiliza la carpeta `wwwroot`. Para una publicación sin cifrado exis
 
 ### Arte y recursos originales
 
-El proyecto conserva sus modelos GLB, texturas, fuentes, bibliotecas y generadores. La imagen de la flota de este README corresponde a los modelos base del juego; no representa una captura de una partida ni muestra los ocho aviones de la versión actual.
+El proyecto conserva sus modelos GLB, texturas, fuentes, bibliotecas y generadores. La lámina de este README se renderiza en Blender Cycles importando los diez cazas reales del juego; los retratos de las tarjetas también proceden de esos modelos. Son interpretaciones artísticas para un shooter arcade.
 
 | Recurso | Herramienta del proyecto |
 | :--- | :--- |
-| Modelos 3D | [generar_modelos_3d_master.py](tools/GeneradorModelos/generar_modelos_3d_master.py) |
-| Renders de estudio con Blender Cycles | [renderizar_estudio_cycles.py](tools/GeneradorModelos/renderizar_estudio_cycles.py) |
+| Modelos 3D de la flota completa | [generar_modelos_3d_master.py](tools/GeneradorModelos/generar_modelos_3d_master.py) |
+| Cazas contemporáneos, retratos y lámina de flota | [generar_cazas_contemporaneos.py](tools/GeneradorModelos/generar_cazas_contemporaneos.py) |
+| Otras vistas de estudio con Blender Cycles | [renderizar_estudio_cycles.py](tools/GeneradorModelos/renderizar_estudio_cycles.py) |
 | Texturas y partículas con NumPy y Pillow | [generar_texturas_juego.py](tools/GeneradorTexturas/generar_texturas_juego.py) |
 | Emblema original | [logo.png](logo.png) |
 
-Los recursos necesarios para ejecutar el juego ya están incluidos. Solo `Flota_Showcase.png` se conserva entre los renders de presentación; las demás vistas se regeneran con las herramientas de arte.
+Los recursos necesarios para ejecutar el juego ya están incluidos. Se conservan los diez retratos WebP utilizados por la interfaz y `Flota_Showcase.png`, mostrada en este README. Las demás vistas de estudio se regeneran fuera del repositorio. El proceso, los presupuestos de recursos y las referencias de identificación están documentados en [Flota contemporánea](docs/FLOTA.md).
 
 ## Diagnóstico rápido
 
@@ -328,6 +346,7 @@ Los recursos necesarios para ejecutar el juego ya están incluidos. Solo `Flota_
 
 | Versión | Hito conservado en el historial |
 | :--- | :--- |
+| **5.3.6** | Dieciséis aeronaves, diez cazas reales con modelos PBR propios, retratos de estudio y galería 360° sin cambiar el equipamiento. |
 | **5.3.5** | Bahía Kuntur, dirección artística de mundos, fluidos y atmósferas procedurales, interfaz inmersiva, composición de luz y calidad Ultra. |
 | **5.3.4** | Nombre inicial de invitado distinto por equipo y estable entre sesiones. |
 | **5.3.3** | Entrada como invitado, prólogo, misiones con objetivos, entrenamiento, maestría, contratos, expediciones, controles y accesibilidad, señales y rescates, reconexión y clasificación opcional. |

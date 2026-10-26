@@ -8,16 +8,17 @@ const { randomUUID } = require('node:crypto');
 // Ejecuta la interfaz completa; únicamente sustituye DOM, motor y transporte.
 function interfaz(nativo = false) {
     const elementos = new Map(), mensajes = [];
-    const elemento = () => { const el = { classList: { contains: () => true, add() {}, remove() {}, toggle() {} }, style: { setProperty() {} }, dataset: {}, value: '', textContent: '', innerHTML: '', disabled: false, appendChild() {}, insertAdjacentHTML() {}, focus() {}, querySelectorAll: () => [], querySelector: () => elemento() }; let html = ''; Object.defineProperty(el, 'innerHTML', { get: () => html, set: v => { html = v; el.escriturasHTML = (el.escriturasHTML || 0) + 1; } }); return el; };
-    const document = { createElement: elemento, getElementById: id => { if (!elementos.has(id)) elementos.set(id, elemento()); return elementos.get(id); }, querySelectorAll: () => [] };
-    let volumen, inicio;
-    const window = { addEventListener() {}, Motor3D: { actualizarNaveHangar3D() {}, configurarPreferencias: v => { volumen = v; }, iniciarPartida3D: c => { inicio = c; }, sonarEfecto() {} } };
+    const elemento = () => { const el = { classList: { contains: () => true, add() {}, remove() {}, toggle() {} }, style: { setProperty() {} }, dataset: {}, value: '', textContent: '', innerHTML: '', disabled: false, setAttribute() {}, appendChild() {}, insertAdjacentHTML() {}, focus() {}, querySelectorAll: () => [], querySelector: () => elemento() }; let html = ''; Object.defineProperty(el, 'innerHTML', { get: () => html, set: v => { html = v; el.escriturasHTML = (el.escriturasHTML || 0) + 1; } }); return el; };
+    const document = { documentElement: elemento(), createElement: elemento, getElementById: id => { if (!elementos.has(id)) elementos.set(id, elemento()); return elementos.get(id); }, querySelectorAll: () => [] };
+    let volumen, inicio, vistaPrevia, restauraciones = 0;
+    const window = { addEventListener() {}, Motor3D: { previsualizarAvionHangar(id) { vistaPrevia = id; }, restaurarAvionHangar() { restauraciones++; }, rotarAvionHangar() {}, zoomHangar() {}, reiniciarVistaHangar() {}, actualizarNaveHangar3D() {}, configurarPreferencias: v => { volumen = v; }, iniciarPartida3D: c => { inicio = c; }, sonarEfecto() {} } };
     if (nativo) window.chrome = { webview: { postMessage: s => mensajes.push(JSON.parse(s)), addEventListener() {} } };
     const contexto = vm.createContext({ window, document, crypto: { randomUUID }, localStorage: { getItem: () => null, setItem() {} }, console, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {}, Date });
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../../CondorTactico/wwwroot/js/flota.js'), 'utf8'), contexto);
     let fuente = fs.readFileSync(path.join(__dirname, '../../CondorTactico/wwwroot/js/interfaz.js'), 'utf8');
-    fuente = fuente.replace('    return {\n        empezarPrologo,', '    window.auditar = { estado: () => estado, sala: () => salaMultijugador, sesion, procesarPaquetesLobby, crearSala, jugadorLocalSala, comprarItem, articulo, refrescarMenuPrincipal, procesarMensajeNativo, lanzarPartidaMultijugador, accionProgreso, progresarOperacionesLocal, datosOperaciones, iniciarPartidaComoAnfitrion, presenciaLocal };\n    return {\n        empezarPrologo,');
+    fuente = fuente.replace('    return {\n        empezarPrologo,', '    window.auditar = { estado: () => estado, sala: () => salaMultijugador, sesion, procesarPaquetesLobby, crearSala, jugadorLocalSala, comprarItem, articulo, refrescarMenuPrincipal, procesarMensajeNativo, lanzarPartidaMultijugador, accionProgreso, progresarOperacionesLocal, datosOperaciones, iniciarPartidaComoAnfitrion, presenciaLocal, fichaAvionHtml };\n    return {\n        empezarPrologo,');
     vm.runInContext(fuente, contexto);
-    return { ui: window.InterfazJuego, a: window.auditar, mensajes, elementos, volumen: () => volumen, inicio: () => inicio };
+    return { ui: window.InterfazJuego, a: window.auditar, mensajes, elementos, volumen: () => volumen, inicio: () => inicio, vistaPrevia: () => vistaPrevia, restauraciones: () => restauraciones };
 }
 
 test('cero volumen llega al motor y cambiar avión sincroniza sala e invalida listo', () => {
@@ -204,4 +205,55 @@ test('omitir prólogo pendiente permite guardar un equipo sin perder el segundo 
     r.a.accionProgreso('omitirPrologo');
     r.a.accionProgreso('guardarLoadout', { slot: 1, nombre: 'Escuadrón Titicaca', nave: 'NAVE_CONDOR_X', skin: 'SKIN_ESTANDAR', poder: 'PODER_EMP' });
     assert.deepEqual(r.mensajes.map(m => m.accion), ['omitirPrologo', 'guardarLoadout']);
+});
+
+
+test('galería muestra un avión no comprado y restaura hangar sin guardar ni cambiar equipo', () => {
+    const r = interfaz(true);
+    r.a.sesion.iniciada = true;
+    const original = JSON.stringify(r.a.estado());
+    r.ui.abrirGaleriaFlota('NAVE_J20');
+    assert.equal(r.vistaPrevia(), 'NAVE_J20');
+    assert.match(r.elementos.get('galeria-disponibilidad').textContent, /1.400|1400|1,400/);
+    assert.match(r.elementos.get('galeria-ficha').textContent, /China/);
+    r.ui.cerrarGaleriaFlota();
+    assert.equal(r.restauraciones(), 1);
+    assert.equal(JSON.stringify(r.a.estado()), original);
+    assert.equal(r.mensajes.length, 0);
+});
+
+test('las ocho aeronaves nuevas conservan sus IDs y precios y las ocho anteriores siguen presentes', () => {
+    const r = interfaz();
+    const esperados = { NAVE_F15EX: 900, NAVE_F16V: 550, NAVE_FA18E: 750, NAVE_RAFALE: 1050, NAVE_TYPHOON: 1150, NAVE_GRIPEN_E: 650, NAVE_SU57: 1300, NAVE_J20: 1400 };
+    Object.entries(esperados).forEach(([id, precio]) => assert.equal(r.a.articulo(id).precio, precio));
+    ['NAVE_CONDOR_X', 'NAVE_F35', 'NAVE_F22', 'NAVE_B2', 'NAVE_HALCON', 'NAVE_VIBORA', 'NAVE_TITAN', 'NAVE_VALKIRIA'].forEach(id => assert.ok(r.a.articulo(id)));
+});
+
+
+test('las dieciséis fichas muestran índices arcade basados en perfiles compartidos', () => {
+    const r = interfaz();
+    const nuevos = ['NAVE_F15EX', 'NAVE_F16V', 'NAVE_FA18E', 'NAVE_RAFALE', 'NAVE_TYPHOON', 'NAVE_GRIPEN_E', 'NAVE_SU57', 'NAVE_J20'];
+    for (const id of ['NAVE_CONDOR_X', 'NAVE_F35', 'NAVE_F22', 'NAVE_B2', 'NAVE_HALCON', 'NAVE_VIBORA', 'NAVE_TITAN', 'NAVE_VALKIRIA', ...nuevos]) {
+        const html = r.a.fichaAvionHtml(id);
+        const valores = [...html.matchAll(/aria-valuenow="([0-9.]+)"/g)].map(m => Number(m[1]));
+        assert.equal(valores.length, 4, id);
+        assert.ok(valores.every(v => v >= 0 && v <= 10), id);
+        assert.match(html, /Índices base del juego/);
+    }
+    const blindaje = id => Number(r.a.fichaAvionHtml(id).match(/aria-label="Blindaje:[^"]+"[^>]*aria-valuenow="([0-9.]+)"/)[1]);
+    assert.ok(blindaje('NAVE_F15EX') > blindaje('NAVE_GRIPEN_E'));
+});
+
+
+test('iniciar una partida cierra la galería antes de entregar el control al motor', () => {
+    const r = interfaz(true);
+    r.a.sesion.iniciada = true;
+    r.ui.abrirGaleriaFlota('NAVE_SU57');
+    assert.equal(r.vistaPrevia(), 'NAVE_SU57');
+    r.ui.lanzarPartida('CampanaCasual', 1);
+    assert.equal(r.restauraciones(), 1);
+    assert.equal(r.inicio().modeloId, 'NAVE_CONDOR_X');
+    // El estado de galería fue limpiado; un cierre posterior no restaura de nuevo en combate.
+    r.ui.cerrarGaleriaFlota();
+    assert.equal(r.restauraciones(), 1);
 });

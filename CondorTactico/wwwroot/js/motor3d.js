@@ -19,6 +19,8 @@ window.Motor3D = (function () {
     let anilloHangar1 = null;
     let anilloHangar2 = null;
     let anguloCamaraHangar = 0;
+    let previsualizacionHangar = null;
+    const vistaHangar = { yaw: 0, pitch: 0, zoom: 0, manual: false };
 
     // Grupo del Mundo 3D de Combate (Relieve Procedural Continuo, Río y Estructuras)
     let grupoMundoCombate = null;
@@ -411,7 +413,9 @@ window.Motor3D = (function () {
         NAVE_TITAN:    { aceleracion: 4.0, frenado: 3.0, factorVelocidad: 0.80, factorCadencia: 0.85, rollMax: 0.28, respuestaRoll: 4.0, cooldownManiobra: 2.40, laseres: 3, factorDano: 1.25 },
         NAVE_VALKIRIA: { aceleracion: 9.5, frenado: 7.5, factorVelocidad: 1.10, factorCadencia: 1.08, rollMax: 0.70, respuestaRoll: 9.0, cooldownManiobra: 1.30, laseres: 3, regenEscudo: 4 }
     };
-    // Los aviones nuevos usan los modelos de los enemigos, repintados con la pintura del jugador
+    // Perfiles compartidos; los cuatro alias fantásticos de abajo conservan sus modelos originales.
+    Object.assign(PERFILES_VUELO, window.FlotaCondor ? window.FlotaCondor.perfilesClasicos : {});
+
     const ALIAS_MODELO_JUGADOR = { NAVE_HALCON: 'NAVE_ENEMIGO_LIGERO', NAVE_VIBORA: 'NAVE_ENEMIGO_ATAQUE', NAVE_TITAN: 'NAVE_ENEMIGO_PESADO', NAVE_VALKIRIA: 'NAVE_JEFE_VALKIRIA' };
     const ESCALAS_ALIAS_JUGADOR = { NAVE_HALCON: 0.90, NAVE_VIBORA: 0.78, NAVE_TITAN: 1.05, NAVE_VALKIRIA: 0.70 };
     const MATERIALES_ACENTO_ALIAS = ['crimson', 'amber', 'magenta', 'flame', 'visor'];
@@ -1222,7 +1226,7 @@ window.Motor3D = (function () {
     }
 
     // ========================================================================
-    // GESTOR DE MODELOS 3D GLTF / GLB DE ALTA FIDELIDAD (BLENDER 5.2 BMESH LOFTED)
+    // GESTOR DE MODELOS GLTF / GLB ORIGINALES (RECURSOS LOCALES)
     // ========================================================================
     const cargadorGLTF = typeof THREE.GLTFLoader !== 'undefined' ? new THREE.GLTFLoader() : null;
     const cacheModelosGLTF = {};
@@ -1252,85 +1256,45 @@ window.Motor3D = (function () {
         'NAVE_JEFE_VALKIRIA': 1.45
     };
 
+    Object.assign(rutasModelosGLB, window.FlotaCondor ? window.FlotaCondor.rutas : {});
+    Object.assign(ESCALAS_MODELOS_GLB, window.FlotaCondor ? window.FlotaCondor.escalas : {});
+
     function calibrarMaterialesInstanciaGLB(instancia, modeloId, colorSkinHex, esEnemigo, esElite) {
-        instancia.traverse((node) => {
-            if (node.isMesh && node.material) {
-                node.castShadow = true;
-                node.receiveShadow = true;
-                node.material = recursoTemporal(node.material.clone());
-                const matName = (node.material.name || '').toLowerCase();
-                const esCristal = matName.includes('canopy') || matName.includes('glass') || matName.includes('visor');
-                const esOro = matName.includes('gold') || matName.includes('oro');
-
-                if (node.material.map) {
-                    node.material.map.wrapS = THREE.RepeatWrapping;
-                    node.material.map.wrapT = THREE.RepeatWrapping;
-                    node.material.map.anisotropy = 4;
-                    node.material.map.needsUpdate = true;
+        instancia.traverse(node => {
+            if (!node.isMesh || !node.material) return;
+            node.castShadow = true; node.receiveShadow = true;
+            const calibrar = original => {
+                const mat = recursoTemporal(original.clone());
+                const nombre = (mat.name || '').toLowerCase();
+                const moderno = /^(casco_|panel_|radomo_|metal_|canopy_|trim_|emision_)/.test(nombre);
+                const cristal = /canopy|glass|visor/.test(nombre);
+                const acento = nombre.startsWith('trim_') || (!moderno && /plasma|cyan|trim/.test(nombre));
+                // Respetar rugosidad, metal, opacidad y acabado del GLB. Furtivo mate no es cromo.
+                ['map','normalMap','roughnessMap','metalnessMap','emissiveMap'].forEach(clave => {
+                    if (mat[clave]) mat[clave].anisotropy = Math.min(4, renderer ? renderer.capabilities.getMaxAnisotropy() : 4);
+                });
+                if (cristal) {
+                    mat.envMapIntensity = moderno ? 1.05 : 1.2;
+                    if (!moderno) { mat.metalness = Math.min(mat.metalness || 0, .35); mat.roughness = Math.max(.07, mat.roughness || .07); }
+                } else if (mat.envMapIntensity !== undefined) {
+                    mat.envMapIntensity = moderno ? .7 : .85;
                 }
-                if (node.material.normalMap) {
-                    node.material.normalMap.wrapS = THREE.RepeatWrapping;
-                    node.material.normalMap.wrapT = THREE.RepeatWrapping;
-                    node.material.normalMap.anisotropy = 4;
-                    if (node.material.normalScale) {
-                        node.material.normalScale.set(1.15, 1.15);
-                    }
-                    node.material.normalMap.needsUpdate = true;
+                if (acento && !esEnemigo && Number.isInteger(colorSkinHex)) {
+                    // La pintura del piloto solo afecta bandas/insignias. El fuselaje conserva identidad.
+                    mat.color.setHex(colorSkinHex & 0xffffff);
+                    if (!moderno && mat.emissive && mat.emissiveIntensity > 0) mat.emissive.setHex(colorSkinHex & 0xffffff);
                 }
-
-                if (node.material.emissiveMap) {
-                    node.material.emissiveMap.wrapS = THREE.RepeatWrapping;
-                    node.material.emissiveMap.wrapT = THREE.RepeatWrapping;
-                    node.material.emissiveMap.anisotropy = 4;
-                    node.material.emissiveMap.needsUpdate = true;
-                    if (node.material.emissiveIntensity !== undefined) {
-                        node.material.emissiveIntensity = 1.45;
-                    }
+                if (esEnemigo && esElite && /crimson|amber|trim/.test(nombre)) {
+                    mat.color.setHex(0xffb800);
+                    if (mat.emissive) { mat.emissive.setHex(0xff9100); mat.emissiveIntensity = .8; }
                 }
-
-                if (esCristal) {
-                    node.material.metalness = 0.88;
-                    node.material.roughness = 0.04;
-                    if (node.material.envMapIntensity !== undefined) node.material.envMapIntensity = 1.45;
-                } else if (esOro) {
-                    node.material.metalness = 0.92;
-                    node.material.roughness = 0.16;
-                    if (node.material.envMapIntensity !== undefined) node.material.envMapIntensity = 1.25;
-                } else {
-                    if (node.material.metalness !== undefined) {
-                        node.material.metalness = Math.max(0.18, Math.min(node.material.metalness, 0.85));
-                    }
-                    if (node.material.roughness !== undefined) {
-                        node.material.roughness = Math.max(0.15, Math.min(node.material.roughness, 0.55));
-                    }
-                    if (node.material.envMapIntensity !== undefined) {
-                        node.material.envMapIntensity = 0.85;
-                    }
-                }
-                // Personalizar acento de pintura en naves del jugador si eligió otra skin
-                if (!esEnemigo && colorSkinHex && (matName.includes('plasma') || matName.includes('cyan') || matName.includes('trim'))) {
-                    if (colorSkinHex !== 0x00dcff && colorSkinHex !== 0x00e5ff) {
-                        node.material.color.setHex(colorSkinHex);
-                        if (node.material.emissive) {
-                            node.material.emissive.setHex(colorSkinHex);
-                        }
-                    }
-                }
-                // Si es un comandante Élite, realzar sus franjas con fulgor dorado imperial
-                if (esEnemigo && esElite && (matName.includes('crimson') || matName.includes('amber') || matName.includes('trim'))) {
-                    node.material.color.setHex(0xffb800);
-                    if (node.material.emissive) {
-                        node.material.emissive.setHex(0xff9100);
-                        node.material.emissiveIntensity = 1.2;
-                    }
-                }
-                if (node.name.toLowerCase().includes('flame') || node.name.toLowerCase().includes('thruster')) {
-                    node.name = 'propulsor';
-                }
-                if (node.name.toLowerCase().includes('core')) {
-                    node.name = 'nucleoJefe';
-                }
-            }
+                return mat;
+            };
+            node.material = Array.isArray(node.material) ? node.material.map(calibrar) : calibrar(node.material);
+            const nombreNodo = node.name.toLowerCase();
+            const materiales = Array.isArray(node.material) ? node.material : [node.material];
+            if (/flame|thruster/.test(nombreNodo) || materiales.some(m => (m.name || '').toLowerCase().startsWith('emision_'))) node.name = 'propulsor';
+            if (nombreNodo.includes('core')) node.name = 'nucleoJefe';
         });
     }
 
@@ -1449,7 +1413,7 @@ window.Motor3D = (function () {
     }
 
     // ========================================================================
-    // CONSTRUCTOR DE MODELOS 3D DE ALTA FIDELIDAD (B-2, F-35, F-22, CÓNDOR, FLOTA Y JEFE)
+    // INSTANCIAS PBR DE LA FLOTA, ENEMIGOS Y JEFES
     // ========================================================================
     function crearModeloAeronave3D(modeloIdPedido, colorHex, esEnemigo = false, esJefe = false, esElite = false) {
         const root = new THREE.Group();
@@ -1832,7 +1796,7 @@ window.Motor3D = (function () {
         const grupo = new THREE.Group();
         grupo.name = 'calentamientoGPU';
         const fabricas = [];
-        ['NAVE_CONDOR_X', 'NAVE_F35', 'NAVE_F22', 'NAVE_B2', 'NAVE_HALCON', 'NAVE_VIBORA', 'NAVE_TITAN', 'NAVE_VALKIRIA'].forEach(id => fabricas.push(() => crearModeloAeronave3D(id, 0x00dcff, false, false, false)));
+        (window.FlotaCondor ? window.FlotaCondor.ids : Object.keys(PERFILES_VUELO)).forEach(id => fabricas.push(() => crearModeloAeronave3D(id, 0x00dcff, false, false, false)));
         fabricas.push(() => crearModeloAeronave3D('NAVE_ENEMIGO_LIGERO', 0xff1744, true, false, false));
         fabricas.push(() => crearModeloAeronave3D('NAVE_ENEMIGO_ATAQUE', 0xff6d00, true, false, false));
         fabricas.push(() => crearModeloAeronave3D('NAVE_ENEMIGO_PESADO', 0xd500f9, true, false, false));
@@ -2028,19 +1992,48 @@ window.Motor3D = (function () {
         scene.add(grupoHangar);
     }
 
-    function actualizarNaveHangar3D(modeloId, colorSkinHex) {
-        if (!grupoHangar) return;
-        if (naveHangarMesh) {
-            retirarTemporal(naveHangarMesh);
-        }
-        jugador.modeloId = modeloId || 'NAVE_CONDOR_X';
-        jugador.colorSkin = colorSkinHex || 0x00dcff;
-
-        naveHangarMesh = crearModeloAeronave3D(jugador.modeloId, jugador.colorSkin, false, false, false);
-        naveHangarMesh.scale.set(1.08, 1.08, 1.08);
-        naveHangarMesh.position.set(0.05, 0.35, 0.0);
-        naveHangarMesh.rotation.y = Math.PI * 0.78;
+    function mostrarAvionHangar(modeloId, colorSkinHex) {
+        if (!grupoHangar) return false;
+        if (naveHangarMesh) retirarTemporal(naveHangarMesh);
+        naveHangarMesh = crearModeloAeronave3D(modeloId, colorSkinHex, false, false, false);
+        // Galería de materiales: el escudo jugable no debe teñir el fuselaje ni la cabina.
+        naveHangarMesh.traverse(n => { if (n.name === 'burbujaEscudo') n.visible = false; });
+        naveHangarMesh.scale.setScalar(1.08);
+        naveHangarMesh.position.set(.05, .35, 0);
+        naveHangarMesh.rotation.y = Math.PI * .78;
         grupoHangar.add(naveHangarMesh);
+        return true;
+    }
+
+    function actualizarNaveHangar3D(modeloId, colorSkinHex) {
+        if (!PERFILES_VUELO[modeloId]) modeloId = 'NAVE_CONDOR_X';
+        jugador.modeloId = modeloId;
+        jugador.colorSkin = Number.isInteger(colorSkinHex) ? colorSkinHex & 0xffffff : 0x00dcff;
+        if (!previsualizacionHangar) mostrarAvionHangar(jugador.modeloId, jugador.colorSkin);
+    }
+    function reiniciarVistaHangar() {
+        vistaHangar.yaw = vistaHangar.pitch = vistaHangar.zoom = 0; vistaHangar.manual = false;
+    }
+    function previsualizarAvionHangar(modeloId, colorSkinHex = 0x00dcff) {
+        if (modoEscena !== 'HANGAR' || !PERFILES_VUELO[modeloId] || !grupoHangar) return false;
+        previsualizacionHangar = { modeloId, color: Number.isInteger(colorSkinHex) ? colorSkinHex & 0xffffff : 0x00dcff };
+        reiniciarVistaHangar();
+        return mostrarAvionHangar(modeloId, previsualizacionHangar.color);
+    }
+    function restaurarAvionHangar() {
+        previsualizacionHangar = null; reiniciarVistaHangar();
+        return mostrarAvionHangar(jugador.modeloId, jugador.colorSkin);
+    }
+    function rotarAvionHangar(yaw, pitch = 0) {
+        if (!Number.isFinite(yaw) || !Number.isFinite(pitch)) return;
+        vistaHangar.manual = true;
+        vistaHangar.yaw = (vistaHangar.yaw + Math.max(-.5, Math.min(.5, yaw))) % (Math.PI * 2);
+        vistaHangar.pitch = Math.max(-.45, Math.min(.75, vistaHangar.pitch + Math.max(-.25, Math.min(.25, pitch))));
+    }
+    function zoomHangar(delta) {
+        if (!Number.isFinite(delta)) return;
+        vistaHangar.manual = true;
+        vistaHangar.zoom = Math.max(-2, Math.min(3, vistaHangar.zoom + Math.max(-1, Math.min(1, delta))));
     }
 
     function activarModoHangar() {
@@ -2618,12 +2611,13 @@ window.Motor3D = (function () {
     }
 
     function iniciarPartida3D(config) {
+        previsualizacionHangar = null; reiniciarVistaHangar();
         opcionesPartida = config; acumuladorFisica = 0; tiempoFisica = 0;
         metricasPartida = { evasionesExitosas: 0, poderesUsados: 0, suministrosRecogidos: 0, danioPorCategoria: {} }; eventosPartida = [];
         rescateEquipoUsado = false; canalRescate = null; senalesTacticas = [];
         if (['Multijugador_1v1', 'Multijugador_2v2'].includes(config.modalidad)) {
             const bonos = { NAVE_CONDOR_X: [20, 0], NAVE_F35: [0, 0], NAVE_F22: [12, 15], NAVE_B2: [0, 25], NAVE_HALCON: [-25, -10], NAVE_VIBORA: [0, 10], NAVE_TITAN: [60, 30], NAVE_VALKIRIA: [25, 25] };
-            const b = bonos[config.modeloId] || bonos.NAVE_CONDOR_X;
+            const b = (window.FlotaCondor && window.FlotaCondor.bonos[config.modeloId]) || bonos[config.modeloId] || bonos.NAVE_CONDOR_X;
             config = Object.assign({}, config, { vidaMax: 100 + b[0], escudoMax: 50 + b[1], velocidad: 21, cadenciaFactor: 1 });
             opcionesPartida = config;
         }
@@ -4326,9 +4320,11 @@ window.Motor3D = (function () {
         if (bahiaHangar) bahiaHangar.actualizar(dt, { ...accesibilidadJuego, calidadGrafica });
         if (accesibilidadJuego.reducirMovimiento) elapsed = 0;
         // Vista de estudio 3/4 superior-frontal centrada entre los paneles de interfaz
+        if (vistaHangar.manual) elapsed = 0;
         const anguloShowcase = Math.sin(elapsed * 0.38) * 0.22 + 0.08;
+        const distanciaVista = 8.4 + vistaHangar.zoom;
         camera.position.set(
-            Math.sin(anguloShowcase) * 8.4 + 0.15,
+            Math.sin(anguloShowcase) * distanciaVista + 0.15,
             3.40 + Math.sin(elapsed * 0.70) * 0.10,
             Math.cos(anguloShowcase) * 9.8 + 0.95
         );
@@ -4336,9 +4332,9 @@ window.Motor3D = (function () {
 
         if (naveHangarMesh) {
             naveHangarMesh.position.y = 0.38 + Math.sin(elapsed * 2.0) * 0.10;
-            naveHangarMesh.rotation.y = Math.PI * 0.78 + Math.sin(elapsed * 0.45) * 0.14;
+            naveHangarMesh.rotation.y = Math.PI * 0.78 + vistaHangar.yaw + Math.sin(elapsed * 0.45) * 0.14;
             naveHangarMesh.rotation.z = Math.sin(elapsed * 1.2) * 0.08;
-            naveHangarMesh.rotation.x = Math.cos(elapsed * 1.0) * 0.04;
+            naveHangarMesh.rotation.x = vistaHangar.pitch + Math.cos(elapsed * 1.0) * 0.04;
         }
         if (anilloHangar1) anilloHangar1.rotation.z = elapsed * 0.5;
         if (anilloHangar2) anilloHangar2.rotation.z = -elapsed * 0.8;
@@ -6293,6 +6289,7 @@ window.Motor3D = (function () {
         inicializar,
         activarModoHangar,
         actualizarNaveHangar3D,
+        previsualizarAvionHangar, restaurarAvionHangar, rotarAvionHangar, zoomHangar, reiniciarVistaHangar,
         iniciarPartida3D,
         sincronizarRed,
         desplegarMeteoro3D,

@@ -139,7 +139,8 @@ var pruebas = new (string Nombre, Action Ejecutar)[]
 };
 foreach (var p in pruebas) { p.Ejecutar(); Console.WriteLine("PASS " + p.Nombre); }
 int jugabilidad = JugabilidadTests.Ejecutar();
-Console.WriteLine($"{pruebas.Length + jugabilidad} pruebas de lógica aprobadas.");
+int flota = FlotaTests.Ejecutar();
+Console.WriteLine($"{pruebas.Length + jugabilidad + flota} pruebas de lógica aprobadas.");
 
 static JsonElement Json(string texto) { using var doc = JsonDocument.Parse(texto); return doc.RootElement.Clone(); }
 static JsonElement Respuesta(List<object> lista) => JsonSerializer.SerializeToElement(lista[0]);

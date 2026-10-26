@@ -25,7 +25,7 @@ namespace CondorTactico.Datos
         /// <summary>Las mejoras que no dependen del avión (economía del piloto) se guardan con esta clave.</summary>
         public const string ClavePiloto = "PILOTO";
 
-        public static readonly IReadOnlyList<ArticuloTienda> Articulos = new List<ArticuloTienda>
+        private static readonly IReadOnlyList<ArticuloTienda> ArticulosBase = new List<ArticuloTienda>
         {
             new("NAVE_CONDOR_X", CategoriaArticulo.Aeronave, 0),
             new("NAVE_F35", CategoriaArticulo.Aeronave, 0),
@@ -36,6 +36,15 @@ namespace CondorTactico.Datos
             new("NAVE_VIBORA", CategoriaArticulo.Aeronave, 700),
             new("NAVE_TITAN", CategoriaArticulo.Aeronave, 850),
             new("NAVE_VALKIRIA", CategoriaArticulo.Aeronave, 1500),
+            // Precios y perfiles de progresión arcade: no son comparaciones militares.
+            new("NAVE_F16V", CategoriaArticulo.Aeronave, 550, Nombre: "F-16V Viper"),
+            new("NAVE_GRIPEN_E", CategoriaArticulo.Aeronave, 650, Nombre: "Gripen E"),
+            new("NAVE_FA18E", CategoriaArticulo.Aeronave, 750, Nombre: "F/A-18E Super Hornet"),
+            new("NAVE_F15EX", CategoriaArticulo.Aeronave, 900, Nombre: "F-15EX Eagle II"),
+            new("NAVE_RAFALE", CategoriaArticulo.Aeronave, 1050, Nombre: "Rafale"),
+            new("NAVE_TYPHOON", CategoriaArticulo.Aeronave, 1150, Nombre: "Eurofighter Typhoon"),
+            new("NAVE_SU57", CategoriaArticulo.Aeronave, 1300, Nombre: "Su-57"),
+            new("NAVE_J20", CategoriaArticulo.Aeronave, 1400, Nombre: "J-20"),
 
             new("SKIN_ESTANDAR", CategoriaArticulo.Apariencia, 0),
             new("SKIN_ORO_IMPERIAL", CategoriaArticulo.Apariencia, 500),
@@ -60,9 +69,14 @@ namespace CondorTactico.Datos
             new("PODER_SALTO", CategoriaArticulo.Poder, 700),
             new("PODER_ENJAMBRE", CategoriaArticulo.Poder, 800),
             new("PODER_SINGULARIDAD", CategoriaArticulo.Poder, 900)
-        }.Concat(new[] { "CONDOR_X", "F35", "F22", "B2", "HALCON", "VIBORA", "TITAN", "VALKIRIA" }.Select((n, i) =>
-            new ArticuloTienda("SKIN_MAESTRIA_" + n, CategoriaArticulo.Apariencia, 0, Nombre: "Emblema de maestría · " + n.Replace('_', ' '), Color: 0xe8b64c + i * 256,
-                Descripcion: "Acabado cosmético obtenido al completar tres desafíos distintos con este avión.", SoloRecompensa: true))).ToList();
+        };
+
+        // Cada incorporación obtiene automáticamente su propia recompensa de maestría.
+        public static readonly IReadOnlyList<ArticuloTienda> Articulos = ArticulosBase.Concat(
+            ArticulosBase.Where(a => a.Categoria == CategoriaArticulo.Aeronave).Select((a, i) =>
+                new ArticuloTienda("SKIN_MAESTRIA_" + a.Id[5..], CategoriaArticulo.Apariencia, 0,
+                    Nombre: "Emblema de maestría · " + (a.Nombre ?? a.Id[5..].Replace('_', ' ')), Color: 0xe8b64c + i * 256,
+                    Descripcion: "Acabado cosmético obtenido al completar tres desafíos distintos con este avión.", SoloRecompensa: true))).ToList();
 
         /// <summary>Lo que todo piloto nuevo tiene desde el primer día.</summary>
         public static readonly string[] InventarioInicial = { "NAVE_CONDOR_X", "NAVE_F35", "SKIN_ESTANDAR", "PODER_EMP" };

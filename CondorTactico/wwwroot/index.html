@@ -141,6 +141,7 @@
                 </div>
 
                 <button id="menu-cuenta" class="boton fantasma" onclick="InterfazJuego.abrirModal('cuenta','registro')">Guardar mi piloto en una cuenta</button>
+                <button class="boton secundario flota-explorar" onclick="InterfazJuego.abrirGaleriaFlota()"><span data-ico="avion"></span><span>Explorar flota mundial · 360°</span></button>
                 <div class="panel-avion-acciones">
                     <button class="boton secundario" onclick="InterfazJuego.cambiarNaveRapidoHangar()">
                         <span data-ico="rotar"></span><span>Cambiar avión</span>
@@ -163,6 +164,16 @@
             <span class="estado-guardado"><span class="punto-estado"></span>Progreso guardado</span>
         </footer>
     </div>
+
+    <section id="galeria-flota" class="oculta" role="dialog" aria-modal="true" aria-labelledby="galeria-nombre">
+        <header class="galeria-cabecera"><div><span class="etiqueta">Atlas de aeronaves · Vista de modelo</span><h2 id="galeria-nombre"></h2><p id="galeria-ficha"></p></div><button id="galeria-volver" class="boton secundario">Volver <kbd>Esc</kbd></button></header>
+        <div class="galeria-selector"><button id="galeria-anterior" class="boton secundario" aria-label="Aeronave anterior">← Anterior</button><span id="galeria-indice" aria-live="polite"></span><button id="galeria-siguiente" class="boton secundario" aria-label="Aeronave siguiente">Siguiente →</button></div>
+        <footer class="galeria-pie"><div class="galeria-texto"><strong id="galeria-disponibilidad"></strong><p id="galeria-descripcion"></p><small>Puedes probar cada avión en entrenamiento antes de comprarlo. Las estadísticas describen su rendimiento dentro del juego.</small></div>
+            <div class="galeria-controles" role="group" aria-label="Controles de la vista tridimensional">
+                <button class="boton secundario" data-galeria-rotar="-.2" aria-label="Rotar a la izquierda">↶</button><button class="boton secundario" data-galeria-rotar=".2" aria-label="Rotar a la derecha">↷</button><button class="boton secundario" data-galeria-rotar="0" data-galeria-cabeceo="-.15" aria-label="Vista desde arriba">↑</button><button class="boton secundario" data-galeria-rotar="0" data-galeria-cabeceo=".15" aria-label="Vista desde abajo">↓</button><button class="boton secundario" data-galeria-zoom="-.3" aria-label="Acercar modelo">＋</button><button class="boton secundario" data-galeria-zoom=".3" aria-label="Alejar modelo">−</button><button id="galeria-restablecer" class="boton fantasma">Restablecer vista</button>
+            </div>
+        </footer>
+    </section>
 
     <!-- 3. VENTANA MODAL COMÚN (campaña, multijugador, hangar, tienda, progreso, ajustes) -->
     <div id="contenedor-modal" class="oculta" role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
@@ -269,6 +280,7 @@
     <script src="js/poderes.js"></script>
     <script src="js/musica.js"></script>
     <script src="js/entrada.js"></script>
+    <script src="js/flota.js"></script>
     <script src="js/arena3d.js"></script>
     <script src="js/cinematica.js"></script>
     <script src="js/hangar.js"></script>

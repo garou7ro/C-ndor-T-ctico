@@ -1,5 +1,5 @@
 # ==============================================================================
-# CÓNDOR TÁCTICO 3D - ESTUDIO DE RENDER CYCLES (BLENDER 5.x, SIN INTERFAZ)
+# CÓNDOR TÁCTICO 3D - ESTUDIO DE RENDER CYCLES (BLENDER 4.3+, SIN INTERFAZ)
 # Genera los renders oficiales a partir de los modelos GLB REALES del juego:
 #   <Nombre>_Render_UltraHD.png  -> vista cenital ortográfica, proa arriba, 2048 px
 #   <Nombre>_Render_Game.png     -> misma vista cenital reducida a 512 px (sprite de juego)
@@ -18,6 +18,7 @@ import math
 import os
 import sys
 import time
+import importlib.util
 from mathutils import Vector
 
 import numpy as np
@@ -44,7 +45,6 @@ CATALOGO = {
     "Misil_Tactico":       ("Misil_Tactico",       "objeto",  False, (1.0, 0.5, 0.1)),
 }
 
-FLOTA_SHOWCASE = ["B2_Spirit", "F22_Raptor", "Condor_X", "F35_Lightning_II"]
 
 
 def leer_argumentos():
@@ -73,7 +73,7 @@ def preparar_escena(calidad):
     escena.cycles.samples = 160 if calidad == "final" else 24
     escena.cycles.use_adaptive_sampling = True
     escena.cycles.adaptive_threshold = 0.015
-    escena.cycles.use_denoising = True
+    escena.cycles.use_denoising = bool(getattr(bpy.app.build_options, "openimagedenoise", False))
     try:
         escena.cycles.denoiser = 'OPENIMAGEDENOISE'
     except TypeError:
@@ -547,40 +547,12 @@ def renderizar_modelo(nombre_glb, calidad, temporal):
 
 
 def renderizar_showcase(calidad, temporal):
-    preparar_escena(calidad)
-    configurar_mundo(rotacion_z=math.radians(35))
-    todas = []
-    separacion = 8.4
-    for i, nombre in enumerate(FLOTA_SHOWCASE):
-        pivote, mallas = importar_modelo(nombre)
-        enriquecer_materiales(mallas, 1.15)
-        # Formación en cuña escalonada: el insignia (Cóndor) al frente
-        x = (i - (len(FLOTA_SHOWCASE) - 1) / 2) * separacion
-        y = -abs(i - 1.8) * 3.2
-        pivote.location = (x, y, 0.25 * (i % 2))
-        pivote.rotation_euler = (0, 0, math.radians(-12 + i * 8))
-        todas += mallas
-    bpy.context.view_layer.update()
-    mn, mx = caja_limites(todas)
-    centro = (mn + mx) * 0.5
-    radio = (mx - mn).length * 0.5
-    iluminar(radio * 0.6, (0.0, 0.85, 1.0))
-    suelo_captador_sombras(mn.z - 1.2)
-    escena = bpy.context.scene
-    datos = bpy.data.cameras.new("CamFlota")
-    datos.lens = 42
-    cam = bpy.data.objects.new("CamFlota", datos)
-    bpy.context.collection.objects.link(cam)
-    direccion = Vector((0.18, 0.86, 0.48)).normalized()
-    cam.location = centro + direccion * radio * 2.25
-    cam.rotation_euler = (centro - cam.location).to_track_quat('-Z', 'Y').to_euler()
-    escena.camera = cam
-    escena.render.resolution_x = 2400 if calidad == "final" else 600
-    escena.render.resolution_y = 1200 if calidad == "final" else 300
-    crudo = os.path.join(temporal, "flota.png")
-    renderizar_a(crudo)
-    px = recortar_con_sombra(aplicar_resplandor(leer_render(crudo), 0.9), margen_rel=0.08)
-    escribir_png(px, os.path.join(DIR_SALIDA, "Flota_Showcase.png"))
+    # La lámina oficial conserva los materiales y las diez geometrías del juego.
+    ruta = os.path.join(os.path.dirname(__file__), "generar_cazas_contemporaneos.py")
+    spec = importlib.util.spec_from_file_location("cazas_contemporaneos", ruta)
+    cazas = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cazas)
+    cazas.exportar_showcase(os.path.join(DIR_SALIDA, "Flota_Showcase.png"), 64 if calidad == "final" else 16)
 
 
 def main():

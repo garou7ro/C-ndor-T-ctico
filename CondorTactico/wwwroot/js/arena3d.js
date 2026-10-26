@@ -133,11 +133,15 @@ window.Arena3D = (function () {
         NAVE_VALKIRIA: { crucero: 108, max: 170, min: 55, giro: 1.30, cabeceo: 1.50, alabeo: 3.0, cadencia: 0.14, laseres: 3, cdTonel: 1.6, regenEscudo: 4 }
     };
 
+    Object.assign(PERFILES, window.FlotaCondor ? window.FlotaCondor.perfilesArena : {});
+
     function baseCompetitiva(nave) {
-        const base = {
+        let base = {
             NAVE_CONDOR_X: [120, 50], NAVE_F35: [100, 50], NAVE_F22: [112, 65], NAVE_B2: [100, 75],
             NAVE_HALCON: [75, 40], NAVE_VIBORA: [100, 60], NAVE_TITAN: [160, 80], NAVE_VALKIRIA: [125, 75]
         }[nave] || [120, 50];
+        const bonos = window.FlotaCondor && window.FlotaCondor.bonos[nave];
+        if (bonos) base = [100 + bonos[0], 50 + bonos[1]];
         return { vidaMax: Math.round(base[0] * 1.6), escudoMax: Math.round(base[1] * 1.6), perfil: { ...(PERFILES[nave] || PERFILES.NAVE_CONDOR_X) } };
     }
 
