@@ -1,0 +1,8 @@
+{
+  "name": "Condor Tactico - desarrollo en nube",
+  "image": "mcr.microsoft.com/devcontainers/dotnet:1-8.0-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": { "version": "22" }
+  },
+  "postCreateCommand": "bash tools/cloud/setup.sh"
+}

@@ -1,0 +1,33 @@
+name: Validar proyecto limpio
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  limpieza:
+    name: Repositorio limpio
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tools/verificar-repositorio.cjs --staged
+      - run: node --test tools/verificar-repositorio.test.cjs
+      - name: Sintaxis JavaScript
+        shell: bash
+        run: |
+          for archivo in CondorTactico/wwwroot/js/*.js; do node --check "$archivo"; done
+  compilar:
+    name: Compilar Windows
+    needs: limpieza
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - run: dotnet build CondorTactico/CondorTactico.csproj -c Debug --nologo
+      - run: dotnet build CondorTactico/CondorTactico.csproj -c Release --nologo

@@ -1,8 +1,10 @@
 // ============================================================================
 // CÓNDOR TÁCTICO 3D - INTERFAZ DE USUARIO Y PUENTE NATIVO C#
 // Menús, ventanas, pausa, resultados y notificaciones sobre un único sistema
-// visual (ver css/estilos.css). La lógica de juego (economía, progreso,
-// guardado y multijugador) se mantiene intacta.
+// visual (ver css/estilos.css).
+// v5.2: cuentas de piloto con base de datos (el host C# guarda todo en SQLite),
+// mejoras por avión, MMR/medallas y los modos del mundo 3D abierto.
+// Sin el host nativo (abriendo index.html en un navegador) se usa localStorage.
 // ============================================================================
 
 window.InterfazJuego = (function () {
@@ -13,6 +15,11 @@ window.InterfazJuego = (function () {
         { id: 'NAVE_F35', nombre: 'Caza F-35 Relámpago', categoria: 'Aeronave', precio: 0, color: 0x00e5ff, desc: 'El más ágil: responde al instante y dispara más rápido.' },
         { id: 'NAVE_F22', nombre: 'Caza F-22 Raptor', categoria: 'Aeronave', precio: 450, color: 0x90caf9, desc: 'El más veloz: máxima velocidad punta y buen blindaje.' },
         { id: 'NAVE_B2', nombre: 'Bombardero B-2 Espíritu', categoria: 'Aeronave', precio: 600, color: 0x00e676, desc: 'Pesado y lento, pero dispara tres láseres y tiene +30 % de escudo.' },
+        // v5.3
+        { id: 'NAVE_HALCON', nombre: 'Halcón Andino', categoria: 'Aeronave', precio: 350, color: 0xffd54f, desc: 'El más rápido de todos. Su tonel se recarga en menos de un segundo, pero aguanta poco.' },
+        { id: 'NAVE_VIBORA', nombre: 'Víbora Carmesí', categoria: 'Aeronave', precio: 700, color: 0xff3d57, desc: 'Caza de ataque: su medidor de superpoder se llena un 40 % más rápido.' },
+        { id: 'NAVE_TITAN', nombre: 'Titán de Hierro', categoria: 'Aeronave', precio: 850, color: 0xff9100, desc: 'Una fortaleza voladora: blindaje enorme y triple cañón pesado (+25 % de daño). Muy lento.' },
+        { id: 'NAVE_VALKIRIA', nombre: 'Valkiria X-9', categoria: 'Aeronave', precio: 1500, color: 0xd500f9, desc: 'El antiguo jefe, ahora tuyo: triple láser y un escudo que se regenera solo.' },
 
         // Pinturas
         { id: 'SKIN_ESTANDAR', nombre: 'Azul Cielo Eléctrico', categoria: 'Apariencia', precio: 0, color: 0x00dcff, desc: 'Acabado azul metálico con luces cian.' },
@@ -21,18 +28,23 @@ window.InterfazJuego = (function () {
         { id: 'SKIN_ARTICO_ANDINO', nombre: 'Verde Esmeralda', categoria: 'Apariencia', precio: 300, color: 0x00e676, desc: 'Brillo verde esmeralda de alta visibilidad.' },
         { id: 'SKIN_FURTIVO_NOCTURNO', nombre: 'Violeta Galáctico', categoria: 'Apariencia', precio: 400, color: 0xd500f9, desc: 'Estilo nocturno con estelas púrpura.' },
 
-        // Mejoras permanentes (niveles 1 a 5)
-        { id: 'MEJORA_BLINDAJE', nombre: 'Blindaje', categoria: 'Mejora', precioBase: 180, nivelMax: 5, desc: '+20 de casco por nivel.' },
-        { id: 'MEJORA_ESCUDO', nombre: 'Escudo', categoria: 'Mejora', precioBase: 200, nivelMax: 5, desc: '+15 de escudo por nivel.' },
-        { id: 'MEJORA_MOTOR', nombre: 'Motores', categoria: 'Mejora', precioBase: 200, nivelMax: 5, desc: '+10 % de velocidad por nivel.' },
-        { id: 'MEJORA_CANON', nombre: 'Cañones', categoria: 'Mejora', precioBase: 220, nivelMax: 5, desc: '+15 % de cadencia de disparo por nivel.' },
-        { id: 'MEJORA_ECONOMIA', nombre: 'Imán de monedas', categoria: 'Mejora', precioBase: 200, nivelMax: 5, desc: '+20 % de monedas y experiencia por nivel.' },
+        // Mejoras (niveles 1 a 5). Las cuatro primeras son de cada avión: mejorar el F-35 no mejora el B-2.
+        { id: 'MEJORA_BLINDAJE', nombre: 'Blindaje', categoria: 'Mejora', precioBase: 180, nivelMax: 5, porAvion: true, desc: '+20 de casco por nivel.' },
+        { id: 'MEJORA_ESCUDO', nombre: 'Escudo', categoria: 'Mejora', precioBase: 200, nivelMax: 5, porAvion: true, desc: '+15 de escudo por nivel.' },
+        { id: 'MEJORA_MOTOR', nombre: 'Motores', categoria: 'Mejora', precioBase: 200, nivelMax: 5, porAvion: true, desc: '+10 % de velocidad por nivel.' },
+        { id: 'MEJORA_CANON', nombre: 'Cañones', categoria: 'Mejora', precioBase: 220, nivelMax: 5, porAvion: true, desc: '+15 % de cadencia de disparo por nivel.' },
+        { id: 'MEJORA_ECONOMIA', nombre: 'Imán de monedas', categoria: 'Mejora', precioBase: 200, nivelMax: 5, porAvion: false, desc: '+20 % de monedas y experiencia por nivel, con cualquier avión.' },
 
         // Superpoderes [Q]
         { id: 'PODER_EMP', nombre: 'Onda Paralizante', categoria: 'Poder', precio: 0, desc: 'Borra los disparos enemigos y congela a los rivales 4 s.' },
         { id: 'PODER_ESCUDO', nombre: 'Escudo Invencible', categoria: 'Poder', precio: 400, desc: 'Inmunidad total durante 5 s y recarga de escudo.' },
         { id: 'PODER_OVERDRIVE', nombre: 'Fuego Triple', categoria: 'Poder', precio: 550, desc: 'Ráfagas triples a máxima cadencia durante 6 s.' },
-        { id: 'PODER_TERMOBARICO', nombre: 'Explosión Solar', categoria: 'Poder', precio: 750, desc: 'Una onda gigante que daña a todos los enemigos y jefes.' }
+        { id: 'PODER_TERMOBARICO', nombre: 'Explosión Solar', categoria: 'Poder', precio: 750, desc: 'Una onda gigante que daña a todos los enemigos y jefes.' },
+        // v5.3: poderes cargables. Con el medidor lleno, mantén la tecla para cargar y suelta para lanzar
+        { id: 'PODER_LANZA', nombre: 'Lanza de Plasma', categoria: 'Poder', precio: 650, desc: 'Carga un rayo que atraviesa a todos los enemigos en línea. Más carga, más daño y más grosor.' },
+        { id: 'PODER_SALTO', nombre: 'Salto Cuántico', categoria: 'Poder', precio: 700, desc: 'Te teletransporta hacia delante y deja un holograma que confunde al enemigo. Más carga, más lejos.' },
+        { id: 'PODER_ENJAMBRE', nombre: 'Enjambre Cóndor', categoria: 'Poder', precio: 800, desc: 'Fija objetivos mientras cargas y suelta una nube de misiles teledirigidos (de 2 a 8).' },
+        { id: 'PODER_SINGULARIDAD', nombre: 'Singularidad', categoria: 'Poder', precio: 900, desc: 'Abre un agujero negro que atrae a los enemigos y sus disparos, y luego implosiona.' }
     ];
 
     // Campaña: cada misión tiene su propio mapa (ver escenarios.js)
@@ -59,17 +71,35 @@ window.InterfazJuego = (function () {
         { id: 'LOGRO_PRIMERA_COMPRA', titulo: 'Avión mejorado', desc: 'Compra tu primer artículo o mejora.', premio: 150 },
         { id: 'LOGRO_MEJORA_MAX', titulo: 'Potencia máxima', desc: 'Sube cualquier mejora al nivel 5.', premio: 700 },
         { id: 'LOGRO_MILLONARIO', titulo: 'Tesoro dorado', desc: 'Reúne 2.000 monedas o más.', premio: 400 },
-        { id: 'LOGRO_MULTIJUGADOR', titulo: 'Vuelo con amigos', desc: 'Juega una partida multijugador.', premio: 300 }
+        { id: 'LOGRO_MULTIJUGADOR', titulo: 'Vuelo con amigos', desc: 'Juega una partida multijugador.', premio: 300 },
+        // v5.3
+        { id: 'LOGRO_CARGA_MAXIMA', titulo: 'Al límite', desc: 'Lanza un poder cargable con la barra al máximo.', premio: 250 },
+        { id: 'LOGRO_LEYENDA_DORADA', titulo: 'Leyenda dorada', desc: 'Atrapa al Cóndor Dorado del mundo 3D o caza al Cóndor Fugaz.', premio: 600 },
+        { id: 'LOGRO_TESTIGO', titulo: 'Testigo del cielo', desc: 'Descubre 3 rarezas distintas.', premio: 400 },
+        { id: 'LOGRO_BITACORA', titulo: 'Bitácora completa', desc: 'Descubre las 8 rarezas del juego.', premio: 2000 }
     ];
+    const rarezasDescubiertas = () => estado.logros.filter(id => id.startsWith('RAREZA_')).length;
+    const totalRarezas = () => (window.PoderesCargables ? window.PoderesCargables.RAREZAS.length : 8);
 
     const RANGOS = ['Piloto Novato', 'Cadete del Aire', 'Teniente Cóndor', 'Capitán de Escuadrón', 'Comandante Dorado', 'Leyenda de los Cielos'];
     const NOMBRES_MODALIDAD = {
         Multijugador_1v1: '1 vs 1 · Duelo',
         Multijugador_2v2: '2 vs 2 · Por equipos',
-        Multijugador_Cooperativo: 'Cooperativo'
+        Multijugador_Cooperativo: 'Cooperativo',
+        Multijugador_Deathmatch: 'Deathmatch 3D · Todos contra todos',
+        Multijugador_2v2_Arena: '2 vs 2 · Mundo 3D'
     };
+    const MEJORAS_AVION = ['MEJORA_BLINDAJE', 'MEJORA_ESCUDO', 'MEJORA_MOTOR', 'MEJORA_CANON'];
+    const IDS_AVIONES = ['NAVE_CONDOR_X', 'NAVE_F35', 'NAVE_F22', 'NAVE_B2', 'NAVE_HALCON', 'NAVE_VIBORA', 'NAVE_TITAN', 'NAVE_VALKIRIA'];
+    const esModoArena = (m) => m === 'Multijugador_Deathmatch' || m === 'Multijugador_2v2_Arena';
+    const esModoCompetitivo = (m) => ['Multijugador_1v1', 'Multijugador_2v2', 'Multijugador_Deathmatch', 'Multijugador_2v2_Arena'].includes(m);
 
-    let estado = {
+    // Con el host nativo (WebView2) los datos viven en la base de datos de la cuenta
+    const conBaseDatos = () => !!(window.chrome && window.chrome.webview);
+    let sesion = { iniciada: false, pendiente: true, cuentas: [], hayCuentas: false, rutaBaseDatos: '' };
+    let compraEnCurso = false;
+
+    const crearEstadoInicial = () => ({
         nombrePiloto: 'CÓNDOR-01',
         monedas: 600,
         xp: 0,
@@ -78,7 +108,11 @@ window.InterfazJuego = (function () {
         skinEquipada: 'SKIN_ESTANDAR',
         poderEquipado: 'PODER_EMP',
         comprados: ['NAVE_CONDOR_X', 'NAVE_F35', 'SKIN_ESTANDAR', 'PODER_EMP'],
-        mejoras: { MEJORA_BLINDAJE: 0, MEJORA_ESCUDO: 0, MEJORA_MOTOR: 0, MEJORA_CANON: 0, MEJORA_ECONOMIA: 0 },
+        // Mejoras del avión por avión, y la del piloto (economía) aparte
+        mejorasNave: {},
+        mejoras: { MEJORA_ECONOMIA: 0 },
+        competitivo: { mmr: 1000, mmrMax: 1000, partidasClasificatorias: 0, victoriasClasificatorias: 0, derribosPvp: 0, muertesPvp: 0, segundosVuelo: 0, rango: null, medallas: [], proximas: [] },
+        historial: [],
         estrellasNivel: {},
         logros: [],
         partidas: 0,
@@ -108,9 +142,10 @@ window.InterfazJuego = (function () {
             activo: false,
             buscando: false
         }
-    };
+    });
+    let estado = crearEstadoInicial();
 
-    const CONFIG_POR_DEFECTO = { volumenEfectos: 85, audioSilenciado: false, controlRaton: false, pantallaCompleta: false, idioma: 'ES', dificultad: 'normal', calidadGrafica: 'alta', intensidadSacudida: 1.0 };
+    const CONFIG_POR_DEFECTO = { volumenEfectos: 85, audioSilenciado: false, controlRaton: false, invertirCabeceo: false, pantallaCompleta: false, idioma: 'ES', dificultad: 'normal', calidadGrafica: 'alta', intensidadSacudida: 1.0 };
 
     let ultimaConfigPartida = { modalidad: 'CampanaCasual', nivel: 1 };
     let salaMultijugador = null;
@@ -153,14 +188,26 @@ window.InterfazJuego = (function () {
         NAVE_CONDOR_X: { rasgo: 'Equilibrado', velocidad: 6, agilidad: 6, blindaje: 8, fuego: 7, arma: 'Doble cañón' },
         NAVE_F35: { rasgo: 'Ágil', velocidad: 7, agilidad: 9, blindaje: 5, fuego: 7, arma: 'Doble cañón rápido' },
         NAVE_F22: { rasgo: 'Veloz', velocidad: 9, agilidad: 7, blindaje: 7, fuego: 6, arma: 'Doble cañón' },
-        NAVE_B2: { rasgo: 'Pesado', velocidad: 4, agilidad: 3, blindaje: 9, fuego: 9, arma: 'Triple láser' }
+        NAVE_B2: { rasgo: 'Pesado', velocidad: 4, agilidad: 3, blindaje: 9, fuego: 9, arma: 'Triple láser' },
+        NAVE_HALCON: { rasgo: 'Rapidísimo', velocidad: 10, agilidad: 9, blindaje: 3, fuego: 5, arma: 'Doble cañón ligero', especial: 'Tonel relámpago' },
+        NAVE_VIBORA: { rasgo: 'Ataque', velocidad: 8, agilidad: 8, blindaje: 5, fuego: 7, arma: 'Doble cañón', especial: 'Superpoder +40 % más rápido' },
+        NAVE_TITAN: { rasgo: 'Fortaleza', velocidad: 3, agilidad: 2, blindaje: 10, fuego: 10, arma: 'Triple cañón pesado', especial: '+25 % de daño por disparo' },
+        NAVE_VALKIRIA: { rasgo: 'Legendario', velocidad: 8, agilidad: 7, blindaje: 8, fuego: 9, arma: 'Triple láser', especial: 'Escudo regenerativo' }
     };
 
     function fichaAvionHtml(id) {
         const f = FICHAS_AVION[id];
         if (!f) return '';
         const fila = (nombre, v) => `<div class="ficha-fila"><span>${nombre}</span><div class="ficha-barra"><i style="width:${v * 10}%"></i></div></div>`;
-        return `<div class="ficha-avion">${fila('Velocidad', f.velocidad)}${fila('Agilidad', f.agilidad)}${fila('Blindaje', f.blindaje)}${fila('Potencia', f.fuego)}<small>${f.arma}</small></div>`;
+        return `<div class="ficha-avion">${fila('Velocidad', f.velocidad)}${fila('Agilidad', f.agilidad)}${fila('Blindaje', f.blindaje)}${fila('Potencia', f.fuego)}<small>${f.arma}</small>${f.especial ? `<small class="ficha-especial">${ico('poder')} ${f.especial}</small>` : ''}</div>`;
+    }
+
+    // Etiqueta de los poderes que se cargan manteniendo la tecla
+    function etiquetaPoderHtml(id) {
+        const P = window.PoderesCargables;
+        if (!P || !P.esCargable(id)) return '';
+        const d = P.definicion(id);
+        return `<div class="poder-cargable" style="--color-carga:${d.colorCss}"><span class="insignia">Cargable</span><small>Mantén la tecla para cargar (${d.segCarga.toLocaleString('es-PE')} s) y suelta para lanzar</small><i></i></div>`;
     }
 
     const esNombreGenerado = (n) => !n || /^CÓNDOR-\d+$/.test(n);
@@ -168,6 +215,11 @@ window.InterfazJuego = (function () {
 
     // Primer inicio: pedir el nombre del piloto (se usa en el menú y en las salas multijugador)
     function comprobarPrimerInicio() {
+        if (conBaseDatos()) {
+            // Con base de datos el primer paso es iniciar sesión o crear la cuenta
+            if (!sesion.iniciada && !sesion.pendiente) abrirModal('cuenta');
+            return;
+        }
         if (estado.nombreConfirmado) return;
         if (!esNombreGenerado(estado.nombrePiloto)) {
             estado.nombreConfirmado = true;
@@ -222,6 +274,21 @@ window.InterfazJuego = (function () {
     // Lo equipado siempre debe estar en el inventario (partidas guardadas antiguas o perfiles mezclados)
     function normalizarInventario() {
         if (!Array.isArray(estado.comprados)) estado.comprados = [];
+        if (!estado.mejorasNave || typeof estado.mejorasNave !== 'object') estado.mejorasNave = {};
+        if (!estado.mejoras || typeof estado.mejoras !== 'object') estado.mejoras = {};
+        // Formato anterior (v5.1): mejoras globales -> pasan al avión que estaba equipado
+        const antiguas = MEJORAS_AVION.filter(m => (estado.mejoras[m] || 0) > 0);
+        if (antiguas.length) {
+            const destino = estado.mejorasNave[estado.aeronaveEquipada] || (estado.mejorasNave[estado.aeronaveEquipada] = {});
+            antiguas.forEach(m => { destino[m] = Math.max(destino[m] || 0, estado.mejoras[m]); });
+        }
+        MEJORAS_AVION.forEach(m => { delete estado.mejoras[m]; });
+        if (typeof estado.mejoras.MEJORA_ECONOMIA !== 'number') estado.mejoras.MEJORA_ECONOMIA = 0;
+        IDS_AVIONES.forEach(n => {
+            const d = estado.mejorasNave[n] || (estado.mejorasNave[n] = {});
+            MEJORAS_AVION.forEach(m => { if (typeof d[m] !== 'number') d[m] = 0; });
+        });
+        if (!estado.competitivo || typeof estado.competitivo !== 'object') estado.competitivo = { mmr: 1000, medallas: [], proximas: [] };
         ['NAVE_CONDOR_X', 'NAVE_F35', 'SKIN_ESTANDAR', 'PODER_EMP'].forEach(id => { if (!estado.comprados.includes(id)) estado.comprados.push(id); });
         if (!estado.comprados.includes(estado.aeronaveEquipada)) estado.aeronaveEquipada = 'NAVE_CONDOR_X';
         if (!estado.comprados.includes(estado.skinEquipada)) estado.skinEquipada = 'SKIN_ESTANDAR';
@@ -245,59 +312,310 @@ window.InterfazJuego = (function () {
         } catch (e) { }
     }
 
+    const CLAVE_LOCAL = 'condor_tactico_3d_estado';
+
+    // Lo que la interfaz calcula y guarda en la cuenta. El inventario, las mejoras, el MMR y las horas
+    // de vuelo solo los modifica la base de datos (compras y resultados validados en C#).
+    function estadoParaGuardar() {
+        const e = estado;
+        return {
+            nombrePiloto: e.nombrePiloto, monedas: e.monedas, xp: e.xp, nivelMaxCampana: e.nivelMaxCampana,
+            aeronaveEquipada: e.aeronaveEquipada, skinEquipada: e.skinEquipada, poderEquipado: e.poderEquipado,
+            estrellasNivel: e.estrellasNivel, logros: e.logros, partidas: e.partidas, victorias: e.victorias,
+            bajas: e.bajas, jefes: e.jefes, comboMax: e.comboMax, ultimoDiaRecompensa: e.ultimoDiaRecompensa,
+            rachaDias: e.rachaDias, config: e.config, redPermitida: !!e.redPermitida, jugoMultijugador: !!e.jugoMultijugador
+        };
+    }
+
     function guardarEstadoLocal() {
+        if (conBaseDatos()) {
+            if (sesion.iniciada) enviarComandoNativo('guardarEstado', { estado: estadoParaGuardar() });
+            return;
+        }
         try {
-            localStorage.setItem('condor_tactico_3d_estado', JSON.stringify(estado));
+            localStorage.setItem(CLAVE_LOCAL, JSON.stringify(estado));
         } catch (e) { }
-        enviarComandoNativo('guardarEstado', { estado });
+    }
+
+    // Progreso guardado antes de las cuentas (v5.1): se traspasa a la primera cuenta del equipo
+    function leerProgresoAntiguo() {
+        try {
+            const g = localStorage.getItem(CLAVE_LOCAL);
+            return g ? JSON.parse(g) : null;
+        } catch (e) { return null; }
+    }
+
+    // Precios oficiales del servidor (lo que se cobra); aquí solo quedan textos y colores
+    function sincronizarCatalogo(tabla) {
+        if (!Array.isArray(tabla)) return;
+        tabla.forEach(t => {
+            const art = articulo(t.id);
+            if (!art) return;
+            if (art.categoria === 'Mejora') { art.precioBase = t.precioBase; art.nivelMax = t.nivelMax; art.porAvion = !!t.porAvion; }
+            else art.precio = t.precio;
+        });
+    }
+
+    function aplicarPerfil(perfil) {
+        if (!perfil) return;
+        const red = estado.red;
+        const base = crearEstadoInicial();
+        estado = Object.assign(base, perfil, { red });
+        estado.config = Object.assign({}, CONFIG_POR_DEFECTO, perfil.config || {});
+        normalizarInventario();
     }
 
     function cargarEstadoInicial() {
-        try {
-            const guardado = localStorage.getItem('condor_tactico_3d_estado');
-            if (guardado) {
-                const parsed = JSON.parse(guardado);
+        if (!conBaseDatos()) {
+            // Modo navegador (sin el juego nativo): progreso en localStorage, como antes
+            const parsed = leerProgresoAntiguo();
+            if (parsed) {
                 estado = Object.assign(estado, parsed);
                 estado.config = Object.assign({}, CONFIG_POR_DEFECTO, estado.config || {});
             }
-        } catch (e) { }
-        normalizarInventario();
-        if (asegurarNombreUnico()) guardarEstadoLocal();
-
-        if (window.chrome && window.chrome.webview) {
-            window.chrome.webview.addEventListener('message', ev => {
-                try {
-                    const msg = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data;
-                    if (msg.tipo === 'sincronizarPerfil' && msg.datos) {
-                        const red = Object.assign({}, estado.red, msg.datos.red || {});
-                        estado = Object.assign(estado, msg.datos, { red });
-                        normalizarInventario();
-                        if (salaMultijugador) estado.nombrePiloto = jugadorLocalSala().nombre;
-                        // El perfil guardado ya tenía un nombre propio: no hace falta pedirlo
-                        if (!esNombreGenerado(estado.nombrePiloto)) {
-                            estado.nombreConfirmado = true;
-                            if (seccionModalActual === 'bienvenida') {
-                                seccionModalActual = null;
-                                document.getElementById('contenedor-modal').classList.add('oculta');
-                            }
-                        }
-                        else if (asegurarNombreUnico()) guardarEstadoLocal();
-                        refrescarMenuPrincipal();
-                    } else if (msg.tipo === 'estadoRed' && msg.red) {
-                        estado.red = Object.assign(estado.red, msg.red);
-                        actualizarListaLobbyRed();
-                        actualizarIndicadoresRed();
-                        if (msg.red.paquetes && msg.red.paquetes.length > 0) {
-                            procesarPaquetesLobby(msg.red.paquetes);
-                            if (window.Motor3D && window.Motor3D.sincronizarRed) {
-                                window.Motor3D.sincronizarRed(msg.red.paquetes, msg.red.modalidad);
-                            }
-                        }
-                    }
-                } catch (e) { }
-            });
-            enviarComandoNativo('solicitarEstadoInicial');
+            sesion.pendiente = false;
+            normalizarInventario();
+            if (asegurarNombreUnico()) guardarEstadoLocal();
+            return;
         }
+
+        window.chrome.webview.addEventListener('message', ev => {
+            try {
+                const msg = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data;
+                procesarMensajeNativo(msg);
+            } catch (e) { console.error('[Interfaz] Mensaje nativo:', e); }
+        });
+        enviarComandoNativo('solicitarEstadoInicial');
+    }
+
+    const menuVisible = () => !document.getElementById('capa-menu-principal').classList.contains('oculta');
+
+    function procesarMensajeNativo(msg) {
+        if (!msg || !msg.tipo) return;
+        switch (msg.tipo) {
+            case 'estadoSesion': {
+                sincronizarCatalogo(msg.catalogo);
+                sesion.pendiente = false;
+                sesion.rutaBaseDatos = msg.rutaBaseDatos || '';
+                if (msg.sesion === 'iniciada' && msg.perfil) {
+                    const eraNueva = !sesion.iniciada;
+                    sesion.iniciada = true;
+                    aplicarPerfil(msg.perfil);
+                    if (seccionModalActual === 'cuenta') {
+                        seccionModalActual = null;
+                        document.getElementById('contenedor-modal').classList.add('oculta');
+                    }
+                    refrescarMenuPrincipal();
+                    if (eraNueva) mostrarToast(msg.mensaje || `¡Bienvenido de vuelta, ${estado.nombrePiloto}!`);
+                } else {
+                    sesion.iniciada = false;
+                    sesion.cuentas = Array.isArray(msg.cuentas) ? msg.cuentas : [];
+                    sesion.hayCuentas = !!msg.hayCuentas;
+                    if (salaMultijugador) salirDeSala();
+                    estado = Object.assign(crearEstadoInicial(), { red: estado.red });
+                    refrescarMenuPrincipal();
+                    if (msg.mensaje) mostrarToast(msg.mensaje);
+                    if (menuVisible()) abrirModal('cuenta');
+                }
+                break;
+            }
+            case 'resultadoCuenta':
+                if (!msg.ok) mostrarErrorCuenta(msg.campo, msg.mensaje);
+                break;
+            case 'resultadoCompra':
+                compraEnCurso = false;
+                if (msg.perfil) aplicarPerfil(msg.perfil);
+                sonar(msg.ok ? 'item' : 'peligro');
+                refrescarMenuPrincipal();
+                if (msg.ok) {
+                    const art = articulo(msg.id) || {};
+                    const texto = art.categoria === 'Mejora'
+                        ? `${art.nombre}: nivel ${nivelMejora(msg.id, msg.nave)}${art.porAvion ? ' en ' + nombreAvion(msg.nave) : ''}`
+                        : `Compraste y equipaste ${art.nombre || 'el artículo'}`;
+                    const logrosNuevos = verificarNuevosLogros();
+                    if (logrosNuevos.length) guardarEstadoLocal();
+                    refrescarMenuPrincipal();
+                    mostrarToast(logrosNuevos.length ? `${texto} · Logro: ${logrosNuevos.join(', ')}` : texto);
+                } else {
+                    mostrarToast(msg.mensaje || 'No se pudo completar la compra');
+                }
+                if (seccionModalActual === 'tienda') renderizarModalTienda(ultimaCategoriaTienda);
+                break;
+            case 'resultadoPartidaRegistrado':
+                if (msg.datos) {
+                    if (msg.datos.competitivo) estado.competitivo = msg.datos.competitivo;
+                    if (msg.datos.historial) estado.historial = msg.datos.historial;
+                    mostrarResultadoCompetitivo(msg.datos);
+                    refrescarMenuPrincipal();
+                }
+                break;
+            case 'resultadoNombre':
+                if (msg.ok) {
+                    estado.nombrePiloto = msg.nombrePiloto;
+                    refrescarMenuPrincipal();
+                    mostrarToast('Nombre actualizado');
+                } else {
+                    mostrarToast(msg.mensaje || 'No se pudo cambiar el nombre');
+                }
+                break;
+            case 'resultadoContrasena':
+                mostrarToast(msg.ok ? 'Contraseña actualizada' : (msg.mensaje || 'No se pudo cambiar la contraseña'));
+                if (msg.ok && seccionModalActual === 'ajustes') renderizarModalAjustes('cuenta');
+                break;
+            case 'errorBaseDatos':
+                compraEnCurso = false;
+                sesion.pendiente = false;
+                mostrarToast(msg.mensaje || 'Error de la base de datos');
+                console.error('[Base de datos]', msg.mensaje, msg.ruta);
+                break;
+            case 'estadoRed':
+                if (!msg.red) break;
+                estado.red = Object.assign(estado.red, msg.red);
+                actualizarListaLobbyRed();
+                actualizarIndicadoresRed();
+                if (msg.red.paquetes && msg.red.paquetes.length > 0) {
+                    procesarPaquetesLobby(msg.red.paquetes);
+                    if (window.Motor3D && window.Motor3D.sincronizarRed) {
+                        window.Motor3D.sincronizarRed(msg.red.paquetes, msg.red.modalidad);
+                    }
+                }
+                break;
+        }
+    }
+
+    // ------------------------------------------------------------------------
+    // CUENTA: INICIAR SESIÓN / CREAR CUENTA
+    // ------------------------------------------------------------------------
+    function renderizarCuenta(vista) {
+        vista = vista || (sesion.hayCuentas ? 'acceso' : 'registro');
+        crearPestanas(pestanasModal(), [
+            { id: 'acceso', ico: 'usuario', texto: 'Iniciar sesión' },
+            { id: 'registro', ico: 'check', texto: 'Crear cuenta' }
+        ], vista, renderizarCuenta);
+        const cuerpo = cuerpoModal();
+        const legado = !sesion.hayCuentas && leerProgresoAntiguo();
+        const cuentas = sesion.cuentas || [];
+        const campo = (id, etiqueta, tipo, extra = '') => `
+            <div class="campo">
+                <label for="cta-${id}">${etiqueta}</label>
+                <input id="cta-${id}" class="entrada" type="${tipo}" autocomplete="off" spellcheck="false" ${extra} />
+                <small class="ayuda" data-error="${id}"></small>
+            </div>`;
+        cuerpo.innerHTML = `
+            <div class="cuenta">
+                <div class="cuenta-lado">
+                    <img class="bienvenida-logo" src="assets/logo.png" alt="" />
+                    <h2>${vista === 'acceso' ? 'Bienvenido, piloto' : 'Crea tu piloto'}</h2>
+                    <p>Tu progreso (monedas, aviones, mejoras de cada avión, rango y medallas) se guarda en tu cuenta. Cada persona que juegue en este equipo puede tener la suya.</p>
+                    ${cuentas.length ? `<span class="etiqueta">Pilotos en este equipo</span>
+                    <div class="cuenta-lista">${cuentas.map(c => `<button class="cuenta-chip" data-usuario="${escapar(c.usuario)}">${ico('usuario')}<span><strong>${escapar(c.nombrePiloto)}</strong><small>${escapar(c.usuario)} · ${escapar((c.rango && c.rango.nombre) || '')}</small></span></button>`).join('')}</div>` : ''}
+                </div>
+                <form class="cuenta-formulario" id="cta-form" autocomplete="off" onsubmit="return false">
+                    ${vista === 'acceso'
+                        ? campo('usuario', 'Usuario', 'text', 'maxlength="20"') + campo('contrasena', 'Contraseña', 'password', 'maxlength="64"')
+                        : campo('usuario', 'Usuario (para iniciar sesión)', 'text', 'maxlength="20" placeholder="p. ej. hector_unaj"')
+                          + campo('piloto', 'Nombre de piloto (lo ven los demás)', 'text', 'maxlength="16"')
+                          + campo('contrasena', 'Contraseña (mínimo 6 caracteres)', 'password', 'maxlength="64"')
+                          + campo('repetir', 'Repite la contraseña', 'password', 'maxlength="64"')}
+                    <label class="casilla"><input id="cta-recordar" type="checkbox" checked /><span>Mantener la sesión iniciada en este equipo</span></label>
+                    ${vista === 'registro' && legado ? `<div class="aviso-caja">${ico('check')}<span>Se traspasará a esta cuenta el progreso que ya tenías guardado en este equipo (${formatoNumero(legado.monedas || 0)} monedas).</span></div>` : ''}
+                    <button id="cta-enviar" class="boton primario bloque" type="button">${ico(vista === 'acceso' ? 'jugar' : 'check')}<span>${vista === 'acceso' ? 'Entrar' : 'Crear cuenta y entrar'}</span></button>
+                    <p class="cuenta-alterno">${vista === 'acceso' ? '¿Primera vez? <button type="button" data-ir="registro">Crea tu cuenta</button>' : '¿Ya tienes cuenta? <button type="button" data-ir="acceso">Inicia sesión</button>'}</p>
+                </form>
+            </div>`;
+        const $ = (id) => document.getElementById('cta-' + id);
+        cuerpo.querySelectorAll('[data-ir]').forEach(b => { b.onclick = () => { sonar('click'); renderizarCuenta(b.dataset.ir); }; });
+        cuerpo.querySelectorAll('[data-usuario]').forEach(b => {
+            b.onclick = () => {
+                sonar('click');
+                if (vista !== 'acceso') renderizarCuenta('acceso');
+                $('usuario').value = b.dataset.usuario;
+                $('contrasena').focus();
+            };
+        });
+        cuerpo.querySelectorAll('input').forEach(inp => {
+            inp.oninput = () => limpiarErroresCuenta();
+            inp.onkeydown = (e) => { if (e.key === 'Enter') enviar(); };
+        });
+        const enviar = () => {
+            limpiarErroresCuenta();
+            const usuario = $('usuario').value.trim();
+            const contrasena = $('contrasena').value;
+            const recordar = $('recordar').checked;
+            if (usuario.length < 3) return mostrarErrorCuenta('usuario', 'Escribe tu usuario (mínimo 3 caracteres).');
+            if (contrasena.length < (vista === 'acceso' ? 1 : 6)) return mostrarErrorCuenta('contrasena', vista === 'acceso' ? 'Escribe tu contraseña.' : 'La contraseña debe tener al menos 6 caracteres.');
+            if (vista === 'acceso') {
+                enviarComandoNativo('iniciarSesion', { usuario, contrasena, recordar });
+            } else {
+                const piloto = limpiarNombre($('piloto').value);
+                if (piloto.length < 3) return mostrarErrorCuenta('piloto', 'El nombre de piloto debe tener entre 3 y 16 caracteres.');
+                if ($('repetir').value !== contrasena) return mostrarErrorCuenta('repetir', 'Las contraseñas no coinciden.');
+                const datos = { usuario, contrasena, nombrePiloto: piloto, recordar };
+                if (legado) datos.legado = legado;
+                enviarComandoNativo('registrarCuenta', datos);
+            }
+            const btn = $('enviar');
+            btn.disabled = true;
+            setTimeout(() => { if (btn.isConnected) btn.disabled = false; }, 1500);
+        };
+        $('enviar').onclick = enviar;
+        setTimeout(() => { const u = $('usuario'); if (u) (u.value ? $('contrasena') : u).focus(); }, 60);
+        if (vista === 'acceso' && cuentas.length === 1) $('usuario').value = cuentas[0].usuario;
+    }
+
+    function limpiarErroresCuenta() {
+        document.querySelectorAll('.cuenta [data-error]').forEach(el => { el.textContent = ''; el.classList.remove('error'); });
+        document.querySelectorAll('.cuenta .entrada.error').forEach(el => el.classList.remove('error'));
+    }
+
+    function mostrarErrorCuenta(campo, mensaje) {
+        sonar('peligro');
+        const el = document.querySelector(`.cuenta [data-error="${campo}"]`) || document.querySelector('.cuenta [data-error="usuario"]');
+        if (el) { el.textContent = mensaje; el.classList.add('error'); }
+        const inp = document.getElementById('cta-' + campo);
+        if (inp) { inp.classList.add('error'); inp.focus(); }
+        const btn = document.getElementById('cta-enviar');
+        if (btn) btn.disabled = false;
+        if (!el) mostrarToast(mensaje);
+    }
+
+    function cerrarSesion() {
+        if (!conBaseDatos()) return;
+        if (salaMultijugador) salirDeSala();
+        sonar('click');
+        enviarComandoNativo('cerrarSesion', { estado: estadoParaGuardar() });
+        sesion.iniciada = false;
+    }
+
+    // ------------------------------------------------------------------------
+    // RANGO COMPETITIVO (mismas ligas que Datos/SistemaRango.cs)
+    // ------------------------------------------------------------------------
+    const LIGAS = [
+        ['Bronce', 0, '#c77b48'], ['Plata', 900, '#b8c6d6'], ['Oro', 1100, '#ffc23d'], ['Platino', 1300, '#5ee6d0'],
+        ['Diamante', 1500, '#6fb8ff'], ['Élite Cóndor', 1700, '#c77dff'], ['Leyenda Andina', 1900, '#ff5470']
+    ];
+
+    function rangoDesdeMmr(mmr) {
+        mmr = Math.max(0, mmr | 0);
+        let i = 0;
+        LIGAS.forEach((l, k) => { if (mmr >= l[1]) i = k; });
+        if (i === LIGAS.length - 1) return { nombre: LIGAS[i][0], color: LIGAS[i][2] };
+        const inicio = i === 0 ? 600 : LIGAS[i][1];
+        const tramo = (LIGAS[i + 1][1] - inicio) / 3;
+        const div = mmr < inicio + tramo ? 'III' : (mmr < inicio + tramo * 2 ? 'II' : 'I');
+        return { nombre: `${LIGAS[i][0]} ${div}`, color: LIGAS[i][2] };
+    }
+
+    function rangoPropio() {
+        const c = estado.competitivo || {};
+        if (c.rango) return c.rango;
+        const r = rangoDesdeMmr(c.mmr || 1000);
+        return { nombre: r.nombre, color: r.color, calibrando: false };
+    }
+
+    function insigniaRangoHtml(rango, mmr, pequena = true) {
+        if (!rango) return '';
+        return `<span class="insignia-mmr ${pequena ? '' : 'grande'}" style="--liga:${rango.color || '#a2b4c9'}">${ico('logros')}<span>${escapar(rango.nombre)}${mmr ? ` · ${mmr}` : ''}</span></span>`;
     }
 
     // ========================================================================
@@ -327,20 +645,43 @@ window.InterfazJuego = (function () {
         return estado.ultimoDiaRecompensa !== new Date().toISOString().slice(0, 10);
     }
 
-    function estadisticasAvion() {
-        const nBlindaje = estado.mejoras.MEJORA_BLINDAJE || 0;
-        const nEscudo = estado.mejoras.MEJORA_ESCUDO || 0;
-        const nMotor = estado.mejoras.MEJORA_MOTOR || 0;
-        const nCanon = estado.mejoras.MEJORA_CANON || 0;
-        const nave = estado.aeronaveEquipada;
+    // Nivel de una mejora en un avión concreto (las mejoras son individuales por avión)
+    function nivelMejora(idMejora, nave) {
+        if (idMejora === 'MEJORA_ECONOMIA') return estado.mejoras.MEJORA_ECONOMIA || 0;
+        const d = estado.mejorasNave[nave || estado.aeronaveEquipada];
+        return d ? (d[idMejora] || 0) : 0;
+    }
+
+    // Casco y escudo base que cada avión suma sobre los valores comunes
+    const BONOS_AVION = {
+        NAVE_CONDOR_X: { vida: 20, escudo: 0 }, NAVE_F35: { vida: 0, escudo: 0 }, NAVE_F22: { vida: 12, escudo: 15 }, NAVE_B2: { vida: 0, escudo: 25 },
+        NAVE_HALCON: { vida: -25, escudo: -10 }, NAVE_VIBORA: { vida: 0, escudo: 10 }, NAVE_TITAN: { vida: 60, escudo: 30 }, NAVE_VALKIRIA: { vida: 25, escudo: 25 }
+    };
+
+    function estadisticasAvion(naveId) {
+        const nave = naveId || estado.aeronaveEquipada;
+        const nBlindaje = nivelMejora('MEJORA_BLINDAJE', nave);
+        const nEscudo = nivelMejora('MEJORA_ESCUDO', nave);
+        const nMotor = nivelMejora('MEJORA_MOTOR', nave);
+        const nCanon = nivelMejora('MEJORA_CANON', nave);
         return {
-            vida: 100 + nBlindaje * 20 + (nave === 'NAVE_CONDOR_X' ? 20 : (nave === 'NAVE_F22' ? 12 : 0)),
-            escudo: 50 + nEscudo * 15 + (nave === 'NAVE_B2' ? 25 : (nave === 'NAVE_F22' ? 15 : 0)),
+            vida: 100 + nBlindaje * 20 + (BONOS_AVION[nave] || BONOS_AVION.NAVE_F35).vida,
+            escudo: 50 + nEscudo * 15 + (BONOS_AVION[nave] || BONOS_AVION.NAVE_F35).escudo,
             velocidad: 21 * (1 + nMotor * 0.1),
             cadencia: 1 + nCanon * 0.15,
+            nBlindaje,
+            nEscudo,
             nMotor,
             nCanon
         };
+    }
+
+    // Resumen corto de las mejoras de un avión (sala de espera, hangar)
+    function resumenMejorasHtml(nave) {
+        const s = estadisticasAvion(nave);
+        const total = s.nBlindaje + s.nEscudo + s.nMotor + s.nCanon;
+        if (!total) return '<small class="mejoras-resumen vacio">Sin mejoras</small>';
+        return `<small class="mejoras-resumen">${[['Blindaje', s.nBlindaje], ['Escudo', s.nEscudo], ['Motor', s.nMotor], ['Cañón', s.nCanon]].filter(x => x[1] > 0).map(([n, v]) => `${n} ${v}`).join(' · ')}</small>`;
     }
 
     // ========================================================================
@@ -348,8 +689,14 @@ window.InterfazJuego = (function () {
     // ========================================================================
     function refrescarMenuPrincipal() {
         const { niv, pct } = progresoNivel();
-        document.getElementById('ui-nombre-piloto').textContent = estado.nombrePiloto;
+        document.getElementById('ui-nombre-piloto').textContent = conBaseDatos() && !sesion.iniciada ? 'Sin sesión' : estado.nombrePiloto;
         document.getElementById('ui-rango-piloto').textContent = `Nivel ${niv} · ${obtenerRangoAmigable(niv)}`;
+        const elMmr = document.getElementById('ui-mmr-piloto');
+        if (elMmr) {
+            const r = rangoPropio();
+            elMmr.innerHTML = insigniaRangoHtml(r, r.calibrando ? 0 : (estado.competitivo.mmr || 1000));
+            elMmr.title = r.calibrando ? `Juega ${r.partidasParaRango} partidas competitivas más para obtener tu rango` : 'Rango competitivo (MMR)';
+        }
         document.getElementById('ui-barra-xp').style.width = Math.max(4, pct) + '%';
         document.getElementById('ui-monedas-top').textContent = formatoNumero(estado.monedas);
 
@@ -361,18 +708,21 @@ window.InterfazJuego = (function () {
         if (elSiguiente) elSiguiente.textContent = `Misión ${siguiente.nivel} · ${siguiente.mapa}`;
 
         const naveInfo = articulo(estado.aeronaveEquipada) || catalogoArticulos[0];
-        const skinInfo = articulo(estado.skinEquipada) || catalogoArticulos[4];
-        const poderInfo = articulo(estado.poderEquipado) || catalogoArticulos[14];
-        const codigosSerie = { NAVE_CONDOR_X: 'CT-01 · Insignia', NAVE_F35: 'LM-F35 · Multirrol', NAVE_F22: 'LM-F22 · Superioridad', NAVE_B2: 'NG-B2 · Furtivo' };
+        const skinInfo = articulo(estado.skinEquipada) || articulo('SKIN_ESTANDAR');
+        const poderInfo = articulo(estado.poderEquipado) || articulo('PODER_EMP');
+        const codigosSerie = {
+            NAVE_CONDOR_X: 'CT-01 · Insignia', NAVE_F35: 'LM-F35 · Multirrol', NAVE_F22: 'LM-F22 · Superioridad', NAVE_B2: 'NG-B2 · Furtivo',
+            NAVE_HALCON: 'HA-07 · Interceptor', NAVE_VIBORA: 'VC-13 · Ataque', NAVE_TITAN: 'TH-90 · Acorazado', NAVE_VALKIRIA: 'VX-9 · Legendario'
+        };
         document.getElementById('hangar-codigo-serie').textContent = codigosSerie[estado.aeronaveEquipada] || 'CT-01';
         document.getElementById('hangar-nombre-nave').textContent = naveInfo.nombre;
         document.getElementById('hangar-sub-nave').textContent = `${skinInfo.nombre} · ${poderInfo.nombre}`;
 
         const s = estadisticasAvion();
         document.getElementById('stat-txt-vida').textContent = s.vida;
-        document.getElementById('stat-bar-vida').style.width = Math.min(100, (s.vida / 220) * 100) + '%';
+        document.getElementById('stat-bar-vida').style.width = Math.min(100, (s.vida / 260) * 100) + '%';
         document.getElementById('stat-txt-escudo').textContent = s.escudo;
-        document.getElementById('stat-bar-escudo').style.width = Math.min(100, (s.escudo / 145) * 100) + '%';
+        document.getElementById('stat-bar-escudo').style.width = Math.min(100, (s.escudo / 155) * 100) + '%';
         document.getElementById('stat-txt-vel').textContent = (100 + s.nMotor * 10) + '%';
         document.getElementById('stat-bar-vel').style.width = (50 + s.nMotor * 10) + '%';
         document.getElementById('stat-txt-fuego').textContent = (100 + s.nCanon * 15) + '%';
@@ -387,7 +737,8 @@ window.InterfazJuego = (function () {
                 {
                     dificultad: estado.config.dificultad || 'normal',
                     calidadGrafica: estado.config.calidadGrafica || 'alta',
-                    intensidadSacudida: typeof estado.config.intensidadSacudida === 'number' ? estado.config.intensidadSacudida : 1.0
+                    intensidadSacudida: typeof estado.config.intensidadSacudida === 'number' ? estado.config.intensidadSacudida : 1.0,
+                    invertirCabeceo: !!estado.config.invertirCabeceo
                 }
             );
         }
@@ -395,7 +746,7 @@ window.InterfazJuego = (function () {
 
     function cambiarNaveRapidoHangar() {
         sonar('click');
-        const navesDisponibles = ['NAVE_CONDOR_X', 'NAVE_F35', 'NAVE_F22', 'NAVE_B2'].filter(id => estado.comprados.includes(id));
+        const navesDisponibles = IDS_AVIONES.filter(id => estado.comprados.includes(id));
         const idx = navesDisponibles.indexOf(estado.aeronaveEquipada);
         estado.aeronaveEquipada = navesDisponibles[(idx + 1) % navesDisponibles.length];
         guardarEstadoLocal();
@@ -427,6 +778,7 @@ window.InterfazJuego = (function () {
         casual: { ico: 'campana', titulo: 'Campaña' },
         multijugador: { ico: 'multijugador', titulo: 'Multijugador' },
         bienvenida: { ico: 'usuario', titulo: 'Cóndor Táctico' },
+        cuenta: { ico: 'usuario', titulo: 'Cuenta de piloto' },
         tienda: { ico: 'tienda', titulo: 'Tienda' },
         inventario: { ico: 'hangar', titulo: 'Hangar' },
         progreso: { ico: 'logros', titulo: 'Progreso' },
@@ -435,16 +787,21 @@ window.InterfazJuego = (function () {
 
     function abrirModal(seccion, subseccion) {
         sonar('click');
+        if (conBaseDatos() && !sesion.iniciada && seccion !== 'cuenta') {
+            if (sesion.pendiente) { mostrarToast('Conectando con la base de datos…'); return; }
+            seccion = 'cuenta'; subseccion = undefined;
+        }
         if (seccion === 'logros') { seccion = 'progreso'; subseccion = 'logros'; }
         seccionModalActual = seccion;
         const info = SECCIONES[seccion] || SECCIONES.casual;
         document.getElementById('modal-titulo').innerHTML = `${ico(info.ico)}<span>${info.titulo}</span>`;
-        document.getElementById('contenedor-modal').classList.toggle('obligatorio', seccion === 'bienvenida');
+        document.getElementById('contenedor-modal').classList.toggle('obligatorio', seccion === 'bienvenida' || seccion === 'cuenta');
         document.getElementById('contenedor-modal').classList.remove('oculta');
 
         if (seccion === 'casual') renderizarModalCasual(subseccion || 'misiones');
         else if (seccion === 'multijugador') abrirMultijugador(subseccion);
         else if (seccion === 'bienvenida') renderizarBienvenida();
+        else if (seccion === 'cuenta') renderizarCuenta(subseccion);
         else if (seccion === 'tienda') renderizarModalTienda(subseccion || 'Aeronave');
         else if (seccion === 'inventario') renderizarModalInventario(subseccion || 'Aeronave');
         else if (seccion === 'progreso') renderizarModalProgreso(subseccion || 'rango');
@@ -454,6 +811,7 @@ window.InterfazJuego = (function () {
     function cerrarModal() {
         if (!seccionModalActual) return;
         if (seccionModalActual === 'bienvenida') return; // el nombre es obligatorio la primera vez
+        if (seccionModalActual === 'cuenta' && conBaseDatos() && !sesion.iniciada) return; // hay que iniciar sesión
         sonar('click');
         seccionModalActual = null;
         document.getElementById('contenedor-modal').classList.add('oculta');
@@ -554,11 +912,15 @@ window.InterfazJuego = (function () {
     // de IA son para practicar sin rivales humanos y se retiran si entra uno.
     // ------------------------------------------------------------------------
     const REQUISITOS_SALA = {
-        Multijugador_1v1: { min: 2, max: 2, texto: 'Duelo: un piloto contra otro.' },
-        Multijugador_2v2: { min: 4, max: 4, texto: 'Dos equipos de dos pilotos.' },
+        Multijugador_Deathmatch: { min: 2, max: 8, texto: 'Mundo 3D abierto: de 2 a 8 pilotos, todos contra todos, vuelo libre en cualquier dirección.', nuevo: true },
+        Multijugador_2v2_Arena: { min: 4, max: 4, texto: 'Mundo 3D abierto: dos equipos de dos, gana el equipo con más derribos.', nuevo: true },
+        Multijugador_1v1: { min: 2, max: 2, texto: 'Duelo clásico: un piloto contra otro.' },
+        Multijugador_2v2: { min: 4, max: 4, texto: 'Clásico: dos equipos de dos, gana el último equipo en el aire.' },
         Multijugador_Cooperativo: { min: 2, max: 4, texto: 'De 2 a 4 pilotos contra las oleadas enemigas.' }
     };
-    const MODALIDAD_POR_CODIGO = { 3: 'Multijugador_1v1', 4: 'Multijugador_2v2', 5: 'Multijugador_Cooperativo' };
+    const MODALIDAD_POR_CODIGO = { 3: 'Multijugador_1v1', 4: 'Multijugador_2v2', 5: 'Multijugador_Cooperativo', 6: 'Multijugador_Deathmatch', 7: 'Multijugador_2v2_Arena' };
+    const SUFIJO_MODALIDAD = { Multijugador_1v1: '-3', Multijugador_2v2: '-4', Multijugador_Cooperativo: '-5', Multijugador_Deathmatch: '-6', Multijugador_2v2_Arena: '-7' };
+    const esPorEquipos = (m) => m === 'Multijugador_2v2' || m === 'Multijugador_2v2_Arena';
     let temporizadorSala = null;
     let partidaRedEnCurso = false;
 
@@ -663,15 +1025,18 @@ window.InterfazJuego = (function () {
 
     function crearSala(datos) {
         const req = REQUISITOS_SALA[datos.modalidad] || REQUISITOS_SALA.Multijugador_1v1;
-        const equipo = datos.modalidad === 'Multijugador_Cooperativo' ? 1 : (datos.esHost ? 1 : 2);
+        const equipo = (datos.modalidad === 'Multijugador_Cooperativo' || datos.modalidad === 'Multijugador_Deathmatch') ? 1 : (datos.esHost ? 1 : 2);
         salaMultijugador = Object.assign({
             mapa: 1,
+            limiteDerribos: datos.modalidad === 'Multijugador_2v2_Arena' ? 15 : 10,
+            duracionMin: 5,
             creadaEn: Date.now(),
             minJugadores: req.min,
             maxJugadores: req.max,
             jugadores: [{
                 id: estado.nombrePiloto, nombre: estado.nombrePiloto, esLocal: true, esBot: false,
-                nave: estado.aeronaveEquipada, color: obtenerColorSkinActual(), equipo, listo: false, visto: Date.now()
+                nave: estado.aeronaveEquipada, color: obtenerColorSkinActual(), equipo, listo: false, visto: Date.now(),
+                mmr: (estado.competitivo && estado.competitivo.mmr) || 1000
             }]
         }, datos);
         clearInterval(temporizadorSala);
@@ -686,7 +1051,9 @@ window.InterfazJuego = (function () {
             color: yo.color,
             listo: !!yo.listo,
             equipo: yo.equipo,
-            objetivo: salaMultijugador.esHost ? 'MAPA=' + salaMultijugador.mapa : ''
+            mmr: (estado.competitivo && estado.competitivo.mmr) || 1000,
+            // El anfitrión anuncia mapa, límite de derribos y duración (mundo 3D)
+            objetivo: salaMultijugador.esHost ? `MAPA=${salaMultijugador.mapa};LIM=${salaMultijugador.limiteDerribos};T=${salaMultijugador.duracionMin}` : ''
         };
     }
 
@@ -764,11 +1131,16 @@ window.InterfazJuego = (function () {
             }
             if (p.tipo === 'START') {
                 if (!salaMultijugador.esHost && !salaEnCombate()) {
-                    if (p.objetivo && p.objetivo.startsWith('MAPA=')) salaMultijugador.mapa = Math.min(10, Math.max(1, parseInt(p.objetivo.slice(5), 10) || 1));
+                    if (p.objetivo && p.objetivo.startsWith('MAPA=')) leerOpcionesAnfitrion(p.objetivo);
                     mostrarToast(salaMultijugador.votosRevancha ? '¡Revancha! Despegando…' : 'El anfitrión inició la partida');
                     lanzarPartidaMultijugador();
                     return;
                 }
+                continue;
+            }
+            if (p.tipo === 'ALIVE' || p.tipo === 'SPEC') {
+                const jv = salaMultijugador.jugadores.find(x => !x.esLocal && !x.esBot && x.nombre === p.piloto);
+                if (jv) jv.visto = ahora;
                 continue;
             }
             if (p.tipo === 'REMATCH' || p.tipo === 'NOREMATCH') {
@@ -806,21 +1178,34 @@ window.InterfazJuego = (function () {
             const listoAntes = j.listo, naveAntes = j.nave, colorAntes = j.color, equipoAntes = j.equipo;
             if (p.nave) j.nave = p.nave;
             if (p.color) j.color = p.color;
-            if (p.equipo) j.equipo = salaMultijugador.modalidad === 'Multijugador_Cooperativo' ? 1 : p.equipo;
+            if (p.equipo) j.equipo = (salaMultijugador.modalidad === 'Multijugador_Cooperativo' || salaMultijugador.modalidad === 'Multijugador_Deathmatch') ? 1 : p.equipo;
             if (p.tipo === 'READY') j.listo = true;
             else if (p.tipo === 'UNREADY') j.listo = false;
             else if (p.tipo === 'LOBBY' || p.tipo === 'JOIN') j.listo = !!p.listo;
             j.visto = ahora;
             if (p.ping) j.ping = p.ping;
+            if (p.mmr) { if (j.mmr !== p.mmr) huboCambio = true; j.mmr = p.mmr; }
             if (!salaMultijugador.esHost && p.objetivo && p.objetivo.startsWith('MAPA=')) {
                 j.esHost = true;
-                const mapa = Math.min(10, Math.max(1, parseInt(p.objetivo.slice(5), 10) || 1));
-                if (mapa !== salaMultijugador.mapa) { salaMultijugador.mapa = mapa; huboCambio = true; }
+                if (leerOpcionesAnfitrion(p.objetivo)) huboCambio = true;
             }
             if (j.listo !== listoAntes || j.nave !== naveAntes || j.color !== colorAntes || j.equipo !== equipoAntes) huboCambio = true;
         }
         if (huboCambio && seccionModalActual === 'multijugador' && !salaEnCombate()) renderizarSalaEspera();
         actualizarIndicadoresRed();
+    }
+
+    // "MAPA=3;LIM=10;T=5" -> opciones de la sala que elige el anfitrión. Devuelve true si algo cambió.
+    function leerOpcionesAnfitrion(texto) {
+        const sala = salaMultijugador;
+        if (!sala || !texto) return false;
+        const op = {};
+        String(texto).split(';').forEach(par => { const [k, v] = par.split('='); if (k && v !== undefined) op[k.trim()] = parseInt(v, 10); });
+        const antes = `${sala.mapa}|${sala.limiteDerribos}|${sala.duracionMin}`;
+        if (op.MAPA) sala.mapa = Math.min(10, Math.max(1, op.MAPA));
+        if (op.LIM) sala.limiteDerribos = Math.min(50, Math.max(3, op.LIM));
+        if (op.T) sala.duracionMin = Math.min(20, Math.max(2, op.T));
+        return antes !== `${sala.mapa}|${sala.limiteDerribos}|${sala.duracionMin}`;
     }
 
     function conectarASalaMultijugador(codigo, modalidad, password) {
@@ -904,7 +1289,7 @@ window.InterfazJuego = (function () {
                     <div class="campo"><label for="mp-crear-nombre">Nombre de la sala</label><input id="mp-crear-nombre" class="entrada" maxlength="32" value="Escuadrón de ${escapar(estado.nombrePiloto)}" /></div>
                     <div class="campo"><label>Modalidad</label>
                         <div class="opciones-modalidad" id="mp-crear-modalidad">
-                            ${Object.keys(REQUISITOS_SALA).map((m, k) => `<button type="button" class="opcion-modalidad ${k === 0 ? 'activa' : ''}" data-modalidad="${m}"><strong>${NOMBRES_MODALIDAD[m]}</strong><small>${REQUISITOS_SALA[m].texto}</small></button>`).join('')}
+                            ${Object.keys(REQUISITOS_SALA).map((m, k) => `<button type="button" class="opcion-modalidad ${k === 0 ? 'activa' : ''}" data-modalidad="${m}"><strong>${NOMBRES_MODALIDAD[m]}${REQUISITOS_SALA[m].nuevo ? ' <span class="insignia oro">Nuevo</span>' : ''}</strong><small>${REQUISITOS_SALA[m].texto} · hasta ${REQUISITOS_SALA[m].max} pilotos</small></button>`).join('')}
                         </div>
                     </div>
                     <div class="fila-ajuste">
@@ -914,7 +1299,7 @@ window.InterfazJuego = (function () {
                     <div id="mp-box-password" class="campo oculta"><label for="mp-crear-password">Contraseña</label><input id="mp-crear-password" type="password" class="entrada" maxlength="24" /></div>
                     <button id="mp-btn-confirmar-crear" class="boton primario bloque">${ico('multijugador')}<span>Crear sala</span></button>
                 </div>`;
-            let modalidadElegida = 'Multijugador_1v1';
+            let modalidadElegida = Object.keys(REQUISITOS_SALA)[0];
             cuerpo.querySelectorAll('.opcion-modalidad').forEach(b => {
                 b.onclick = () => {
                     sonar('click');
@@ -973,7 +1358,7 @@ window.InterfazJuego = (function () {
         if (n < sala.minJugadores) return { ok: false, motivo: `Faltan ${sala.minJugadores - n} piloto${sala.minJugadores - n > 1 ? 's' : ''}` };
         const sinListo = sala.jugadores.filter(j => !j.listo).length;
         if (sinListo > 0) return { ok: false, motivo: `${sinListo} piloto${sinListo > 1 ? 's' : ''} sin confirmar` };
-        if (sala.modalidad === 'Multijugador_2v2') {
+        if (esPorEquipos(sala.modalidad)) {
             const a = sala.jugadores.filter(j => j.equipo === 1).length;
             if (a !== 2) return { ok: false, motivo: 'Cada equipo necesita 2 pilotos' };
         }
@@ -1005,12 +1390,14 @@ window.InterfazJuego = (function () {
         crearPestanas(pestanasModal(), [{ id: 'sala', ico: 'multijugador', texto: NOMBRES_MODALIDAD[sala.modalidad] }], 'sala', () => { });
         const cuerpo = document.getElementById('modal-cuerpo');
         const scroll = cuerpo.scrollTop;
-        const sufijo = { Multijugador_1v1: '-3', Multijugador_2v2: '-4', Multijugador_Cooperativo: '-5' }[sala.modalidad];
+        const sufijo = SUFIJO_MODALIDAD[sala.modalidad];
         const codigo = sala.esHost
             ? (estado.red.activo && (estado.red.codigoSala || '').endsWith(sufijo) ? estado.red.codigoSala : '')
             : sala.codigo;
         const inicio = estadoInicioSala();
-        const esDosContraDos = sala.modalidad === 'Multijugador_2v2';
+        const esDosContraDos = esPorEquipos(sala.modalidad);
+        const esFfa = sala.modalidad === 'Multijugador_Deathmatch';
+        const arena = esModoArena(sala.modalidad);
         const navesPropias = catalogoArticulos.filter(a => a.categoria === 'Aeronave' && estado.comprados.includes(a.id));
         const pinturasPropias = catalogoArticulos.filter(a => a.categoria === 'Apariencia' && estado.comprados.includes(a.id));
         const puedeBots = sala.esHost && humanosRemotos().length === 0 && sala.jugadores.length < sala.maxJugadores;
@@ -1019,11 +1406,12 @@ window.InterfazJuego = (function () {
         const tarjetaPiloto = (j) => `
             <div class="slot ${j.listo ? 'listo' : ''} ${j.esLocal ? 'propio' : ''}">
                 <div class="tarjeta-cabecera">
-                    <span class="insignia ${sala.modalidad === 'Multijugador_Cooperativo' ? 'acento' : (j.equipo === 1 ? 'acento' : 'oro')}">${sala.modalidad === 'Multijugador_Cooperativo' ? 'Escuadrón' : (j.equipo === 1 ? 'Equipo A' : 'Equipo B')}</span>
+                    <span class="insignia ${sala.modalidad === 'Multijugador_Cooperativo' || esFfa ? 'acento' : (j.equipo === 1 ? 'acento' : 'oro')}">${sala.modalidad === 'Multijugador_Cooperativo' ? 'Escuadrón' : (esFfa ? 'Por su cuenta' : (j.equipo === 1 ? 'Equipo A' : 'Equipo B'))}</span>
                     <span class="insignia ${j.listo ? 'exito' : 'aviso'}">${j.listo ? 'Listo' : 'Eligiendo'}</span>
                 </div>
                 <span class="slot-nombre">${ico(j.esBot ? 'objetivo' : 'usuario')}<span class="slot-nombre-texto">${escapar(j.nombre)}</span>${j.esLocal ? '<small>Tú</small>' : ''}${j.esBot ? '<small>IA</small>' : ''}${j.esHost || (j.esLocal && sala.esHost) ? '<small>Anfitrión</small>' : ''}</span>
                 <span class="slot-detalle"><span class="muestra-mini" style="background:${colorCss(j.color)}"></span>${escapar(nombreAvion(j.nave))}</span>
+                ${j.esBot ? '<span class="slot-rango"><span class="insignia" title="Las partidas con IA no cuentan para el MMR">IA de práctica</span></span>' : `<span class="slot-rango">${insigniaRangoHtml(j.esLocal ? rangoPropio() : rangoDesdeMmr(j.mmr || 1000), j.mmr || 1000)}</span>`}
                 ${j.esBot ? '' : `<span class="slot-ping"><span data-ping-de="${escapar(j.nombre)}" class="ping ${j.esHost || (j.esLocal && sala.esHost) ? 'anfitrion' : clasePing(pingDe(j))}">${textoPing(j)}</span></span>`}
                 ${j.esBot && sala.esHost ? `<button class="boton fantasma pequeno" data-quitar="${escapar(j.id)}">${ico('cerrar')}<span>Quitar</span></button>` : ''}
             </div>`;
@@ -1058,15 +1446,23 @@ window.InterfazJuego = (function () {
                             }).join('')}
                         </div>
                         ${fichaAvionHtml(yo.nave)}
+                        ${resumenMejorasHtml(yo.nave)}
                         <span class="etiqueta">Pintura</span>
                         <div class="muestras">
                             ${pinturasPropias.map(a => `<button class="muestra ${yo.color === a.color ? 'activa' : ''}" data-color="${a.color}" title="${escapar(a.nombre)}" style="--muestra:${colorCss(a.color)}"></button>`).join('')}
                         </div>
                         ${esDosContraDos ? `<span class="etiqueta">Equipo</span><div class="segmentado" data-equipo-sel><button data-equipo="1" class="${yo.equipo === 1 ? 'activo' : ''}">Equipo A</button><button data-equipo="2" class="${yo.equipo === 2 ? 'activo' : ''}">Equipo B</button></div>` : ''}
-                        <span class="etiqueta">Mapa</span>
+                        <span class="etiqueta">${arena ? 'Mundo' : 'Mapa'}</span>
                         ${sala.esHost
                             ? `<select id="lobby-mapa" class="selector">${misionesCampana.map(m => `<option value="${m.nivel}" ${m.nivel === sala.mapa ? 'selected' : ''}>${m.mapa} · ${m.momento}</option>`).join('')}</select>`
                             : `<div class="mapa-elegido" style="--franja:${mapa.franja}"><strong>${mapa.mapa}</strong><small>${mapa.momento} · elige el anfitrión</small></div>`}
+                        ${arena ? `<span class="etiqueta">Reglas</span>
+                            ${sala.esHost
+                                ? `<div class="reglas-arena">
+                                    <label>Gana quien llegue a<select id="lobby-limite" class="selector">${[5, 10, 15, 20, 30].map(v => `<option value="${v}" ${v === sala.limiteDerribos ? 'selected' : ''}>${v} derribos</option>`).join('')}</select></label>
+                                    <label>o al acabar el tiempo<select id="lobby-duracion" class="selector">${[3, 5, 8, 10, 15].map(v => `<option value="${v}" ${v === sala.duracionMin ? 'selected' : ''}>${v} minutos</option>`).join('')}</select></label>
+                                   </div>`
+                                : `<div class="mapa-elegido"><strong>${sala.limiteDerribos} derribos${esDosContraDos ? ' por equipo' : ''} o ${sala.duracionMin} min</strong><small>Reapareces a los 3 s de caer · elige el anfitrión</small></div>`}` : ''}
                     </div>
                     <div class="lobby-pilotos">
                         <div class="lobby-estado">
@@ -1107,16 +1503,20 @@ window.InterfazJuego = (function () {
         cuerpo.querySelectorAll('[data-equipo]').forEach(b => { b.onclick = () => { const e = parseInt(b.dataset.equipo, 10); if (e !== yo.equipo) cambiarSeleccionSala({ equipo: e }); }; });
         const selMapa = document.getElementById('lobby-mapa');
         if (selMapa) selMapa.onchange = () => { sala.mapa = parseInt(selMapa.value, 10); enviarPresencia(); sonar('click'); renderizarSalaEspera(); };
+        const selLimite = document.getElementById('lobby-limite');
+        if (selLimite) selLimite.onchange = () => { sala.limiteDerribos = parseInt(selLimite.value, 10); enviarPresencia(); sonar('click'); };
+        const selDuracion = document.getElementById('lobby-duracion');
+        if (selDuracion) selDuracion.onchange = () => { sala.duracionMin = parseInt(selDuracion.value, 10); enviarPresencia(); sonar('click'); };
         cuerpo.querySelectorAll('[data-quitar]').forEach(b => {
             b.onclick = () => { sala.jugadores = sala.jugadores.filter(j => j.id !== b.dataset.quitar); sonar('click'); renderizarSalaEspera(); };
         });
         const btnBot = cuerpo.querySelector('[data-bot]');
         if (btnBot) btnBot.onclick = () => {
             const n = sala.jugadores.filter(j => j.esBot).length + 1;
-            const naves = ['NAVE_F35', 'NAVE_F22', 'NAVE_B2', 'NAVE_CONDOR_X'];
+            const naves = ['NAVE_F35', 'NAVE_F22', 'NAVE_B2', 'NAVE_CONDOR_X', 'NAVE_HALCON', 'NAVE_VIBORA', 'NAVE_TITAN'];
             const colores = catalogoArticulos.filter(a => a.categoria === 'Apariencia').map(a => a.color);
             const equipoA = sala.jugadores.filter(j => j.equipo === 1).length;
-            const equipo = sala.modalidad === 'Multijugador_Cooperativo' ? 1 : (sala.modalidad === 'Multijugador_1v1' ? 2 : (equipoA < 2 ? 1 : 2));
+            const equipo = (sala.modalidad === 'Multijugador_Cooperativo' || sala.modalidad === 'Multijugador_Deathmatch') ? 1 : (sala.modalidad === 'Multijugador_1v1' ? 2 : (equipoA < 2 ? 1 : 2));
             sala.jugadores.push({ id: 'IA_' + n, nombre: `Piloto IA ${n}`, esBot: true, esLocal: false, nave: naves[(n - 1) % naves.length], color: colores[(n + 1) % colores.length], equipo, listo: true });
             sonar('item');
             renderizarSalaEspera();
@@ -1142,15 +1542,26 @@ window.InterfazJuego = (function () {
         const yo = jugadorLocalSala();
         const bots = sala.jugadores.filter(j => j.esBot);
         const coop = sala.modalidad === 'Multijugador_Cooperativo';
+        const ffa = sala.modalidad === 'Multijugador_Deathmatch';
         const pilotos = {};
-        humanosRemotos().forEach(j => { pilotos[j.nombre] = { nave: j.nave, color: j.color, equipo: j.equipo }; });
-        const datosBot = (b) => ({ nombre: b.nombre, nave: b.nave, color: b.color });
+        humanosRemotos().forEach(j => { pilotos[j.nombre] = { nave: j.nave, color: j.color, equipo: j.equipo, mmr: j.mmr || 1000 }; });
+        const datosBot = (b) => ({ nombre: b.nombre, nave: b.nave, color: b.color, equipo: b.equipo });
+        // Competitiva: solo humanos (con IA es práctica y no mueve el MMR)
+        sala.clasificatoria = bots.length === 0 && humanosRemotos().length > 0 && esModoCompetitivo(sala.modalidad);
         lanzarPartida(sala.modalidad, sala.mapa, {
             multijugador: {
-                equipoLocal: coop ? 1 : yo.equipo,
+                equipoLocal: coop || ffa ? 1 : yo.equipo,
                 pilotos,
-                rivalesIA: coop ? [] : bots.filter(b => b.equipo !== yo.equipo).map(datosBot),
-                aliadosIA: (coop ? bots : bots.filter(b => b.equipo === yo.equipo)).map(datosBot)
+                rivalesIA: coop ? [] : bots.filter(b => ffa || b.equipo !== yo.equipo).map(datosBot),
+                aliadosIA: (coop ? bots : (ffa ? [] : bots.filter(b => b.equipo === yo.equipo))).map(datosBot),
+                // Mundo 3D: el anfitrión lleva el marcador oficial y decide el final
+                esHost: !!sala.esHost,
+                nombreLocal: estado.nombrePiloto,
+                mmrLocal: (estado.competitivo && estado.competitivo.mmr) || 1000,
+                limiteDerribos: sala.limiteDerribos || 10,
+                duracionSeg: (sala.duracionMin || 5) * 60,
+                invertirCabeceo: !!estado.config.invertirCabeceo,
+                clasificatoria: sala.clasificatoria
             }
         });
         sala.jugadores.forEach(j => { if (!j.esBot) j.listo = false; });
@@ -1223,7 +1634,11 @@ window.InterfazJuego = (function () {
     // ------------------------------------------------------------------------
     // 3. TIENDA
     // ------------------------------------------------------------------------
+    let ultimaCategoriaTienda = 'Aeronave';
+    let naveTiendaMejoras = null; // avión que se está mejorando en la pestaña Mejoras
+
     function renderizarModalTienda(categoria) {
+        ultimaCategoriaTienda = categoria;
         crearPestanas(pestanasModal(), [
             { id: 'Aeronave', ico: 'avion', texto: 'Aviones' },
             { id: 'Apariencia', ico: 'hangar', texto: 'Pinturas' },
@@ -1232,63 +1647,118 @@ window.InterfazJuego = (function () {
         ], categoria, renderizarModalTienda);
         const cuerpo = cuerpoModal();
         cuerpo.innerHTML = '';
+
+        if (categoria === 'Mejora') return renderizarMejorasTienda(cuerpo);
+
         const grid = document.createElement('div');
         grid.className = 'grilla';
-
         catalogoArticulos.filter(a => a.categoria === categoria).forEach(art => {
             const card = document.createElement('div');
             card.className = 'tarjeta';
-            if (art.categoria === 'Mejora') {
-                const nivel = estado.mejoras[art.id] || 0;
-                const esMax = nivel >= art.nivelMax;
-                const costo = art.precioBase * (nivel + 1);
-                const alcanza = estado.monedas >= costo;
-                card.innerHTML = `
-                    <div class="tarjeta-cabecera"><h3 class="tarjeta-titulo">${art.nombre}</h3><span class="insignia ${esMax ? 'exito' : ''}">Nivel ${nivel}/${art.nivelMax}</span></div>
-                    <p class="tarjeta-texto">${art.desc}</p>
-                    <div class="mejora-niveles">${Array.from({ length: art.nivelMax }, (_, i) => `<span class="${i < nivel ? 'lleno' : ''}"></span>`).join('')}</div>
-                    <div class="tarjeta-pie">
-                        ${esMax ? `<button class="boton" disabled>${ico('check')}<span>Nivel máximo</span></button>`
-                        : `<span class="precio ${alcanza ? '' : 'insuficiente'}">${ico('moneda')}${formatoNumero(costo)}</span><button class="boton ${alcanza ? 'primario' : ''}" ${alcanza ? '' : 'disabled'}>${alcanza ? 'Mejorar' : 'Insuficiente'}</button>`}
-                    </div>`;
-                if (!esMax && alcanza) card.querySelector('button').onclick = () => comprarMejora(art, costo);
-            } else {
-                const adquirido = estado.comprados.includes(art.id);
-                const equipado = [estado.aeronaveEquipada, estado.skinEquipada, estado.poderEquipado].includes(art.id);
-                const alcanza = estado.monedas >= art.precio;
-                if (equipado) card.classList.add('equipada');
-                const muestra = art.categoria === 'Apariencia' ? `<span class="muestra-mini grande" style="background:#${art.color.toString(16).padStart(6, '0')}"></span>` : '';
-                card.innerHTML = `
-                    <div class="tarjeta-cabecera">${muestra}<h3 class="tarjeta-titulo">${art.nombre}</h3>${equipado ? '<span class="insignia acento">Equipado</span>' : (adquirido ? '<span class="insignia exito">En tu hangar</span>' : '')}</div>
-                    <p class="tarjeta-texto">${art.desc}</p>
-                    ${art.categoria === 'Aeronave' ? fichaAvionHtml(art.id) : ''}
-                    <div class="tarjeta-pie">
-                        ${equipado ? `<button class="boton" disabled>${ico('check')}<span>Equipado</span></button>`
-                        : adquirido ? `<button class="boton secundario">${ico('hangar')}<span>Equipar</span></button>`
-                        : `<span class="precio ${alcanza ? '' : 'insuficiente'}">${ico('moneda')}${formatoNumero(art.precio)}</span><button class="boton ${alcanza ? 'primario' : ''}" ${alcanza ? '' : 'disabled'}>${alcanza ? 'Comprar' : 'Insuficiente'}</button>`}
-                    </div>`;
-                const btn = card.querySelector('button:not([disabled])');
-                if (btn) btn.onclick = () => (adquirido ? equiparItem(art, false, 'tienda') : comprarItem(art));
-            }
+            const adquirido = estado.comprados.includes(art.id);
+            const equipado = [estado.aeronaveEquipada, estado.skinEquipada, estado.poderEquipado].includes(art.id);
+            const alcanza = estado.monedas >= art.precio;
+            if (equipado) card.classList.add('equipada');
+            const muestra = art.categoria === 'Apariencia' ? `<span class="muestra-mini grande" style="background:#${art.color.toString(16).padStart(6, '0')}"></span>` : '';
+            card.innerHTML = `
+                <div class="tarjeta-cabecera">${muestra}<h3 class="tarjeta-titulo">${art.nombre}</h3>${equipado ? '<span class="insignia acento">Equipado</span>' : (adquirido ? '<span class="insignia exito">En tu hangar</span>' : '')}</div>
+                <p class="tarjeta-texto">${art.desc}</p>
+                ${art.categoria === 'Aeronave' ? fichaAvionHtml(art.id) + (adquirido ? resumenMejorasHtml(art.id) : '') : ''}
+                ${art.categoria === 'Poder' ? etiquetaPoderHtml(art.id) : ''}
+                <div class="tarjeta-pie">
+                    ${equipado ? `<button class="boton" disabled>${ico('check')}<span>Equipado</span></button>`
+                    : adquirido ? `<button class="boton secundario">${ico('hangar')}<span>Equipar</span></button>`
+                    : `<span class="precio ${alcanza ? '' : 'insuficiente'}">${ico('moneda')}${formatoNumero(art.precio)}</span><button class="boton ${alcanza ? 'primario' : ''}" ${alcanza && !compraEnCurso ? '' : 'disabled'}>${alcanza ? 'Comprar' : 'Insuficiente'}</button>`}
+                </div>`;
+            const btn = card.querySelector('button:not([disabled])');
+            if (btn) btn.onclick = () => (adquirido ? equiparItem(art, false, 'tienda') : comprarItem(art));
             grid.appendChild(card);
         });
         cuerpo.appendChild(grid);
     }
 
-    function comprarMejora(art, costo) {
-        if (estado.monedas < costo) return;
+    // Mejoras: se elige el avión y se mejora solo ese (cada avión guarda sus propios niveles)
+    function renderizarMejorasTienda(cuerpo) {
+        const propios = IDS_AVIONES.filter(id => estado.comprados.includes(id));
+        if (!naveTiendaMejoras || !propios.includes(naveTiendaMejoras)) naveTiendaMejoras = propios.includes(estado.aeronaveEquipada) ? estado.aeronaveEquipada : propios[0];
+        const nave = naveTiendaMejoras;
+        const s = estadisticasAvion(nave);
+
+        const selector = document.createElement('div');
+        selector.className = 'panel selector-mejoras';
+        selector.innerHTML = `
+            <div class="selector-mejoras-texto">
+                <span class="etiqueta">Avión a mejorar</span>
+                <small>Las mejoras de casco, escudo, motores y cañones son de cada avión.</small>
+            </div>
+            <div class="selector-avion">${propios.map(id => `<button class="opcion-avion ${id === nave ? 'activa' : ''}" data-nave-mejora="${id}"><strong>${nombreAvion(id)}</strong><small>${id === estado.aeronaveEquipada ? 'Equipado · ' : ''}${(() => { const e = estadisticasAvion(id); const n = e.nBlindaje + e.nEscudo + e.nMotor + e.nCanon; return n === 0 ? 'Sin mejoras' : (n === 1 ? '1 mejora' : n + ' mejoras'); })()}</small></button>`).join('')}</div>
+            <div class="selector-mejoras-stats">
+                <span>${ico('vida')} Casco <strong>${s.vida}</strong></span>
+                <span>${ico('escudo')} Escudo <strong>${s.escudo}</strong></span>
+                <span>${ico('velocidad')} Velocidad <strong>${100 + s.nMotor * 10}%</strong></span>
+                <span>${ico('fuego')} Cadencia <strong>${100 + s.nCanon * 15}%</strong></span>
+            </div>`;
+        cuerpo.appendChild(selector);
+        selector.querySelectorAll('[data-nave-mejora]').forEach(b => {
+            b.onclick = () => { if (b.dataset.naveMejora !== naveTiendaMejoras) { sonar('click'); naveTiendaMejoras = b.dataset.naveMejora; renderizarModalTienda('Mejora'); } };
+        });
+
+        const grid = document.createElement('div');
+        grid.className = 'grilla';
+        catalogoArticulos.filter(a => a.categoria === 'Mejora').forEach(art => {
+            const nivel = nivelMejora(art.id, nave);
+            const esMax = nivel >= art.nivelMax;
+            const costo = art.precioBase * (nivel + 1);
+            const alcanza = estado.monedas >= costo;
+            const card = document.createElement('div');
+            card.className = 'tarjeta' + (art.porAvion ? '' : ' mejora-piloto');
+            card.innerHTML = `
+                <div class="tarjeta-cabecera"><h3 class="tarjeta-titulo">${art.nombre}</h3><span class="insignia ${esMax ? 'exito' : ''}">Nivel ${nivel}/${art.nivelMax}</span></div>
+                <span class="insignia ${art.porAvion ? 'acento' : 'oro'} ambito-mejora">${art.porAvion ? `${ico('avion')} ${escapar(nombreAvion(nave))}` : `${ico('usuario')} Del piloto · todos los aviones`}</span>
+                <p class="tarjeta-texto">${art.desc}</p>
+                <div class="mejora-niveles">${Array.from({ length: art.nivelMax }, (_, i) => `<span class="${i < nivel ? 'lleno' : ''}"></span>`).join('')}</div>
+                <div class="tarjeta-pie">
+                    ${esMax ? `<button class="boton" disabled>${ico('check')}<span>Nivel máximo</span></button>`
+                    : `<span class="precio ${alcanza ? '' : 'insuficiente'}">${ico('moneda')}${formatoNumero(costo)}</span><button class="boton ${alcanza ? 'primario' : ''}" ${alcanza && !compraEnCurso ? '' : 'disabled'}>${alcanza ? 'Mejorar' : 'Insuficiente'}</button>`}
+                </div>`;
+            if (!esMax && alcanza) card.querySelector('button').onclick = () => comprarMejora(art, costo, nave);
+            grid.appendChild(card);
+        });
+        cuerpo.appendChild(grid);
+    }
+
+    function comprarMejora(art, costo, nave) {
+        if (estado.monedas < costo || compraEnCurso) return;
+        if (conBaseDatos()) {
+            // La base de datos valida el precio y el saldo, y guarda el nivel de ESTE avión
+            compraEnCurso = true;
+            enviarComandoNativo('comprarMejora', { id: art.id, nave: art.porAvion ? nave : '', estado: estadoParaGuardar() });
+            renderizarModalTienda('Mejora');
+            return;
+        }
         sonar('item');
         estado.monedas -= costo;
-        estado.mejoras[art.id] = (estado.mejoras[art.id] || 0) + 1;
+        if (art.porAvion) {
+            const d = estado.mejorasNave[nave] || (estado.mejorasNave[nave] = {});
+            d[art.id] = (d[art.id] || 0) + 1;
+        } else {
+            estado.mejoras[art.id] = (estado.mejoras[art.id] || 0) + 1;
+        }
         verificarNuevosLogros();
         guardarEstadoLocal();
         refrescarMenuPrincipal();
         renderizarModalTienda('Mejora');
-        mostrarToast(`${art.nombre}: nivel ${estado.mejoras[art.id]}`);
+        mostrarToast(`${art.nombre}: nivel ${nivelMejora(art.id, nave)}${art.porAvion ? ' en ' + nombreAvion(nave) : ''}`);
     }
 
     function comprarItem(art) {
-        if (estado.monedas < art.precio) return;
+        if (estado.monedas < art.precio || compraEnCurso) return;
+        if (conBaseDatos()) {
+            compraEnCurso = true;
+            enviarComandoNativo('comprarArticulo', { id: art.id, estado: estadoParaGuardar() });
+            renderizarModalTienda(art.categoria);
+            return;
+        }
         sonar('item');
         estado.monedas -= art.precio;
         if (!estado.comprados.includes(art.id)) estado.comprados.push(art.id);
@@ -1337,6 +1807,7 @@ window.InterfazJuego = (function () {
                 <div class="tarjeta-cabecera">${art.categoria === 'Apariencia' ? `<span class="muestra-mini grande" style="background:#${art.color.toString(16).padStart(6, '0')}"></span>` : ''}<h3 class="tarjeta-titulo">${art.nombre}</h3>${equipado ? '<span class="insignia acento">Equipado</span>' : ''}</div>
                 <p class="tarjeta-texto">${art.desc}</p>
                 ${art.categoria === 'Aeronave' ? fichaAvionHtml(art.id) : ''}
+                ${art.categoria === 'Poder' ? etiquetaPoderHtml(art.id) : ''}
                 <div class="tarjeta-pie">${equipado ? `<button class="boton" disabled>${ico('check')}<span>En uso</span></button>` : `<button class="boton secundario">${ico('hangar')}<span>Equipar</span></button>`}</div>`;
             if (!equipado) card.querySelector('button').onclick = () => equiparItem(art);
             grid.appendChild(card);
@@ -1359,14 +1830,58 @@ window.InterfazJuego = (function () {
     // ------------------------------------------------------------------------
     // 5. PROGRESO (rango, logros y estadísticas)
     // ------------------------------------------------------------------------
+    // Bitácora de rarezas: lo que casi nunca se ve (se guarda con los logros de la cuenta)
+    function renderizarBitacora(cuerpo) {
+        const P = window.PoderesCargables;
+        if (!P) { cuerpo.innerHTML = ''; return; }
+        const n = rarezasDescubiertas(), total = P.RAREZAS.length;
+        cuerpo.innerHTML = `
+            <div class="bitacora-cabecera">
+                <p class="tarjeta-texto">Cosas que muy pocas veces aparecen en el cielo. La primera vez que veas cada una se apunta aquí y te da monedas.</p>
+                <div class="barra"><div class="barra-relleno" style="width:${(n / total) * 100}%"></div></div>
+                <strong>${n} / ${total}</strong>
+            </div>
+            <div class="grilla">${P.RAREZAS.map(r => {
+                const ok = estado.logros.includes(r.id);
+                return `
+                    <div class="tarjeta rareza ${ok ? 'descubierta' : 'oculta-rareza'}">
+                        <div class="tarjeta-cabecera"><span class="insignia ${ok ? 'oro' : ''}">${ok ? `${ico('estrellaLlena')} Descubierta` : `${ico('candado')} Sin descubrir`}</span><span class="precio">${ico('moneda')}+${formatoNumero(r.premio)}</span></div>
+                        <h3 class="tarjeta-titulo">${ok ? escapar(r.nombre) : '? ? ?'}</h3>
+                        <p class="tarjeta-texto">${ok ? escapar(r.desc) : 'Sigue volando: quizá la veas en tu próxima partida.'}</p>
+                        <small class="donde">${ico('mapa')} ${escapar(r.donde)}</small>
+                    </div>`;
+            }).join('')}</div>`;
+    }
+
+    // Rarezas vistas en una partida: las nuevas se apuntan en la bitácora y dan su premio
+    function procesarRarezas(lista) {
+        const P = window.PoderesCargables;
+        const nuevas = [];
+        if (!P || !Array.isArray(lista)) return nuevas;
+        if (lista.includes('RAREZA_CONDOR_DORADO_CAPTURADO') || lista.includes('RAREZA_CONDOR_FUGAZ_CAZADO')) estado.cazoLeyenda = true;
+        lista.forEach(id => {
+            const r = P.rareza(id);
+            if (!r || estado.logros.includes(id)) return;
+            estado.logros.push(id);
+            estado.monedas += r.premio;
+            nuevas.push(r);
+        });
+        return nuevas;
+    }
+
     function renderizarModalProgreso(pestana) {
-        const obtenidos = estado.logros.length;
+        const obtenidos = estado.logros.filter(id => listaLogros.some(l => l.id === id)).length;
         crearPestanas(pestanasModal(), [
-            { id: 'rango', ico: 'progreso', texto: 'Rango' },
+            { id: 'rango', ico: 'progreso', texto: 'Nivel' },
+            { id: 'competitivo', ico: 'diana', texto: 'Competitivo', contador: (estado.competitivo.medallas || []).length || undefined },
             { id: 'logros', ico: 'logros', texto: 'Logros', contador: `${obtenidos}/${listaLogros.length}` },
+            { id: 'rarezas', ico: 'estrellaLlena', texto: 'Bitácora', contador: `${rarezasDescubiertas()}/${totalRarezas()}` },
             { id: 'estadisticas', ico: 'grafico', texto: 'Estadísticas' }
         ], pestana, renderizarModalProgreso);
         const cuerpo = cuerpoModal();
+
+        if (pestana === 'competitivo') return renderizarCompetitivo(cuerpo);
+        if (pestana === 'rarezas') return renderizarBitacora(cuerpo);
 
         if (pestana === 'logros') {
             const misionesHechas = Object.keys(estado.estrellasNivel).filter(k => estado.estrellasNivel[k] > 0).length;
@@ -1377,8 +1892,10 @@ window.InterfazJuego = (function () {
                 LOGRO_COMBO_5: [estado.comboMax, 5],
                 LOGRO_PRIMER_JEFE: [estado.jefes, 1],
                 LOGRO_CAMPANA_COMPLETA: [misionesHechas, 10],
-                LOGRO_MEJORA_MAX: [Math.max(0, ...Object.values(estado.mejoras)), 5],
-                LOGRO_MILLONARIO: [estado.monedas, 2000]
+                LOGRO_MEJORA_MAX: [nivelMaximoMejoras(), 5],
+                LOGRO_MILLONARIO: [estado.monedas, 2000],
+                LOGRO_TESTIGO: [rarezasDescubiertas(), 3],
+                LOGRO_BITACORA: [rarezasDescubiertas(), totalRarezas()]
             };
             cuerpo.innerHTML = `<div class="grilla">${listaLogros.map(l => {
                 const ok = estado.logros.includes(l.id);
@@ -1408,6 +1925,7 @@ window.InterfazJuego = (function () {
                     <div class="dato-grande"><span>Mejor cadena</span><strong>x${estado.comboMax}</strong></div>
                     <div class="dato-grande"><span>Estrellas</span><strong>${totalEstrellas}/30</strong></div>
                     <div class="dato-grande"><span>Racha diaria</span><strong>${estado.rachaDias || 0} días</strong></div>
+                    <div class="dato-grande"><span>Tiempo de vuelo</span><strong>${formatoHoras(estado.competitivo.segundosVuelo || 0)}</strong></div>
                 </div>`;
             return;
         }
@@ -1436,6 +1954,68 @@ window.InterfazJuego = (function () {
         if (disponible) btn.onclick = reclamarRecompensaDiaria;
     }
 
+    const formatoHoras = (seg) => {
+        seg = Math.max(0, seg | 0);
+        const h = Math.floor(seg / 3600), m = Math.floor((seg % 3600) / 60);
+        return h > 0 ? `${h} h ${m} min` : `${m} min`;
+    };
+
+    const NOMBRE_CORTO_MODO = {
+        CampanaCasual: 'Campaña', BatallaLibre: 'Batalla libre', TutorialInteractivo: 'Tutorial',
+        Multijugador_1v1: 'Duelo', Multijugador_2v2: '2 vs 2', Multijugador_Cooperativo: 'Cooperativo',
+        Multijugador_Deathmatch: 'Deathmatch 3D', Multijugador_2v2_Arena: '2 vs 2 · 3D'
+    };
+
+    // MMR, liga y división, medallas (rango, vuelo y combate) e historial de partidas
+    function renderizarCompetitivo(cuerpo) {
+        const c = estado.competitivo || {};
+        const r = rangoPropio();
+        const mmr = c.mmr || 1000;
+        const pct = r.mmrSiguiente > 0 ? Math.max(0, Math.min(100, ((mmr - r.mmrMinimo) / Math.max(1, r.mmrSiguiente - r.mmrMinimo)) * 100)) : 100;
+        const pc = c.partidasClasificatorias || 0;
+        const tasa = pc > 0 ? Math.round(((c.victoriasClasificatorias || 0) / pc) * 100) : 0;
+        const kd = (c.muertesPvp || 0) > 0 ? ((c.derribosPvp || 0) / c.muertesPvp).toFixed(2) : String(c.derribosPvp || 0);
+        const medallas = c.medallas || [];
+        const proximas = c.proximas || [];
+        const historial = estado.historial || [];
+        cuerpo.innerHTML = `
+            <div class="panel resumen-rango competitivo" style="--liga:${r.color || '#a2b4c9'}">
+                <div class="emblema-liga">${ico('logros')}</div>
+                <div class="rango-datos">
+                    <span class="etiqueta">Rango competitivo</span>
+                    <span class="rango-nombre">${escapar(r.nombre)}</span>
+                    ${r.calibrando
+                        ? `<div class="rango-xp"><span>Juega ${r.partidasParaRango} partida${r.partidasParaRango === 1 ? '' : 's'} competitiva${r.partidasParaRango === 1 ? '' : 's'} más para obtener tu rango.</span><span>MMR provisional: ${mmr}</span></div>`
+                        : `<div class="barra"><div class="barra-relleno" style="width:${pct}%;background:var(--liga)"></div></div>
+                           <div class="rango-xp"><span>${mmr} MMR · máximo ${c.mmrMax || mmr}</span><span>${r.mmrSiguiente > 0 ? `Siguiente división: ${r.mmrSiguiente}` : 'Liga máxima'}</span></div>`}
+                </div>
+            </div>
+            <p class="tarjeta-texto nota-mmr">El MMR sube al ganar y baja al perder en las partidas entre pilotos humanos (duelo, 2 vs 2 y deathmatch). Ganar a rivales mejor clasificados da más puntos. Las partidas con pilotos IA no cuentan.</p>
+            <div class="datos-grandes">
+                <div class="dato-grande"><span>Partidas competitivas</span><strong>${formatoNumero(pc)}</strong></div>
+                <div class="dato-grande"><span>Victorias</span><strong>${tasa}%</strong></div>
+                <div class="dato-grande"><span>Derribos / caídas</span><strong>${formatoNumero(c.derribosPvp || 0)} / ${formatoNumero(c.muertesPvp || 0)}</strong></div>
+                <div class="dato-grande"><span>Proporción</span><strong>${kd}</strong></div>
+                <div class="dato-grande"><span>Tiempo de vuelo</span><strong>${formatoHoras(c.segundosVuelo || 0)}</strong></div>
+            </div>
+            <h3 class="seccion-titulo">Medallas</h3>
+            ${medallas.length ? `<div class="medallas">${medallas.map(m => `<div class="medalla" style="--medalla:${m.color}"><span class="medalla-icono">${ico(m.tipo === 'vuelo' ? 'avion' : (m.tipo === 'rango' ? 'logros' : 'diana'))}</span><strong>${escapar(m.nombre)}</strong><small>${escapar(m.desc)}</small></div>`).join('')}</div>`
+                : `<div class="aviso-caja">${ico('logros')}<span>Aún no tienes medallas. Vuela una hora o gana una partida competitiva para conseguir la primera.</span></div>`}
+            ${proximas.length ? `<h3 class="seccion-titulo">Próximas medallas</h3><div class="grilla">${proximas.map(m => `
+                <div class="tarjeta"><div class="tarjeta-cabecera"><h3 class="tarjeta-titulo">${escapar(m.nombre)}</h3><span class="muestra-mini" style="background:${m.color}"></span></div>
+                <div class="progreso-logro"><div class="barra"><div class="barra-relleno" style="width:${Math.min(100, (m.actual / Math.max(1, m.meta)) * 100)}%"></div></div><span>${formatoNumero(m.actual)} / ${formatoNumero(m.meta)} ${escapar(m.unidad)}</span></div></div>`).join('')}</div>` : ''}
+            <h3 class="seccion-titulo">Últimas partidas</h3>
+            ${historial.length ? `<div class="tabla-historial">${historial.map(h => `
+                <div class="fila-historial ${h.victoria ? 'victoria' : 'derrota'}">
+                    <span class="resultado">${h.victoria ? 'Victoria' : 'Derrota'}</span>
+                    <span>${escapar(NOMBRE_CORTO_MODO[h.modalidad] || h.modalidad)}${h.posicion ? ` · ${h.posicion}º de ${h.jugadores}` : ''}</span>
+                    <span>${h.derribos} derribos${h.muertes ? ` · ${h.muertes} caídas` : ''}</span>
+                    <span>${formatoHoras(h.duracion)}</span>
+                    <span class="delta ${h.mmrDelta > 0 ? 'sube' : (h.mmrDelta < 0 ? 'baja' : '')}">${h.mmrDelta == null ? '—' : (h.mmrDelta > 0 ? '+' : '') + h.mmrDelta + ' MMR'}</span>
+                    <small>${escapar(h.fecha)}</small>
+                </div>`).join('')}</div>` : `<p class="tarjeta-texto">${conBaseDatos() ? 'Todavía no hay partidas registradas.' : 'El historial se guarda en la base de datos del juego (no disponible en el navegador).'}</p>`}`;
+    }
+
     // ------------------------------------------------------------------------
     // 6. AJUSTES (juego, audio, gráficos y controles; un único guardado)
     // ------------------------------------------------------------------------
@@ -1451,9 +2031,10 @@ window.InterfazJuego = (function () {
             { id: 'audio', ico: 'sonido', texto: 'Audio' },
             { id: 'graficos', ico: 'grafico', texto: 'Gráficos' },
             { id: 'controles', ico: 'mando', texto: 'Controles' }
-        ], pestana, renderizarModalAjustes);
+        ].concat(conBaseDatos() ? [{ id: 'cuenta', ico: 'usuario', texto: 'Cuenta' }] : []), pestana, renderizarModalAjustes);
         const cuerpo = cuerpoModal();
         const b = borradorAjustes;
+        if (pestana === 'cuenta') return renderizarAjustesCuenta(cuerpo);
         const fila = (titulo, texto, control) => `<div class="fila-ajuste"><div class="fila-ajuste-texto"><strong>${titulo}</strong><small>${texto}</small></div><div class="fila-ajuste-control">${control}</div></div>`;
         const segmentado = (id, opciones, valor) => `<div class="segmentado" data-seg="${id}">${opciones.map(([v, t]) => `<button data-valor="${v}" class="${String(valor) === String(v) ? 'activo' : ''}">${t}</button>`).join('')}</div>`;
         let html = '<div class="ajustes-grupo">';
@@ -1470,8 +2051,13 @@ window.InterfazJuego = (function () {
             html += fila('Pantalla completa', 'También con la tecla F11.', `<button id="cfg-btn-fullscreen" class="boton secundario pequeno">${ico('pantalla')}<span>Alternar</span></button>`);
         } else {
             html += fila('Pilotaje', 'Con teclado (WASD o flechas) o siguiendo el cursor del ratón.', segmentado('controlRaton', [['false', 'Teclado'], ['true', 'Ratón']], b.controlRaton));
+            html += fila('Mundo 3D: invertir cabeceo', 'Normal: W baja el morro y S lo sube (como un avión real). Invertido: W sube.', segmentado('invertirCabeceo', [['false', 'Normal'], ['true', 'Invertido']], !!b.invertirCabeceo));
             html += `<h3 class="seccion-titulo">Controles</h3><div class="lista-teclas">
                 ${[['Mover', ['W', 'A', 'S', 'D'], 'Stick izq.'], ['Disparar', ['Espacio', 'Clic izq.'], 'A / RT'], ['Tonel evasivo', ['Shift', 'F'], 'X / LB'], ['Superpoder', ['Q', 'E', 'Clic der.'], 'B / RB'], ['Pausa', ['Esc', 'P'], 'Start'], ['Pantalla completa', ['F11'], '']]
+                    .map(([accion, teclas, mando]) => `<div class="tecla-fila"><span>${accion}</span><span class="teclas">${teclas.map(t => `<kbd>${t}</kbd>`).join('')}${mando ? `<kbd>${ico('mando')} ${mando}</kbd>` : ''}</span></div>`).join('')}
+            </div>
+            <h3 class="seccion-titulo">Mundo 3D (Deathmatch y 2 vs 2 3D)</h3><div class="lista-teclas">
+                ${[['Cabeceo (morro arriba / abajo)', ['W', 'S'], 'Stick izq.'], ['Girar', ['A', 'D'], 'Stick izq.'], ['Alabeo fino', ['Q', 'E'], ''], ['Acelerar / frenar', ['Shift', 'Ctrl'], 'RT / LT'], ['Disparar', ['Espacio', 'Clic izq.'], 'A'], ['Tonel evasivo', ['F'], 'X / LB'], ['Superpoder', ['R', 'Clic der.'], 'B / RB'], ['Marcador', ['Tab'], 'Select']]
                     .map(([accion, teclas, mando]) => `<div class="tecla-fila"><span>${accion}</span><span class="teclas">${teclas.map(t => `<kbd>${t}</kbd>`).join('')}${mando ? `<kbd>${ico('mando')} ${mando}</kbd>` : ''}</span></div>`).join('')}
             </div>`;
         }
@@ -1498,7 +2084,7 @@ window.InterfazJuego = (function () {
                 btn.onclick = () => {
                     sonar('click');
                     const clave = seg.dataset.seg;
-                    b[clave] = clave === 'controlRaton' ? btn.dataset.valor === 'true' : btn.dataset.valor;
+                    b[clave] = (clave === 'controlRaton' || clave === 'invertirCabeceo') ? btn.dataset.valor === 'true' : btn.dataset.valor;
                     seg.querySelectorAll('button').forEach(x => x.classList.toggle('activo', x === btn));
                 };
             });
@@ -1516,7 +2102,12 @@ window.InterfazJuego = (function () {
                 mostrarToast('El nombre debe tener al menos 3 caracteres');
                 return;
             }
-            estado.nombrePiloto = nombreNuevo;
+            if (conBaseDatos()) {
+                // El nombre es único por equipo: lo valida la base de datos
+                if (nombreNuevo !== estado.nombrePiloto) enviarComandoNativo('cambiarNombrePiloto', { nombre: nombreNuevo });
+            } else {
+                estado.nombrePiloto = nombreNuevo;
+            }
             estado.nombreConfirmado = true;
             const { nombrePiloto, ...config } = b;
             estado.config = Object.assign({}, estado.config, config);
@@ -1533,10 +2124,42 @@ window.InterfazJuego = (function () {
         };
     }
 
+    function renderizarAjustesCuenta(cuerpo) {
+        const creado = estado.creadoEn ? String(estado.creadoEn).slice(0, 10) : '—';
+        cuerpo.innerHTML = `
+            <div class="ajustes-grupo">
+                <div class="fila-ajuste"><div class="fila-ajuste-texto"><strong>Usuario</strong><small>Con él inicias sesión en este equipo.</small></div><div class="fila-ajuste-control"><span class="insignia acento">${ico('usuario')} ${escapar(estado.usuario || '')}</span></div></div>
+                <div class="fila-ajuste"><div class="fila-ajuste-texto"><strong>Piloto desde</strong><small>Fecha de creación de la cuenta.</small></div><div class="fila-ajuste-control"><span class="insignia">${escapar(creado)}</span></div></div>
+                <div class="fila-ajuste"><div class="fila-ajuste-texto"><strong>Base de datos</strong><small>${escapar(sesion.rutaBaseDatos || 'condor_tactico.db')}</small></div><div class="fila-ajuste-control"><span class="insignia exito">${ico('check')} Guardado automático</span></div></div>
+            </div>
+            <h3 class="seccion-titulo">Cambiar contraseña</h3>
+            <div class="panel formulario">
+                <div class="campo"><label for="cfg-pass-actual">Contraseña actual</label><input id="cfg-pass-actual" type="password" class="entrada" maxlength="64" /></div>
+                <div class="campo"><label for="cfg-pass-nueva">Nueva contraseña (mínimo 6 caracteres)</label><input id="cfg-pass-nueva" type="password" class="entrada" maxlength="64" /></div>
+                <button id="cfg-btn-pass" class="boton secundario">${ico('candado')}<span>Cambiar contraseña</span></button>
+            </div>
+            <div class="pie-ajustes">
+                <span class="tarjeta-texto">¿Va a jugar otra persona en este equipo?</span>
+                <button id="cfg-btn-cerrar-sesion" class="boton peligro">${ico('salir')}<span>Cerrar sesión</span></button>
+            </div>`;
+        document.getElementById('cfg-btn-pass').onclick = () => {
+            const actual = document.getElementById('cfg-pass-actual').value;
+            const nueva = document.getElementById('cfg-pass-nueva').value;
+            if (nueva.length < 6) { mostrarToast('La nueva contraseña debe tener al menos 6 caracteres'); return; }
+            enviarComandoNativo('cambiarContrasena', { actual, nueva });
+        };
+        document.getElementById('cfg-btn-cerrar-sesion').onclick = () => {
+            seccionModalActual = null;
+            document.getElementById('contenedor-modal').classList.add('oculta');
+            cerrarSesion();
+        };
+    }
+
     // ========================================================================
     // PARTIDAS, PAUSA Y RESULTADOS
     // ========================================================================
     function lanzarPartida(modalidad, nivel, extra) {
+        if (conBaseDatos() && !sesion.iniciada) { abrirModal('cuenta'); return; }
         if (seccionModalActual) {
             seccionModalActual = null;
             document.getElementById('contenedor-modal').classList.add('oculta');
@@ -1581,6 +2204,9 @@ window.InterfazJuego = (function () {
         } else {
             const m = misionesCampana[nivel - 1] || misionesCampana[0];
             etiqueta = NOMBRES_MODALIDAD[modalidad] || 'Multijugador'; titulo = m.mapa; detalle = m.momento;
+            if (esModoArena(modalidad) && salaMultijugador) detalle = modalidad === 'Multijugador_Deathmatch'
+                ? `Todos contra todos · gana quien llegue a ${salaMultijugador.limiteDerribos} derribos o el mejor en ${salaMultijugador.duracionMin} min`
+                : `Gana el primer equipo en ${salaMultijugador.limiteDerribos} derribos o el mejor en ${salaMultijugador.duracionMin} min`;
         }
         document.getElementById('hud-intro-etiqueta').textContent = etiqueta;
         document.getElementById('hud-intro-titulo').textContent = titulo;
@@ -1667,7 +2293,9 @@ window.InterfazJuego = (function () {
         const premioVictoria = esMulti ? 400 : misionInfo.recompensa;
         const baseMonedas = (res.victoria ? premioVictoria : 60) + res.monedasExtra + res.bajas * 15;
         const monedasGanadas = Math.round(baseMonedas * bonoEco);
-        const xpGanada = Math.round((res.victoria ? 180 : 50) * bonoEco);
+        // Experiencia por resultado + por tiempo de vuelo (8 XP por minuto): jugar más sube de nivel
+        const xpVuelo = Math.floor(Math.max(0, res.tiempoMisionSegundos || 0) / 60) * 8;
+        const xpGanada = Math.round(((res.victoria ? 180 : 50) + xpVuelo) * bonoEco);
         estado.monedas += monedasGanadas;
         estado.xp += xpGanada;
 
@@ -1677,9 +2305,14 @@ window.InterfazJuego = (function () {
             if (res.estrellas > prevEst) estado.estrellasNivel[res.nivelCampana] = res.estrellas;
         }
 
+        if (res.cargasMaximas > 0) estado.cargaMaximaLograda = true;
+        const rarezasNuevas = procesarRarezas(res.rarezas);
         const nuevosLogros = verificarNuevosLogros();
         guardarEstadoLocal();
-        enviarComandoNativo('registrarResultadoPartida', res);
+        enviarComandoNativo('registrarResultadoPartida', Object.assign({}, res, {
+            monedasGanadas, xpGanada, nave: estado.aeronaveEquipada,
+            competitivo: datosCompetitivos(res)
+        }));
 
         const precision = res.disparos > 0 ? Math.round((res.impactos / res.disparos) * 100) : 0;
         const t = Math.max(0, res.tiempoMisionSegundos || 0);
@@ -1688,11 +2321,17 @@ window.InterfazJuego = (function () {
         const haySiguiente = res.victoria && res.modalidad === 'CampanaCasual' && res.nivelCampana < 10;
         const enSala = esMulti && !!salaMultijugador && !salaMultijugador.anfitrionSalio;
         const tituloFin = esMulti
-            ? (res.victoria ? (res.modalidad === 'Multijugador_Cooperativo' ? 'Misión cumplida' : 'Victoria') : 'Derrota')
+            ? (res.empate ? 'Empate' : (res.victoria ? (res.modalidad === 'Multijugador_Cooperativo' ? 'Misión cumplida' : 'Victoria') : 'Derrota'))
             : (res.victoria ? 'Misión cumplida' : (porMeteoro ? 'Impacto de meteoro' : 'Avión derribado'));
         const rivales = esMulti && salaMultijugador ? salaMultijugador.jugadores.filter(j => !j.esLocal && j.equipo !== (jugadorLocalSala() || {}).equipo).map(j => j.nombre) : [];
         let subtituloMulti = '';
-        if (esMulti) {
+        const arena = esModoArena(res.modalidad);
+        if (arena) {
+            const lider = (res.tabla || [])[0];
+            if (res.modalidad === 'Multijugador_Deathmatch') subtituloMulti = res.posicion === 1 && !res.empate ? `¡Primer puesto con ${res.bajas} ${res.bajas === 1 ? 'derribo' : 'derribos'}!` : res.empate ? 'Empate en el primer puesto.' : `Quedaste ${res.posicion}º de ${(res.tabla || []).length}${lider ? ` · ganó ${lider.nombre}` : ''}.`;
+            else subtituloMulti = res.empate ? 'Empate entre los dos equipos.' : (res.victoria ? `Tu equipo ganó ${res.marcadorEquipos || ''}.` : `El equipo rival ganó ${res.marcadorEquipos || ''}.`);
+            if (res.motivoFin === 'ABANDONO_RIVAL') subtituloMulti += ' Los rivales abandonaron la partida.';
+        } else if (esMulti) {
             if (res.motivoFin === 'ABANDONO_RIVAL') subtituloMulti = 'Tu rival abandonó la partida o perdió la conexión.';
             else if (res.modalidad === 'Multijugador_Cooperativo') subtituloMulti = res.victoria ? 'El escuadrón resistió todas las oleadas.' : 'El escuadrón fue derribado.';
             else if (res.victoria) subtituloMulti = rivales.length ? `Derrotaste a ${rivales.join(' y ')}.` : 'Ganaste el combate.';
@@ -1708,17 +2347,22 @@ window.InterfazJuego = (function () {
                     <h2 class="overlay-titulo ${res.victoria ? 'victoria' : 'derrota'}">${tituloFin}</h2>
                     ${esMulti ? `<p class="overlay-subtitulo">${escapar(subtituloMulti)}</p>` : res.victoria ? estrellasHtml(res.estrellas, true) : `<p class="overlay-subtitulo">${porMeteoro ? 'Esquiva las rocas con A / D, atraviésalas con un tonel (Shift) o destrúyelas a distancia.' : 'Usa el tonel (Shift) para esquivar ráfagas y vigila el brillo que anuncia cada disparo.'}</p>`}
                 </div>
+                ${arena ? tablaMarcadorHtml(res.tabla || [], res.modalidad) : ''}
                 <div class="datos-grandes">
                     <div class="dato-grande"><span>Puntos</span><strong>${formatoNumero(res.puntaje)}</strong></div>
                     <div class="dato-grande"><span>Derribos</span><strong>${res.bajas}</strong></div>
+                    ${arena ? `<div class="dato-grande"><span>Caídas</span><strong>${res.muertes || 0}</strong></div>` : ''}
                     <div class="dato-grande"><span>Precisión</span><strong>${precision}%</strong></div>
                     <div class="dato-grande"><span>Mejor cadena</span><strong>x${res.comboMax}</strong></div>
                     <div class="dato-grande"><span>Tiempo</span><strong>${tiempo}</strong></div>
                 </div>
                 <div class="recompensas">
                     <span class="recompensa">${ico('moneda')}+${formatoNumero(monedasGanadas)}</span>
-                    <span class="recompensa xp">${ico('progreso')}+${xpGanada} XP</span>
+                    <span class="recompensa xp">${ico('progreso')}+${xpGanada} XP${xpVuelo > 0 ? ` <small>(${xpVuelo} por tiempo de vuelo)</small>` : ''}</span>
+                    ${esModoCompetitivo(res.modalidad) ? `<span id="fin-competitivo" class="recompensa mmr">${salaMultijugador && salaMultijugador.clasificatoria ? (conBaseDatos() ? 'Calculando MMR…' : 'MMR: solo en el juego nativo') : 'Práctica: no cuenta para el MMR'}</span>` : ''}
                 </div>
+                <div id="fin-medallas"></div>
+                ${rarezasNuevas.length ? `<div class="fin-rarezas">${rarezasNuevas.map(r => `<span class="insignia">${ico('estrellaLlena')} Rareza descubierta: ${escapar(r.nombre)} · +${r.premio}</span>`).join('')}</div>` : ''}
                 ${nuevosLogros.length ? `<div class="logros-nuevos">${nuevosLogros.map(n => `<span class="insignia oro">${ico('logros')} ${n}</span>`).join('')}</div>` : ''}
                 <div class="overlay-acciones">
                     ${esMulti ? `
@@ -1771,6 +2415,64 @@ window.InterfazJuego = (function () {
         document.getElementById('fin-btn-menu').onclick = volverAlMenuPrincipal;
     }
 
+    // Mejor nivel alcanzado en cualquier mejora de cualquier avión (o la del piloto)
+    function nivelMaximoMejoras() {
+        let max = estado.mejoras.MEJORA_ECONOMIA || 0;
+        Object.keys(estado.mejorasNave || {}).forEach(n => MEJORAS_AVION.forEach(m => { max = Math.max(max, estado.mejorasNave[n][m] || 0); }));
+        return max;
+    }
+
+    // Datos para el MMR (los calcula la base de datos): MMR de aliados y rivales, o la tabla del deathmatch
+    function datosCompetitivos(res) {
+        if (!esModoCompetitivo(res.modalidad)) return null;
+        const sala = salaMultijugador;
+        const datos = { clasificatoria: !!(sala && sala.clasificatoria), derribos: res.bajas || 0, muertes: res.muertes || 0, empate: !!res.empate, aliados: [], rivales: [] };
+        if (res.modalidad === 'Multijugador_Deathmatch' && Array.isArray(res.tabla)) {
+            datos.posicion = res.posicion || 1;
+            datos.tabla = res.tabla.filter(f => !f.esLocal && !f.esBot).map(f => ({ mmr: f.mmr || 1000, posicion: f.posicion }));
+            if (res.tabla.some(f => f.esBot)) datos.clasificatoria = false;
+            return datos;
+        }
+        if (sala) {
+            const yo = jugadorLocalSala() || {};
+            sala.jugadores.filter(j => !j.esLocal && !j.esBot).forEach(j => {
+                (j.equipo === yo.equipo ? datos.aliados : datos.rivales).push(j.mmr || 1000);
+            });
+            // Rivales que ya salieron de la sala: se usa el MMR anunciado al empezar
+            if (datos.rivales.length === 0 && res.mmrRivales) datos.rivales = res.mmrRivales;
+        }
+        if (Array.isArray(res.tabla) && res.tabla.some(f => f.esBot)) datos.clasificatoria = false;
+        return datos;
+    }
+
+    function mostrarResultadoCompetitivo(d) {
+        const el = document.getElementById('fin-competitivo');
+        if (el && d.clasificatoria) {
+            const subio = d.delta > 0;
+            const cambioLiga = d.rangoAntes && d.rangoDespues && d.rangoAntes.nombre !== d.rangoDespues.nombre;
+            if (d.delta !== 0) el.classList.add(subio ? 'sube' : 'baja');
+            el.innerHTML = `${ico('logros')}${d.delta > 0 ? '+' : ''}${d.delta} MMR · ${escapar(d.rangoDespues ? d.rangoDespues.nombre : '')}${cambioLiga ? ` <small>${subio ? '¡Subiste' : 'Bajaste'} de ${escapar(d.rangoAntes.nombre)}!</small>` : ''}`;
+        }
+        const med = document.getElementById('fin-medallas');
+        if (med && d.nuevasMedallas && d.nuevasMedallas.length) {
+            med.innerHTML = `<div class="logros-nuevos">${d.nuevasMedallas.map(m => `<span class="insignia oro" style="--medalla:${m.color}">${ico('logros')} Medalla: ${escapar(m.nombre)}</span>`).join('')}</div>`;
+            sonar('poder');
+        }
+    }
+
+    // Marcador del mundo 3D (derribos, caídas y posición de cada piloto)
+    function tablaMarcadorHtml(tabla, modalidad) {
+        if (!tabla.length) return '';
+        const equipos = modalidad === 'Multijugador_2v2_Arena';
+        return `<div class="marcador-final">${tabla.map(f => `
+            <div class="fila-marcador ${f.esLocal ? 'propia' : ''} ${equipos ? (f.equipo === 1 ? 'equipo-a' : 'equipo-b') : ''}">
+                <span class="pos">${f.posicion}º</span>
+                <span class="nombre">${escapar(f.nombre)}${f.esLocal ? ' <small>Tú</small>' : ''}${f.esBot ? ' <small>IA</small>' : ''}</span>
+                ${equipos ? `<span class="equipo">${f.equipo === 1 ? 'Equipo A' : 'Equipo B'}</span>` : ''}
+                <span class="kd"><strong>${f.derribos}</strong> ${f.derribos === 1 ? 'derribo' : 'derribos'} · ${f.muertes} ${f.muertes === 1 ? 'caída' : 'caídas'}</span>
+            </div>`).join('')}</div>`;
+    }
+
     function verificarNuevosLogros() {
         const recien = [];
         function evalLogro(id, cond) {
@@ -1789,10 +2491,14 @@ window.InterfazJuego = (function () {
         evalLogro('LOGRO_PRIMER_JEFE', estado.jefes >= 1);
         // La campaña tiene 10 misiones (antes se otorgaba al completar la 5)
         evalLogro('LOGRO_CAMPANA_COMPLETA', (estado.estrellasNivel[10] || 0) >= 1);
-        evalLogro('LOGRO_PRIMERA_COMPRA', estado.comprados.length > 5 || Object.values(estado.mejoras).some(v => v > 0));
-        evalLogro('LOGRO_MEJORA_MAX', Object.values(estado.mejoras).some(v => v >= 5));
+        evalLogro('LOGRO_PRIMERA_COMPRA', estado.comprados.length > 4 || nivelMaximoMejoras() > 0);
+        evalLogro('LOGRO_MEJORA_MAX', nivelMaximoMejoras() >= 5);
         evalLogro('LOGRO_MILLONARIO', estado.monedas >= 2000);
         evalLogro('LOGRO_MULTIJUGADOR', !!estado.jugoMultijugador);
+        evalLogro('LOGRO_CARGA_MAXIMA', !!estado.cargaMaximaLograda);
+        evalLogro('LOGRO_LEYENDA_DORADA', !!estado.cazoLeyenda);
+        evalLogro('LOGRO_TESTIGO', rarezasDescubiertas() >= 3);
+        evalLogro('LOGRO_BITACORA', rarezasDescubiertas() >= totalRarezas());
         return recien;
     }
 
@@ -1857,15 +2563,28 @@ window.InterfazJuego = (function () {
             const e = extra || {};
             enviarComandoNativo('estadoCombateRed', { x, z, vida, disparo, nave: yo.nave, color: yo.color, dano: e.rafaga || 0, angulo: e.maniobra || 0 });
         },
+        // Mundo 3D: posición, altura, orientación (cuaternión) y velocidad a 20 Hz
+        enviarEstadoRed3D: function (d) {
+            if (!salaMultijugador || !esPartidaMultijugador() || !partidaRedEnCurso) return;
+            const yo = jugadorLocalSala();
+            enviarComandoNativo('estadoCombateRed', {
+                x: +d.x.toFixed(1), y: +d.y.toFixed(1), z: +d.z.toFixed(1),
+                qx: +d.qx.toFixed(3), qy: +d.qy.toFixed(3), qz: +d.qz.toFixed(3), qw: +d.qw.toFixed(3),
+                vel: +d.vel.toFixed(1), vida: d.vida, disparo: !!d.disparo, dano: d.rafaga || 0, angulo: d.maniobra || 0,
+                nave: yo.nave, color: yo.color, mmr: (estado.competitivo && estado.competitivo.mmr) || 1000
+            });
+        },
         enviarAccionRed: function (accion, datos) {
             if (!salaMultijugador || !esPartidaMultijugador()) return;
-            if (!['impactoRed', 'derribadoRed', 'enemigoDerribadoRed'].includes(accion)) return;
+            if (!['impactoRed', 'derribadoRed', 'enemigoDerribadoRed', 'espectadorRed', 'marcadorRed'].includes(accion)) return;
             enviarComandoNativo(accion, Object.assign({}, presenciaLocal(), datos || {}));
         },
+        obtenerJugadoresSala: () => salaMultijugador ? salaMultijugador.jugadores.map(j => ({ nombre: j.nombre, nave: j.nave, color: j.color, equipo: j.equipo, mmr: j.mmr || 1000, esBot: !!j.esBot, esLocal: !!j.esLocal })) : [],
+        cerrarSesion,
         salirDelJuego: function () {
             salirDeSala();
             guardarEstadoLocal();
-            enviarComandoNativo('salirJuego');
+            enviarComandoNativo('salirJuego', conBaseDatos() && sesion.iniciada ? { estado: estadoParaGuardar() } : {});
         }
     };
 })();

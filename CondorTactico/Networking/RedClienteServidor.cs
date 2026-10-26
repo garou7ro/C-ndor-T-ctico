@@ -1,5 +1,5 @@
 // ==============================================================================
-// PROYECTO: CÓNDOR TÁCTICO (SIMULADOR DE COMBATE AÉREO 2D)
+// PROYECTO: CÓNDOR TÁCTICO 3D
 // AUTORES:
 //   - RONAL ABELIN LARICO CCASO
 //   - CLEVER NANDOR MAMANI HUALLPA
@@ -7,7 +7,7 @@
 //   - JHON ALEX HUARACALLO SUCARI
 //   - HECTOR CARLOS TORRES FLORES
 // INSTITUCION: UNIVERSIDAD NACIONAL DE JULIACA (UNAJ)
-// VERSION: 4.0.0
+// VERSION: 5.3.0
 // ==============================================================================
 
 using System;
@@ -161,7 +161,7 @@ namespace CondorTactico
     /// </summary>
     public struct PaqueteRedAeronave
     {
-        public string TipoMensaje;      // "STATE", "FIRE", "PING", "PONG", "START", "REMATCH", "DISCONNECT"
+        public string TipoMensaje;      // "STATE", "FIRE", "PONG", "START", "REMATCH", "DISCONNECT", "SPEC" (espectador/esperando reaparición), "SCORE"/"END" (marcador del anfitrión en el mundo 3D), "ALIVE" (latido nativo)
         public string IdAeronave;
         public string NombrePiloto;
         public TipoAeronave Modelo;
@@ -179,6 +179,11 @@ namespace CondorTactico
         public string Objetivo;         // HIT: piloto que recibe el impacto / KILL: id del enemigo derribado
         public int Dano;                // HIT: daño infligido
         public int Ping;                // Latencia ida y vuelta del emisor con el anfitrión (ms)
+        // Mundo 3D abierto (v5.2): altura, orientación (cuaternión), velocidad y MMR del piloto
+        public float Alt;
+        public float Qx, Qy, Qz, Qw;
+        public float Vel;
+        public int Mmr;
 
         private static string Limpiar(string? texto, int max)
         {
@@ -193,9 +198,9 @@ namespace CondorTactico
         {
             return string.Format(
                 CultureInfo.InvariantCulture,
-                "{0}|{1}|{2}|{3}|{4:F1}|{5:F1}|{6:F0}|{7}|{8}|{9}|{10}|{11}|{12}|{13}|{14}|{15}|{16}|{17}",
+                "{0}|{1}|{2}|{3}|{4:F1}|{5:F1}|{6:F0}|{7}|{8}|{9}|{10}|{11}|{12}|{13}|{14}|{15}|{16}|{17}|{18:F1}|{19:F3}|{20:F3}|{21:F3}|{22:F3}|{23:F1}|{24}",
                 TipoMensaje,
-                IdAeronave,
+                Limpiar(IdAeronave, 64),
                 Limpiar(NombrePiloto ?? "PILOTO", 24),
                 (int)Modelo,
                 X,
@@ -209,9 +214,13 @@ namespace CondorTactico
                 Limpiar(NaveId, 24),
                 ColorSkin & 0xFFFFFF,
                 Listo ? 1 : 0,
-                Limpiar(Objetivo, 32),
+                Limpiar(Objetivo, 480),
                 Math.Clamp(Dano, 0, 999),
-                Math.Clamp(Ping, 0, 9999));
+                Math.Clamp(Ping, 0, 9999),
+                Alt,
+                Qx, Qy, Qz, Qw,
+                Vel,
+                Math.Clamp(Mmr, 0, 9999));
         }
 
         /// <summary>
@@ -231,8 +240,9 @@ namespace CondorTactico
                 paquete.IdAeronave = partes[1];
                 paquete.NombrePiloto = partes[2];
                 paquete.Modelo = (TipoAeronave)Math.Clamp(int.Parse(partes[3], CultureInfo.InvariantCulture), 0, 1);
-                paquete.X = Math.Clamp(float.Parse(partes[4], CultureInfo.InvariantCulture), -100f, 3000f);
-                paquete.Y = Math.Clamp(float.Parse(partes[5], CultureInfo.InvariantCulture), -100f, 2000f);
+                // El mundo 3D abierto usa coordenadas negativas y lejanas (arena de ±1400)
+                paquete.X = Math.Clamp(float.Parse(partes[4], CultureInfo.InvariantCulture), -5000f, 5000f);
+                paquete.Y = Math.Clamp(float.Parse(partes[5], CultureInfo.InvariantCulture), -5000f, 5000f);
                 paquete.Angulo = Math.Clamp(float.Parse(partes[6], CultureInfo.InvariantCulture), -45f, 45f);
                 paquete.Vida = Math.Clamp(int.Parse(partes[7], CultureInfo.InvariantCulture), 0, 200);
                 paquete.Acelerando = partes[8] == "1";
@@ -250,6 +260,16 @@ namespace CondorTactico
                 if (partes.Length >= 18)
                 {
                     paquete.Ping = Math.Clamp(int.Parse(partes[17], CultureInfo.InvariantCulture), 0, 9999);
+                }
+                if (partes.Length >= 25)
+                {
+                    paquete.Alt = Math.Clamp(float.Parse(partes[18], CultureInfo.InvariantCulture), -500f, 5000f);
+                    paquete.Qx = Math.Clamp(float.Parse(partes[19], CultureInfo.InvariantCulture), -1f, 1f);
+                    paquete.Qy = Math.Clamp(float.Parse(partes[20], CultureInfo.InvariantCulture), -1f, 1f);
+                    paquete.Qz = Math.Clamp(float.Parse(partes[21], CultureInfo.InvariantCulture), -1f, 1f);
+                    paquete.Qw = Math.Clamp(float.Parse(partes[22], CultureInfo.InvariantCulture), -1f, 1f);
+                    paquete.Vel = Math.Clamp(float.Parse(partes[23], CultureInfo.InvariantCulture), 0f, 2000f);
+                    paquete.Mmr = Math.Clamp(int.Parse(partes[24], CultureInfo.InvariantCulture), 0, 9999);
                 }
                 return true;
             }
@@ -436,11 +456,11 @@ namespace CondorTactico
                 {
                     string ipLocal = CodificadorSalaTactica.ObtenerIpLocalActiva();
                     string codigo = CodificadorSalaTactica.GenerarCodigoInvitacion(ipLocal, PuertoServidor, ModalidadMultijugador);
-                    int maxJug = ModalidadMultijugador == ModalidadPartida.Multijugador_1v1 ? 2 : 4;
+                    int maxJug = InfoModalidad.MaxJugadores(ModalidadMultijugador);
                     // El propio anfitrión también figura en la tabla de clientes: no se cuenta dos veces
                     int remotos = _clientesConectados.Keys.Count(k => k != IdPilotoLocal);
                     int jugActuales = Math.Min(maxJug, 1 + remotos);
-                    string pilotoHost = GestorEstadoGlobal.Perfil.NombrePiloto.Replace('|', '_');
+                    string pilotoHost = (string.IsNullOrEmpty(IdPilotoLocal) ? GestorEstadoGlobal.NombrePilotoActivo : IdPilotoLocal).Replace('|', '_');
                     string nombreSala = string.IsNullOrWhiteSpace(NombreSala) ? $"Escuadrón de {pilotoHost}" : NombreSala.Replace('|', '_');
                     int tienePass = RequierePassword ? 1 : 0;
 
@@ -506,7 +526,7 @@ namespace CondorTactico
         }
 
         public void EnviarMensajeControl(string tipoControl, string idEmisor, string nombrePiloto, TipoAeronave modelo,
-            string naveId = "", int colorSkin = 0, bool listo = false, string objetivo = "", int dano = 0)
+            string naveId = "", int colorSkin = 0, bool listo = false, string objetivo = "", int dano = 0, int mmr = 0)
         {
             if (!EstaActivo || _socketCliente == null) return;
 
@@ -521,6 +541,7 @@ namespace CondorTactico
                 Listo = listo,
                 Objetivo = objetivo,
                 Dano = dano,
+                Mmr = mmr,
                 X = 0,
                 Y = 0,
                 Angulo = 0,

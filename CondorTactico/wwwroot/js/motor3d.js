@@ -6,7 +6,7 @@
 
 window.Motor3D = (function () {
     let scene, camera, renderer, clock;
-    let modoEscena = 'HANGAR'; // 'HANGAR' o 'COMBATE'
+    let modoEscena = 'HANGAR'; // 'HANGAR', 'COMBATE' (vista cenital) o 'ARENA' (mundo 3D abierto, arena3d.js)
 
     // Luces globales
     let luzAmbiente, luzSol, luzPuntoJugador, luzRellenoAeronaves;
@@ -377,8 +377,17 @@ window.Motor3D = (function () {
         NAVE_CONDOR_X: { aceleracion: 7.5, frenado: 6.0, factorVelocidad: 1.00, factorCadencia: 1.00, rollMax: 0.62, respuestaRoll: 7.0, cooldownManiobra: 1.55 },
         NAVE_F35:      { aceleracion: 10.5, frenado: 8.5, factorVelocidad: 1.06, factorCadencia: 1.12, rollMax: 0.78, respuestaRoll: 10.0, cooldownManiobra: 1.20 },
         NAVE_F22:      { aceleracion: 8.5, frenado: 5.0, factorVelocidad: 1.14, factorCadencia: 1.00, rollMax: 0.70, respuestaRoll: 8.5, cooldownManiobra: 1.40 },
-        NAVE_B2:       { aceleracion: 4.6, frenado: 3.4, factorVelocidad: 0.86, factorCadencia: 0.92, rollMax: 0.34, respuestaRoll: 4.5, cooldownManiobra: 2.10 }
+        NAVE_B2:       { aceleracion: 4.6, frenado: 3.4, factorVelocidad: 0.86, factorCadencia: 0.92, rollMax: 0.34, respuestaRoll: 4.5, cooldownManiobra: 2.10, laseres: 3 },
+        // v5.3: aviones con rasgo propio (factorDano, factorCarga del superpoder, regeneración de escudo por segundo)
+        NAVE_HALCON:   { aceleracion: 12.5, frenado: 10.0, factorVelocidad: 1.20, factorCadencia: 1.05, rollMax: 0.86, respuestaRoll: 12.0, cooldownManiobra: 0.85 },
+        NAVE_VIBORA:   { aceleracion: 9.0, frenado: 7.0, factorVelocidad: 1.08, factorCadencia: 1.05, rollMax: 0.72, respuestaRoll: 9.5, cooldownManiobra: 1.30, factorCarga: 1.4 },
+        NAVE_TITAN:    { aceleracion: 4.0, frenado: 3.0, factorVelocidad: 0.80, factorCadencia: 0.85, rollMax: 0.28, respuestaRoll: 4.0, cooldownManiobra: 2.40, laseres: 3, factorDano: 1.25 },
+        NAVE_VALKIRIA: { aceleracion: 9.5, frenado: 7.5, factorVelocidad: 1.10, factorCadencia: 1.08, rollMax: 0.70, respuestaRoll: 9.0, cooldownManiobra: 1.30, laseres: 3, regenEscudo: 4 }
     };
+    // Los aviones nuevos usan los modelos de los enemigos, repintados con la pintura del jugador
+    const ALIAS_MODELO_JUGADOR = { NAVE_HALCON: 'NAVE_ENEMIGO_LIGERO', NAVE_VIBORA: 'NAVE_ENEMIGO_ATAQUE', NAVE_TITAN: 'NAVE_ENEMIGO_PESADO', NAVE_VALKIRIA: 'NAVE_JEFE_VALKIRIA' };
+    const ESCALAS_ALIAS_JUGADOR = { NAVE_HALCON: 0.90, NAVE_VIBORA: 0.78, NAVE_TITAN: 1.05, NAVE_VALKIRIA: 0.70 };
+    const MATERIALES_ACENTO_ALIAS = ['crimson', 'amber', 'magenta', 'flame', 'visor'];
     const DURACION_MANIOBRA = 0.42;
 
     // Dificultad global (accesible pero con desafío real)
@@ -413,6 +422,13 @@ window.Motor3D = (function () {
     let contadorIdEnemigo = 1;
     let configMultijugador = null;
     let tiempoUltimoEnvioRed = 0;
+    // Reloj de red (s): avanza como mucho 0,25 s por fotograma; un atasco local no cuenta como silencio del rival
+    let relojRed = 0, ultimoRelojRed = 0;
+    function avanzarRelojRed() {
+        const ahora = performance.now();
+        if (ultimoRelojRed) relojRed += Math.min(0.25, (ahora - ultimoRelojRed) / 1000);
+        ultimoRelojRed = ahora;
+    }
 
     // Entrada de usuario (Teclado + Ratón)
     const teclas = {};
@@ -446,6 +462,8 @@ window.Motor3D = (function () {
             mando.poder = b(1) || b(5) || b(3);
             mando.maniobra = b(2) || b(4) || b(6);
             mando.pausa = b(9);
+            mando.poderArena = b(1) || b(5);
+            mando.maniobraArena = b(2) || b(4);
             return;
         }
     }
@@ -708,6 +726,59 @@ window.Motor3D = (function () {
             } else {
                 osc.disconnect();
                 gain.disconnect();
+            }
+        } catch (e) { }
+    }
+
+    // v5.3: sonidos de los poderes cargables y de las rarezas (param = nivel de carga 0..1)
+    function sonarEspecial(tipo, param = 0) {
+        if (audioSilenciado || volumenEfectos <= 0.01) return;
+        try {
+            inicializarAudio();
+            if (!audioCtx || !busMaestro) return;
+            const now = audioCtx.currentTime;
+            const vol = Math.min(0.35, volumenEfectos * 0.3);
+            const tono = (tipoOnda, f0, f1, dur, v, retraso = 0) => {
+                const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+                o.type = tipoOnda;
+                o.connect(g); g.connect(busMaestro);
+                const t = now + retraso;
+                o.frequency.setValueAtTime(f0, t);
+                o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+                g.gain.setValueAtTime(0.0001, t);
+                g.gain.exponentialRampToValueAtTime(Math.max(0.0002, v), t + Math.min(0.03, dur * 0.3));
+                g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+                o.start(t); o.stop(t + dur + 0.02);
+            };
+            if (tipo === 'carga') {
+                // Pulso que sube de tono con la carga (se repite mientras se mantiene la tecla)
+                const f = 220 + param * 660;
+                tono('triangle', f, f * 1.06, 0.07, vol * 0.25);
+            } else if (tipo === 'carga_llena') {
+                tono('sine', 880, 1320, 0.12, vol * 0.4);
+                tono('sine', 1320, 1760, 0.12, vol * 0.3, 0.08);
+            } else if (tipo === 'lanza') {
+                rafagaRuido(now, 0.5 + param * 0.4, vol * (0.9 + param), 'bandpass', 3200, 300, 1.4);
+                tono('sawtooth', 1400, 90, 0.45 + param * 0.3, vol * (0.5 + param * 0.4));
+            } else if (tipo === 'singularidad') {
+                tono('sine', 140, 38, 1.6, vol * 0.9);
+                tono('sawtooth', 70, 30, 1.4, vol * 0.35);
+                rafagaRuido(now, 1.4, vol * 0.6, 'lowpass', 900, 60, 0.6);
+            } else if (tipo === 'implosion') {
+                tono('sine', 40, 220, 0.25, vol * 0.9);
+                rafagaRuido(now + 0.2, 0.9, vol * 1.3, 'lowpass', 2600, 60, 0.8);
+            } else if (tipo === 'misil') {
+                rafagaRuido(now, 0.35, vol * 0.45, 'highpass', 900, 3600, 0.7);
+                tono('square', 300, 900, 0.18, vol * 0.18);
+            } else if (tipo === 'salto') {
+                tono('sine', 300, 2400, 0.22, vol * 0.6);
+                tono('sine', 2400, 600, 0.3, vol * 0.4, 0.2);
+                rafagaRuido(now, 0.3, vol * 0.4, 'highpass', 2000, 6000, 0.5);
+            } else if (tipo === 'rareza') {
+                // Arpegio brillante: algo poco común acaba de aparecer
+                [659.25, 830.6, 987.8, 1318.5].forEach((f, i) => tono('sine', f, f, 0.32, vol * 0.4, i * 0.09));
+            } else if (tipo === 'rareza_captura') {
+                [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98].forEach((f, i) => tono('triangle', f, f * 1.01, 0.3, vol * 0.45, i * 0.07));
             }
         } catch (e) { }
     }
@@ -1347,8 +1418,24 @@ window.Motor3D = (function () {
     // ========================================================================
     // CONSTRUCTOR DE MODELOS 3D DE ALTA FIDELIDAD (B-2, F-35, F-22, CÓNDOR, FLOTA Y JEFE)
     // ========================================================================
-    function crearModeloAeronave3D(modeloId, colorHex, esEnemigo = false, esJefe = false, esElite = false) {
+    function crearModeloAeronave3D(modeloIdPedido, colorHex, esEnemigo = false, esJefe = false, esElite = false) {
         const root = new THREE.Group();
+        // Aviones del jugador basados en modelos enemigos: mismo GLB, otra escala y la pintura del piloto
+        const aliasJugador = !esEnemigo && ALIAS_MODELO_JUGADOR[modeloIdPedido] ? modeloIdPedido : null;
+        const modeloId = aliasJugador ? ALIAS_MODELO_JUGADOR[aliasJugador] : modeloIdPedido;
+        const escalaModelo = aliasJugador ? ESCALAS_ALIAS_JUGADOR[aliasJugador] : (ESCALAS_MODELOS_GLB[modeloId] || 0.78);
+        const recolorAlias = (inst) => {
+            if (!aliasJugador) return;
+            const c = colorHex || 0x00dcff;
+            inst.traverse(n => {
+                if (!n.isMesh || !n.material) return;
+                const nm = (n.material.name || '').toLowerCase();
+                if (MATERIALES_ACENTO_ALIAS.some(k => nm.includes(k))) {
+                    n.material.color.setHex(c);
+                    if (n.material.emissive) { n.material.emissive.setHex(c); n.material.emissiveIntensity = 0.9; }
+                }
+            });
+        };
 
         const colorPrimario = esEnemigo
             ? (esJefe ? 0x252a36 : 0x364052)
@@ -1361,9 +1448,10 @@ window.Motor3D = (function () {
         // Si el modelo GLTF reconstruido en Blender ya está en caché, instanciarlo con PBR completo
         if (cacheModelosGLTF[modeloId]) {
             const instancia = cacheModelosGLTF[modeloId].clone(true);
-            const s = ESCALAS_MODELOS_GLB[modeloId] || 0.78;
+            const s = escalaModelo;
             instancia.scale.set(s, s, s);
             calibrarMaterialesInstanciaGLB(instancia, modeloId, colorHex, esEnemigo, esElite);
+            recolorAlias(instancia);
 
             if (esEnemigo) {
                 instancia.rotation.y = Math.PI;
@@ -1385,9 +1473,10 @@ window.Motor3D = (function () {
                     hijosARemover.forEach(h => root.remove(h));
 
                     const nuevaInst = modelo.clone(true);
-                    const sc = ESCALAS_MODELOS_GLB[modeloId] || 0.78;
+                    const sc = escalaModelo;
                     nuevaInst.scale.set(sc, sc, sc);
                     calibrarMaterialesInstanciaGLB(nuevaInst, modeloId, colorHex, esEnemigo, esElite);
+                    recolorAlias(nuevaInst);
                     if (esEnemigo) {
                         nuevaInst.rotation.y = Math.PI;
                     }
@@ -1703,7 +1792,7 @@ window.Motor3D = (function () {
         const grupo = new THREE.Group();
         grupo.name = 'calentamientoGPU';
         const fabricas = [];
-        ['NAVE_CONDOR_X', 'NAVE_F35', 'NAVE_F22', 'NAVE_B2'].forEach(id => fabricas.push(() => crearModeloAeronave3D(id, 0x00dcff, false, false, false)));
+        ['NAVE_CONDOR_X', 'NAVE_F35', 'NAVE_F22', 'NAVE_B2', 'NAVE_HALCON', 'NAVE_VIBORA', 'NAVE_TITAN', 'NAVE_VALKIRIA'].forEach(id => fabricas.push(() => crearModeloAeronave3D(id, 0x00dcff, false, false, false)));
         fabricas.push(() => crearModeloAeronave3D('NAVE_ENEMIGO_LIGERO', 0xff1744, true, false, false));
         fabricas.push(() => crearModeloAeronave3D('NAVE_ENEMIGO_ATAQUE', 0xff6d00, true, false, false));
         fabricas.push(() => crearModeloAeronave3D('NAVE_ENEMIGO_PESADO', 0xd500f9, true, false, false));
@@ -2004,6 +2093,9 @@ window.Motor3D = (function () {
     }
 
     function activarModoHangar() {
+        if (window.Arena3D) window.Arena3D.detener();
+        const hudCombate = document.getElementById('hud-combate');
+        if (hudCombate) hudCombate.classList.remove('modo-arena');
         modoEscena = 'HANGAR';
         estadoJuego.enCurso = false;
         limpiarBarrasSaludEnemigosDOM();
@@ -2347,7 +2439,78 @@ window.Motor3D = (function () {
     // ========================================================================
     // INICIO Y GESTIÓN DE PARTIDA 3D (CAMPAÑA 2M 30S, TUTORIAL, LIBRE Y MP)
     // ========================================================================
+    // Servicios del motor que usa el mundo 3D abierto (arena3d.js)
+    function serviciosArena() {
+        return {
+            THREE, scene, camera, renderer,
+            luces: { sol: luzSol, ambiente: luzAmbiente, relleno: luzRellenoAeronaves, puntoJugador: luzPuntoJugador },
+            crearModelo: (nave, color) => crearModeloAeronave3D(nave, color, false, false, false),
+            crearCondorDorado: crearCondorDorado3D,
+            aletearCondor,
+            crearMallaMisil,
+            sonarEspecial,
+            emitirParticula,
+            actualizarParticulas: (dt) => actualizarPoolParticulas(dt, 0),
+            sonar: sonarEfecto,
+            motorAudio: actualizarMotorAudio,
+            colorDisparo: (c) => c,
+            avisoCombate,
+            teclas,
+            mando,
+            raton: () => ({ x: ratonX, y: ratonY, disparando: ratonDisparando }),
+            usarRaton: () => usarRatonVuelo,
+            intensidadSacudida: () => intensidadSacudida,
+            flashDano: (v) => { estadoJuego.tiempoFlashDano = Math.min(1, v); actualizarOverlayDanoDOM(v, 1); setTimeout(() => actualizarOverlayDanoDOM(0, 1), 160); },
+            actualizarBarras: (p) => {
+                const pct = (a, b) => Math.max(0, Math.min(100, Math.round((a / Math.max(1, b)) * 100)));
+                const fijar = (id, valor, texto) => { const el = elHud(id); if (el) { if (texto) el.textContent = valor; else el.style.width = valor + '%'; } };
+                const v = pct(p.vida, p.vidaMax), e = pct(p.escudo, p.escudoMax), pod = Math.round(p.cargaPoder || 0);
+                fijar('hud-fill-vida', v); fijar('hud-txt-vida', v + '%', true);
+                fijar('hud-fill-escudo', e); fijar('hud-txt-escudo', e + '%', true);
+                fijar('hud-fill-poder', pod); fijar('hud-txt-poder', pod >= 100 ? (PC && PC.esCargable(poderEquipadoActual()) ? 'Listo · mantén R' : 'Superpoder listo') : `Superpoder ${pod}%`, true);
+                const caja = elHud('hud-caja-superpoder');
+                if (caja) caja.classList.toggle('listo', pod >= 100);
+                actualizarOverlayDanoDOM(0, p.vida / Math.max(1, p.vidaMax));
+            }
+        };
+    }
+
+    function iniciarArena(config) {
+        modoEscena = 'ARENA';
+        estadoJuego.modalidad = config.modalidad;
+        estadoJuego.enCurso = false;
+        estadoJuego.terminado = false;
+        estadoJuego.pausado = false;
+        estadoJuego.menuRed = false;
+        configMultijugador = config.multijugador || null;
+        if (grupoHangar) grupoHangar.visible = false;
+        if (grupoMundoCombate) grupoMundoCombate.visible = false;
+        limpiarBarrasSaludEnemigosDOM();
+        vaciarPoolParticulas();
+        if (lineasVelocidad) lineasVelocidad.visible = false;
+        if (jugador.estelas) jugador.estelas.forEach(e => { e.mesh.visible = false; });
+        const hud = document.getElementById('hud-combate');
+        if (hud) hud.classList.add('modo-arena');
+        const kbdPoder = document.querySelector('#hud-caja-superpoder kbd');
+        if (kbdPoder) kbdPoder.textContent = 'R';
+        const elMision = document.getElementById('hud-badge-mision');
+        if (elMision) elMision.textContent = config.modalidad === 'Multijugador_Deathmatch' ? 'Deathmatch 3D' : '2 vs 2 · Mundo 3D';
+        const elReserva = document.getElementById('hud-txt-vidas-extra');
+        if (elReserva) elReserva.textContent = 'Reapareces a los 3 s';
+        const poder = (window.InterfazJuego && window.InterfazJuego.obtenerPoderEquipado()) || 'PODER_EMP';
+        window.Arena3D.iniciar(Object.assign({}, config, { poder }), serviciosArena());
+    }
+
     function iniciarPartida3D(config) {
+        if (config.modalidad === 'Multijugador_Deathmatch' || config.modalidad === 'Multijugador_2v2_Arena') {
+            iniciarArena(config);
+            return;
+        }
+        if (window.Arena3D) window.Arena3D.detener();
+        const hudCombate = document.getElementById('hud-combate');
+        if (hudCombate) hudCombate.classList.remove('modo-arena');
+        const kbdPoderClasico = document.querySelector('#hud-caja-superpoder kbd');
+        if (kbdPoderClasico) kbdPoderClasico.textContent = 'Q';
         modoEscena = 'COMBATE';
         if (grupoHangar) grupoHangar.visible = false;
         limpiarBarrasSaludEnemigosDOM();
@@ -2413,6 +2576,7 @@ window.Motor3D = (function () {
         temporizadorMeteoro = 4.5;
         ondasExpansivas3D = [];
         remotosRed = {};
+        reiniciarPoderesClasicos();
 
         jugador.x = 0;
         jugador.z = 2.0;
@@ -2426,6 +2590,19 @@ window.Motor3D = (function () {
         estadoJuego.menuRed = false;
         estadoJuego.ultimoAtacante = '';
         estadoJuego.motivoFin = null;
+        estadoJuego.tiempoLatidoEspectador = 0;
+        // Rivales que deben caer para ganar (humanos de la sala + IA). Antes bastaba con que la lista
+        // de enemigos quedara vacía, y un rival que aún no había enviado datos no contaba.
+        estadoJuego.rivalesEsperados = [];
+        estadoJuego.rivalesCaidos = new Set();
+        if (configMultijugador) {
+            const eqLocal = configMultijugador.equipoLocal || 1;
+            Object.keys(configMultijugador.pilotos || {}).forEach(n => {
+                const d = configMultijugador.pilotos[n];
+                if (estadoJuego.modalidad !== 'Multijugador_Cooperativo' && (d.equipo || 2) !== eqLocal) estadoJuego.rivalesEsperados.push(n);
+            });
+            (configMultijugador.rivalesIA || []).forEach(b => estadoJuego.rivalesEsperados.push(b.nombre || 'Piloto IA'));
+        }
         if (esModoPvP()) {
             jugador.vidaMax = Math.round(jugador.vidaMax * PVP.factorVida);
             jugador.vida = jugador.vidaMax;
@@ -2975,7 +3152,7 @@ window.Motor3D = (function () {
         }
 
         const colorLaser = colorDisparoAmistoso(sobrecarga ? 0xffd54f : jugador.colorSkin);
-        const offsets = (jugador.modeloId === 'NAVE_B2' || sobrecarga)
+        const offsets = ((jugador.perfil && jugador.perfil.laseres === 3) || sobrecarga)
             ? [-1.1, 0, 1.1]
             : [-0.85, 0.85];
         // Precisión real: cuenta cada láser disparado, no cada pulsación
@@ -3007,7 +3184,7 @@ window.Motor3D = (function () {
                 tiempoVidaMax: 2.2,
                 activo: true,
                 esEnemigo: false,
-                dano: sobrecarga ? 18 : 13
+                dano: Math.round((sobrecarga ? 18 : 13) * factorDanoJugador())
             });
         });
 
@@ -3020,6 +3197,9 @@ window.Motor3D = (function () {
     function activarSuperpoderJugador() {
         if (!estadoJuego.enCurso || estadoJuego.pausado || estadoJuego.terminado || estadoJuego.espectador || estadoJuego.menuRed) return;
         if (estadoJuego.cargaPoder < 100) return;
+        // v5.3: los poderes cargables se cargan mientras se mantiene la tecla (se lanzan al soltar)
+        const poderPulsado = poderEquipadoActual();
+        if (PC && PC.esCargable(poderPulsado)) { iniciarCargaClasica(poderPulsado); return; }
 
         estadoJuego.cargaPoder = 0;
         agregarTrauma(0.5);
@@ -3069,6 +3249,551 @@ window.Motor3D = (function () {
 
         actualizarHudDOM();
         actualizarChipsPotenciadoresDOM();
+    }
+
+    // ========================================================================
+    // v5.3 · PODERES CARGABLES, RASGOS DE AVIÓN Y RAREZAS (MODO CLÁSICO)
+    // Con el medidor al 100 %, mantener Q/E (o clic derecho) carga el poder; al soltar se lanza.
+    // ========================================================================
+    const PC = window.PoderesCargables;
+    let cargaClasica = null;          // carga en curso (ver poderes.js)
+    let efectosPoder = [];            // rayos, agujeros negros, misiles y hologramas activos
+    let senueloClasico = null;        // holograma del Salto Cuántico (atrae los disparos)
+    let condorFugaz = null;           // rareza: cóndor dorado que cruza la pantalla
+    let rarezasPartida = [];          // rarezas vistas en esta partida
+    let condorFugazIntentado = false;
+    let cargasMaximas = 0;            // poderes lanzados con la barra al máximo (logro "Al límite")
+
+    const factorDanoJugador = () => (jugador.perfil && jugador.perfil.factorDano) || 1;
+    const factorCargaJugador = () => (jugador.perfil && jugador.perfil.factorCarga) || 1;
+    function sumarCargaPoder(cantidad) {
+        estadoJuego.cargaPoder = Math.min(100, estadoJuego.cargaPoder + cantidad * factorCargaJugador());
+    }
+
+    function reiniciarPoderesClasicos() {
+        cargaClasica = null;
+        efectosPoder = [];
+        senueloClasico = null;
+        condorFugaz = null;
+        rarezasPartida = [];
+        condorFugazIntentado = false;
+        cargasMaximas = 0;
+        jugador.tiempoSinDano = 0;
+        if (PC) PC.ocultarCarga();
+    }
+
+    function poderEquipadoActual() {
+        return (window.InterfazJuego && window.InterfazJuego.obtenerPoderEquipado()) || 'PODER_EMP';
+    }
+
+    function puedeUsarPoderClasico() {
+        return estadoJuego.enCurso && !estadoJuego.pausado && !estadoJuego.terminado && !estadoJuego.espectador && !estadoJuego.menuRed;
+    }
+
+    // Al pulsar: los poderes cargables empiezan a cargarse; el resto se activa al instante
+    function iniciarCargaClasica(id) {
+        if (cargaClasica || estadoJuego.cargaPoder < 100 || !puedeUsarPoderClasico()) return;
+        cargaClasica = PC.crearCarga(id);
+    }
+
+    function soltarSuperpoderJugador() {
+        if (!cargaClasica) return;
+        const c = cargaClasica;
+        cargaClasica = null;
+        PC.ocultarCarga();
+        if (!puedeUsarPoderClasico() || estadoJuego.cargaPoder < 100) return;
+        if (c.nivel >= 1) cargasMaximas++;
+        lanzarPoderCargadoClasico(c.id, PC.nivelFinal(c));
+    }
+
+    function lanzarPoderCargadoClasico(id, nivel) {
+        estadoJuego.cargaPoder = 0;
+        agregarTrauma(0.35 + nivel * 0.35);
+        if (estadoJuego.modalidad === 'TutorialInteractivo' && estadoJuego.pasoTutorial === 4) {
+            estadoJuego.pasoTutorial = 5;
+            desplegarOleadaEnemiga3D(1, false);
+        }
+        if (id === 'PODER_LANZA') lanzaPlasmaClasica(nivel);
+        else if (id === 'PODER_SINGULARIDAD') singularidadClasica(nivel);
+        else if (id === 'PODER_ENJAMBRE') enjambreClasico(nivel);
+        else if (id === 'PODER_SALTO') saltoCuanticoClasico(nivel);
+        // Los rivales en red ven el efecto (el daño lo calcula quien lanza el poder, como los láseres)
+        if (esModoRed() && window.InterfazJuego && window.InterfazJuego.enviarEstadoRed) {
+            window.InterfazJuego.enviarEstadoRed(jugador.x, jugador.z, saludPorcentajeRed(), true,
+                { rafaga: PC.codificarEvento(id, nivel), maniobra: maniobraParaRed() });
+        }
+        actualizarHudDOM();
+        actualizarChipsPotenciadoresDOM();
+    }
+
+    function radioEnemigo(en) {
+        return en.esJefe ? 2.75 : (en.esElite ? 1.85 : (en.modeloId === 'NAVE_ENEMIGO_PESADO' ? 1.70 : 1.45));
+    }
+
+    function matAditivo(color, opacidad) {
+        return new THREE.MeshBasicMaterial({ color, transparent: true, opacity: opacidad, blending: THREE.AdditiveBlending, depthWrite: false });
+    }
+
+    // --- Lanza de Plasma: rayo perforante que daña a todo lo que tenga delante -----------------
+    function crearRayoVisual(x0, z0, x1, z1, ancho, color, y = 0.5) {
+        const largo = Math.hypot(x1 - x0, z1 - z0);
+        const g = new THREE.Group();
+        const nucleo = new THREE.Mesh(new THREE.BoxGeometry(ancho * 0.32, ancho * 0.32, largo), matAditivo(0xffffff, 0.95));
+        const halo = new THREE.Mesh(new THREE.BoxGeometry(ancho, ancho * 0.6, largo), matAditivo(color, 0.55));
+        g.add(nucleo); g.add(halo);
+        g.position.set((x0 + x1) / 2, y, (z0 + z1) / 2);
+        g.rotation.y = Math.atan2(x1 - x0, z1 - z0);
+        grupoMundoCombate.add(g);
+        return { g, nucleo, halo };
+    }
+
+    function lanzaPlasmaClasica(nivel, origen = null, sentido = -1, propio = true) {
+        const x0 = origen ? origen.x : jugador.x, z0 = origen ? origen.z : jugador.z - 1.4;
+        const ancho = 1.0 + 2.6 * nivel;
+        const color = PC.definicion('PODER_LANZA').color;
+        const zFin = sentido < 0 ? -84 : 24;
+        const rayo = crearRayoVisual(x0, z0, x0, zFin, ancho, color);
+        efectosPoder.push({ tipo: 'rayo', t: 0, dur: 0.38 + nivel * 0.35, rayo, ancho });
+        sonarEspecial('lanza', nivel);
+        crearOndaExpansiva3D(x0, z0, color, 6 + nivel * 6);
+        for (let k = 0; k < 14 + nivel * 18; k++) {
+            const z = z0 + sentido * Math.random() * 70;
+            emitirParticula(false, x0 + (Math.random() - 0.5) * ancho, 0.5, z, (Math.random() - 0.5) * 8, Math.random() * 4, 0, 0.35 + Math.random() * 0.3, 0.5 + nivel * 0.6, 0.05, color, 0.9, 2, 0);
+        }
+        if (!propio) return;
+        const dano = Math.round((60 + 140 * nivel) * factorDanoJugador());
+        let alcanzados = 0;
+        enemigos.forEach(en => {
+            if (en.vida <= 0 || en.z > jugador.z) return;
+            if (Math.abs(en.x - x0) <= ancho * 0.5 + radioEnemigo(en)) {
+                danarEnemigo(en, dano);
+                crearExplosion3D(en.x, en.z, color, 12);
+                alcanzados++;
+            }
+        });
+        // El rayo también desintegra los disparos enemigos y los meteoros que atraviesa
+        for (let i = proyectiles.length - 1; i >= 0; i--) {
+            const p = proyectiles[i];
+            if (p.esEnemigo && p.z < jugador.z && Math.abs(p.x - x0) <= ancho * 0.5 + 0.4) p.activo = false;
+        }
+        meteoros3D.forEach(met => { if (met.z < jugador.z && Math.abs(met.x - x0) <= ancho * 0.5 + met.radio) { met.vida -= dano; met.tiempoImpactoFlash = 0.12; } });
+        if (alcanzados >= 3) avisoCombate(`¡Lanza de Plasma! ${alcanzados} enemigos atravesados`, 'exito', 2);
+    }
+
+    // --- Singularidad: agujero negro que atrae enemigos y disparos y luego implosiona -----------
+    function singularidadClasica(nivel, centro = null, propio = true) {
+        const cx = centro ? centro.x : Math.max(-18, Math.min(18, jugador.x));
+        const cz = centro ? centro.z : jugador.z - (12 + 12 * nivel);
+        const radio = 8 + 7 * nivel;
+        const color = PC.definicion('PODER_SINGULARIDAD').color;
+        const g = new THREE.Group();
+        const nucleo = new THREE.Mesh(recursosCompartidos3D.geomEsferaUnitaria, new THREE.MeshBasicMaterial({ color: 0x000000 }));
+        nucleo.scale.setScalar(0.01);
+        const disco = new THREE.Mesh(new THREE.RingGeometry(1.15, 2.6, 48), matAditivo(color, 0.75));
+        disco.rotation.x = -Math.PI / 2;
+        const disco2 = new THREE.Mesh(new THREE.RingGeometry(2.4, 3.4, 48), matAditivo(0xff80ab, 0.35));
+        disco2.rotation.x = -Math.PI / 2;
+        g.add(nucleo); g.add(disco); g.add(disco2);
+        g.position.set(cx, 0.6, cz);
+        grupoMundoCombate.add(g);
+        efectosPoder.push({ tipo: 'singularidad', t: 0, dur: 3.2 + nivel * 1.0, g, nucleo, disco, disco2, x: cx, z: cz, radio, nivel, tick: 0, propio });
+        sonarEspecial('singularidad', nivel);
+        avisoCombate('Singularidad abierta', 'exito', 1.6);
+    }
+
+    // --- Enjambre Cóndor: misiles teledirigidos repartidos entre los enemigos ------------------
+    function crearMallaMisil(color) {
+        const g = new THREE.Group();
+        if (cacheModelosGLTF['MISIL_TACTICO']) {
+            const m = cacheModelosGLTF['MISIL_TACTICO'].clone(true);
+            m.scale.setScalar(0.62);
+            g.add(m);
+        } else {
+            const cuerpo = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 1.3, 8), new THREE.MeshStandardMaterial({ color: 0xdfe6ee, metalness: 0.6, roughness: 0.3 }));
+            cuerpo.rotation.x = Math.PI / 2;
+            g.add(cuerpo);
+        }
+        const llama = new THREE.Mesh(recursosCompartidos3D.geomEsferaUnitaria, matAditivo(0xff7a1a, 0.85));
+        llama.scale.set(0.09, 0.09, 0.32);
+        llama.position.z = 0.98;
+        g.add(llama);
+        return g;
+    }
+
+    function enjambreClasico(nivel, origen = null, sentido = -1, propio = true) {
+        const n = PC.misilesPorCarga(nivel);
+        const color = PC.definicion('PODER_ENJAMBRE').color;
+        const vivos = enemigos.filter(en => en.vida > 0 && (propio ? en.z < jugador.z + 4 : true));
+        vivos.sort((a, b) => Math.hypot(a.x - jugador.x, a.z - jugador.z) - Math.hypot(b.x - jugador.x, b.z - jugador.z));
+        const ox = origen ? origen.x : jugador.x, oz = origen ? origen.z : jugador.z;
+        for (let i = 0; i < n; i++) {
+            const lado = i % 2 === 0 ? -1 : 1;
+            const abre = 0.5 + Math.floor(i / 2) * 0.35;
+            const mesh = crearMallaMisil(color);
+            grupoMundoCombate.add(mesh);
+            efectosPoder.push({
+                tipo: 'misil', t: 0, dur: 3.8, mesh, propio,
+                x: ox + lado * 1.2, z: oz, vx: lado * (9 + abre * 6), vz: sentido * 8,
+                objetivo: propio ? (vivos.length ? vivos[i % vivos.length] : null) : null,
+                retraso: i * 0.06, dano: Math.round(32 * factorDanoJugador()), sentido
+            });
+        }
+        sonarEspecial('misil', nivel);
+        if (propio) avisoCombate(`Enjambre: ${n} misiles en vuelo`, 'exito', 1.6);
+    }
+
+    // --- Salto Cuántico: teletransporte + holograma que atrae los disparos ---------------------
+    function saltoCuanticoClasico(nivel) {
+        const color = PC.definicion('PODER_SALTO').color;
+        let dx = 0, dz = -1;
+        if (teclas['ArrowLeft'] || teclas['KeyA']) dx -= 1;
+        if (teclas['ArrowRight'] || teclas['KeyD']) dx += 1;
+        if (teclas['ArrowUp'] || teclas['KeyW']) dz = -1;
+        if (teclas['ArrowDown'] || teclas['KeyS']) dz = 1;
+        if (mando.conectado && (mando.ejeX !== 0 || mando.ejeY !== 0)) { dx = mando.ejeX; dz = mando.ejeY; }
+        const mag = Math.hypot(dx, dz) || 1;
+        const dist = 6 + 14 * nivel;
+        const x0 = jugador.x, z0 = jugador.z;
+        const x1 = Math.max(-CONFIG_MOTOR.LIMITE_X_JUGADOR, Math.min(CONFIG_MOTOR.LIMITE_X_JUGADOR, x0 + dx / mag * dist));
+        const z1 = Math.max(CONFIG_MOTOR.LIMITE_Z_MIN_JUGADOR, Math.min(CONFIG_MOTOR.LIMITE_Z_MAX_JUGADOR, z0 + dz / mag * dist));
+
+        // Holograma en el punto de partida (durante unos segundos los enemigos le disparan a él)
+        const holo = crearModeloAeronave3D(jugador.modeloId, color, false, false, false);
+        holo.traverse(o => { if (o.isMesh) { o.material = matAditivo(color, 0.45); } if (o.name === 'burbujaEscudo') o.visible = false; });
+        holo.position.set(x0, 0, z0);
+        holo.rotation.copy(jugador.mesh.rotation);
+        grupoMundoCombate.add(holo);
+        senueloClasico = { x: x0, z: z0, t: 0, dur: 2.5 + 2.5 * nivel, mesh: holo };
+        efectosPoder.push({ tipo: 'senuelo', ref: senueloClasico });
+
+        for (let k = 0; k < 26; k++) {
+            const a = Math.random() * Math.PI * 2;
+            emitirParticula(false, x0, 0.4, z0, Math.cos(a) * 9, Math.random() * 3, Math.sin(a) * 9, 0.4, 0.6, 0.05, color, 0.9, 2, 0);
+            emitirParticula(false, x1, 0.4, z1, -Math.cos(a) * 7, Math.random() * 3, -Math.sin(a) * 7, 0.4, 0.6, 0.05, 0xffffff, 0.9, 2, 0);
+        }
+        // Estela de "ecos" entre los dos puntos
+        for (let k = 1; k <= 6; k++) {
+            const f = k / 7;
+            emitirParticula(false, x0 + (x1 - x0) * f, 0.45, z0 + (z1 - z0) * f, 0, 0, 0, 0.35, 1.6, 0.4, color, 0.6, 0, 0);
+        }
+        jugador.x = x1; jugador.z = z1;
+        jugador.vx *= 0.3; jugador.vz *= 0.3;
+        estadoJuego.duracionMaxInvulnerable = Math.max(1.2, estadoJuego.tiempoInvulnerable);
+        estadoJuego.tiempoInvulnerable = Math.max(estadoJuego.tiempoInvulnerable, 1.2);
+        // Los disparos que iban a impactar en el destino se desvanecen
+        proyectiles.forEach(p => { if (p.esEnemigo && Math.hypot(p.x - x1, p.z - z1) < 4) p.activo = false; });
+        crearOndaExpansiva3D(x1, z1, color, 9);
+        sonarEspecial('salto', nivel);
+    }
+
+    // Los enemigos pares apuntan al holograma mientras exista (lo creen el avión real)
+    function dispararEnemigoConSenuelo(en) {
+        if (!senueloClasico || (en.id || 0) % 2 === 1 || en.esJefe) { dispararEnemigo3D(en); return; }
+        const rx = jugador.x, rz = jugador.z;
+        jugador.x = senueloClasico.x; jugador.z = senueloClasico.z;
+        try { dispararEnemigo3D(en); } finally { jugador.x = rx; jugador.z = rz; }
+    }
+
+    // --- Efectos remotos (PvP clásico): el rival lanza un poder; solo se dibuja ------------------
+    function mostrarPoderRemotoClasico(rem, ev, esRival) {
+        const sentido = esRival ? 1 : -1;
+        if (ev.id === 'PODER_LANZA') lanzaPlasmaClasica(ev.nivel, { x: rem.x, z: rem.z + 1.4 * sentido }, sentido, false);
+        else if (ev.id === 'PODER_SINGULARIDAD') singularidadClasica(ev.nivel, { x: rem.x, z: rem.z + sentido * (12 + 12 * ev.nivel) }, false);
+        else if (ev.id === 'PODER_ENJAMBRE') {
+            enjambreClasico(ev.nivel, { x: rem.x, z: rem.z }, sentido, false);
+            // Los misiles visuales del rival persiguen al jugador local
+            efectosPoder.forEach(e => { if (e.tipo === 'misil' && !e.propio && !e.objetivo) e.objetivoJugador = esRival; });
+        } else if (ev.id === 'PODER_SALTO') {
+            for (let k = 0; k < 18; k++) {
+                const a = Math.random() * Math.PI * 2;
+                emitirParticula(false, rem.x, 0.4, rem.z, Math.cos(a) * 8, 2, Math.sin(a) * 8, 0.4, 0.6, 0.05, PC.definicion('PODER_SALTO').color, 0.9, 2, 0);
+            }
+            sonarEspecial('salto', ev.nivel);
+        }
+        if (esRival) avisoCombate(`${rem.nombre || 'El rival'} usó ${PC.definicion(ev.id).nombre}`, 'aviso', 1.8);
+    }
+
+    // --- Actualización por fotograma -----------------------------------------------------------
+    function actualizarPoderesClasicos(dt, elapsed) {
+        // 1. Carga en curso (barra en pantalla + partículas que convergen en el morro)
+        if (cargaClasica) {
+            if (!puedeUsarPoderClasico()) { cargaClasica = null; PC.ocultarCarga(); }
+            else {
+                const sobre = PC.avanzarCarga(cargaClasica, dt, sonarEspecial);
+                PC.mostrarCarga(cargaClasica);
+                const c = cargaClasica.def.color;
+                if (Math.random() < 0.5 + cargaClasica.nivel) {
+                    const a = Math.random() * Math.PI * 2, r = 2.2 - cargaClasica.nivel * 0.8;
+                    emitirParticula(false, jugador.x + Math.cos(a) * r, 0.5, jugador.z - 1.6 + Math.sin(a) * r, -Math.cos(a) * r * 5, 0, -Math.sin(a) * r * 5, 0.2, 0.25 + cargaClasica.nivel * 0.3, 0.05, c, 0.9, 0, 0);
+                }
+                if (sobre) soltarSuperpoderJugador();
+            }
+        }
+
+        // 2. Rasgo de la Valkiria: el escudo se regenera tras 3 s sin recibir daño
+        jugador.tiempoSinDano = (jugador.tiempoSinDano || 0) + dt;
+        const regen = jugador.perfil && jugador.perfil.regenEscudo;
+        if (regen && jugador.tiempoSinDano > 3 && jugador.escudo < jugador.escudoMax && jugador.vida > 0) {
+            jugador.escudo = Math.min(jugador.escudoMax, jugador.escudo + regen * dt);
+        }
+
+        // 3. Efectos activos
+        for (let i = efectosPoder.length - 1; i >= 0; i--) {
+            const e = efectosPoder[i];
+            let fin = false;
+            if (e.tipo === 'rayo') {
+                e.t += dt;
+                const k = 1 - e.t / e.dur;
+                e.rayo.halo.material.opacity = 0.55 * Math.max(0, k);
+                e.rayo.nucleo.material.opacity = 0.95 * Math.max(0, k);
+                const s = 0.6 + 0.4 * Math.max(0, k) + Math.sin(elapsed * 60) * 0.05;
+                e.rayo.g.scale.set(s, s, 1);
+                fin = e.t >= e.dur;
+                if (fin) grupoMundoCombate.remove(e.rayo.g);
+            } else if (e.tipo === 'singularidad') {
+                e.t += dt;
+                const aparicion = Math.min(1, e.t / 0.35);
+                const tam = (0.9 + e.nivel * 0.8) * aparicion;
+                e.nucleo.scale.setScalar(tam);
+                e.disco.scale.setScalar(tam * 1.1 + Math.sin(elapsed * 9) * 0.05);
+                e.disco.rotation.z += dt * 4;
+                e.disco2.rotation.z -= dt * 2.5;
+                e.disco2.scale.setScalar(tam * (1.2 + Math.sin(elapsed * 5) * 0.08));
+                // Remolino de partículas que caen hacia el centro
+                if (Math.random() < 0.9) {
+                    const a = Math.random() * Math.PI * 2, r = e.radio * (0.8 + Math.random() * 0.6);
+                    emitirParticula(false, e.x + Math.cos(a) * r, 0.5, e.z + Math.sin(a) * r, -Math.cos(a) * r * 1.6 - Math.sin(a) * 6, 0, -Math.sin(a) * r * 1.6 + Math.cos(a) * 6, 0.55, 0.35, 0.05, Math.random() < 0.5 ? 0xb388ff : 0xff80ab, 0.85, 0, 0);
+                }
+                // Atracción de enemigos (no de los jefes) y de los disparos enemigos
+                enemigos.forEach(en => {
+                    if (en.vida <= 0 || en.esRemotoNet) return;
+                    const dx = e.x - en.x, dz = e.z - en.z, d = Math.hypot(dx, dz);
+                    if (d < e.radio * 1.7 && d > 0.3) {
+                        const fuerza = (en.esJefe ? 1.5 : 9) * (1 - d / (e.radio * 1.7)) + 1.5;
+                        en.x += dx / d * fuerza * dt;
+                        en.z += dz / d * fuerza * dt;
+                    }
+                });
+                proyectiles.forEach(p => {
+                    if (!p.esEnemigo || !p.activo) return;
+                    const dx = e.x - p.x, dz = e.z - p.z, d = Math.hypot(dx, dz);
+                    if (d < e.radio * 1.9) {
+                        p.vx += dx / Math.max(0.5, d) * 90 * dt;
+                        p.vz += dz / Math.max(0.5, d) * 90 * dt;
+                        if (d < 1.4) p.activo = false;
+                    }
+                });
+                // Daño continuo cada 0,25 s (pocos mensajes de red)
+                e.tick -= dt;
+                if (e.propio && e.tick <= 0) {
+                    e.tick = 0.25;
+                    const danoTick = Math.round((7 + 6 * e.nivel) * factorDanoJugador());
+                    enemigos.forEach(en => { if (en.vida > 0 && Math.hypot(en.x - e.x, en.z - e.z) < e.radio) danarEnemigo(en, danoTick); });
+                }
+                if (e.t >= e.dur) {
+                    fin = true;
+                    grupoMundoCombate.remove(e.g);
+                    sonarEspecial('implosion', e.nivel);
+                    crearExplosion3D(e.x, e.z, 0xb388ff, 30);
+                    crearOndaExpansiva3D(e.x, e.z, 0xb388ff, e.radio * 1.6);
+                    agregarTrauma(0.5);
+                    if (e.propio) {
+                        const danoFinal = Math.round((45 + 55 * e.nivel) * factorDanoJugador());
+                        enemigos.forEach(en => { if (en.vida > 0 && Math.hypot(en.x - e.x, en.z - e.z) < e.radio * 1.15) danarEnemigo(en, danoFinal); });
+                    }
+                }
+            } else if (e.tipo === 'misil') {
+                e.t += dt;
+                if (e.t < e.retraso) { e.mesh.visible = false; continue; }
+                e.mesh.visible = true;
+                if (e.propio && (!e.objetivo || e.objetivo.vida <= 0 || !enemigos.includes(e.objetivo))) {
+                    let mejor = null, md = 1e9;
+                    enemigos.forEach(en => { if (en.vida > 0) { const d = Math.hypot(en.x - e.x, en.z - e.z); if (d < md) { md = d; mejor = en; } } });
+                    e.objetivo = mejor;
+                }
+                const vel = 30 + Math.min(1, e.t) * 16;
+                let tx = null, tz = null;
+                if (e.objetivo) { tx = e.objetivo.x; tz = e.objetivo.z; }
+                else if (e.objetivoJugador) { tx = jugador.x; tz = jugador.z; }
+                let ang = Math.atan2(e.vx, e.vz);
+                if (tx !== null && e.t > e.retraso + 0.18) {
+                    const deseado = Math.atan2(tx - e.x, tz - e.z);
+                    let dif = deseado - ang;
+                    while (dif > Math.PI) dif -= Math.PI * 2;
+                    while (dif < -Math.PI) dif += Math.PI * 2;
+                    ang += Math.max(-7 * dt, Math.min(7 * dt, dif));
+                }
+                const vmag = Math.min(vel, Math.hypot(e.vx, e.vz) + dt * 70);
+                e.vx = Math.sin(ang) * vmag; e.vz = Math.cos(ang) * vmag;
+                const px = e.x, pz = e.z;
+                e.x += e.vx * dt; e.z += e.vz * dt;
+                e.mesh.position.set(e.x, 0.55, e.z);
+                e.mesh.rotation.y = ang + Math.PI;
+                if (Math.random() < 0.8) emitirParticula(true, e.x, 0.5, e.z, 0, 0.3, 0, 0.45, 0.18, 0.6, 0xc8ccd4, 0.45, 1, 0);
+                if (e.propio && e.objetivo && distanciaPuntoASegmento(px, pz, e.x, e.z, e.objetivo.x, e.objetivo.z) < radioEnemigo(e.objetivo) + 0.5) {
+                    danarEnemigo(e.objetivo, e.dano);
+                    crearExplosion3D(e.x, e.z, 0xffab40, 10);
+                    sonarEfecto('impacto');
+                    estadoJuego.impactos++;
+                    fin = true;
+                } else if (!e.propio && e.objetivoJugador && Math.hypot(jugador.x - e.x, jugador.z - e.z) < 1.4) {
+                    crearExplosion3D(e.x, e.z, 0xffab40, 8);
+                    fin = true;
+                }
+                if (e.t > e.dur || Math.abs(e.x) > 30 || e.z < -90 || e.z > 28) fin = true;
+                if (fin) grupoMundoCombate.remove(e.mesh);
+            } else if (e.tipo === 'senuelo') {
+                const s = e.ref;
+                s.t += dt;
+                s.mesh.visible = Math.floor(s.t * 14) % 5 !== 0; // parpadeo holográfico
+                s.mesh.position.y = Math.sin(s.t * 3) * 0.12;
+                const k = 1 - s.t / s.dur;
+                s.mesh.traverse(o => { if (o.isMesh && o.material) o.material.opacity = 0.45 * Math.max(0.2, k); });
+                // Los disparos que alcanzan al holograma lo atraviesan sin daño
+                if (s.t >= s.dur) {
+                    fin = true;
+                    grupoMundoCombate.remove(s.mesh);
+                    if (senueloClasico === s) senueloClasico = null;
+                }
+            }
+            if (fin) efectosPoder.splice(i, 1);
+        }
+
+        // 4. Rarezas del modo clásico
+        actualizarRarezasClasicas(dt, elapsed);
+    }
+
+    // ========================================================================
+    // RAREZAS (MODO CLÁSICO): Cóndor Fugaz y Núcleo Prismático
+    // ========================================================================
+    function registrarRareza(id) {
+        if (!rarezasPartida.includes(id)) rarezasPartida.push(id);
+    }
+
+    function crearCondorDorado3D(escala = 1) {
+        asegurarRecursosCompartidos3D();
+        const g = new THREE.Group();
+        const oro = new THREE.MeshStandardMaterial({ color: 0xffc940, emissive: 0xff9d00, emissiveIntensity: 0.9, metalness: 0.9, roughness: 0.25 });
+        const blanco = new THREE.MeshStandardMaterial({ color: 0xfff6dc, emissive: 0xffe9a8, emissiveIntensity: 0.6, roughness: 0.4 });
+        const cuerpo = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 10), oro);
+        cuerpo.scale.set(0.9, 0.75, 2.1);
+        g.add(cuerpo);
+        const collar = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.1, 8, 16), blanco);
+        collar.position.z = -0.72;
+        g.add(collar);
+        const cabeza = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), oro);
+        cabeza.position.set(0, 0.08, -1.0);
+        g.add(cabeza);
+        const pico = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.32, 8), blanco);
+        pico.rotation.x = -Math.PI / 2;
+        pico.position.set(0, 0.04, -1.3);
+        g.add(pico);
+        const cola = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.8, 4), oro);
+        cola.rotation.x = Math.PI / 2;
+        cola.scale.set(1.4, 1, 0.25);
+        cola.position.z = 1.05;
+        g.add(cola);
+        // Alas largas con "dedos" de plumas primarias (silueta típica del cóndor andino)
+        const alas = [];
+        [-1, 1].forEach(lado => {
+            const pivote = new THREE.Group();
+            pivote.position.set(lado * 0.3, 0.1, -0.15);
+            const ala = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.06, 0.9), oro);
+            ala.position.x = lado * 1.2;
+            pivote.add(ala);
+            const banda = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.07, 0.3), blanco);
+            banda.position.set(lado * 1.2, 0.01, -0.28);
+            pivote.add(banda);
+            for (let k = 0; k < 5; k++) {
+                const pluma = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.04, 0.11), oro);
+                pluma.position.set(lado * (2.6 + k * 0.04), 0, -0.3 + k * 0.17);
+                pluma.rotation.y = lado * (-0.25 + k * 0.12);
+                pivote.add(pluma);
+            }
+            g.add(pivote);
+            alas.push({ pivote, lado });
+        });
+        const luz = new THREE.Mesh(recursosCompartidos3D.geomEsferaUnitaria, matAditivo(0xffd54f, 0.12));
+        luz.material.fog = false;
+        luz.scale.set(1.6, 0.5, 1.5);
+        g.add(luz);
+        g.scale.setScalar(escala);
+        g.userData.alas = alas;
+        g.userData.halo = luz;
+        return g;
+    }
+
+    function aletearCondor(g, t, velocidad = 1) {
+        const alas = g.userData.alas || [];
+        // Planea casi siempre y aletea de vez en cuando, como un cóndor de verdad
+        const ciclo = (t * 0.35) % 1;
+        const aleteo = ciclo < 0.3 ? Math.sin(ciclo / 0.3 * Math.PI * 4) * 0.55 : Math.sin(t * 1.5) * 0.06;
+        alas.forEach(a => { a.pivote.rotation.z = a.lado * (aleteo * velocidad + 0.08); });
+        if (g.userData.halo) g.userData.halo.material.opacity = 0.1 + Math.sin(t * 6) * 0.04;
+    }
+
+    function actualizarRarezasClasicas(dt, elapsed) {
+        const permitido = (estadoJuego.modalidad === 'CampanaCasual' || estadoJuego.modalidad === 'BatallaLibre') && !estadoJuego.enFaseJefe;
+        // Cóndor Fugaz: como mucho uno por partida, en torno al 20 % de las partidas
+        if (permitido && !condorFugaz && !condorFugazIntentado && (estadoJuego.tiempoMision || 0) > 25) {
+            if (Math.random() < dt * 0.0045) {
+                condorFugazIntentado = true;
+                const desdeIzq = Math.random() < 0.5;
+                const mesh = crearCondorDorado3D(1.6);
+                const z = -26 + Math.random() * 12;
+                mesh.position.set(desdeIzq ? -30 : 30, 1.2, z);
+                mesh.rotation.y = desdeIzq ? -Math.PI / 2 : Math.PI / 2;
+                grupoMundoCombate.add(mesh);
+                condorFugaz = { mesh, x: desdeIzq ? -30 : 30, z, z0: z, vx: desdeIzq ? 11 : -11, vida: 70, t: 0 };
+                registrarRareza('RAREZA_CONDOR_FUGAZ');
+                sonarEspecial('rareza');
+                avisoCombate('¡Un Cóndor Fugaz! Derríbalo antes de que escape', 'exito', 3);
+            }
+        }
+        if (condorFugaz) {
+            const c = condorFugaz;
+            c.t += dt;
+            c.x += c.vx * dt;
+            c.z = c.z0 + Math.sin(c.t * 1.3) * 5;
+            c.mesh.position.set(c.x, 1.2 + Math.sin(c.t * 2) * 0.3, c.z);
+            c.mesh.rotation.z = Math.sin(c.t * 1.3) * 0.25 * Math.sign(c.vx);
+            aletearCondor(c.mesh, c.t, 1);
+            if (Math.random() < 0.7) emitirParticula(false, c.x, 1.2, c.z, -c.vx * 0.2, 0.5, 0, 0.7, 0.3, 0.05, 0xffd54f, 0.9, 0.5, 0);
+            for (let i = 0; i < proyectiles.length; i++) {
+                const p = proyectiles[i];
+                if (!p.activo || p.esEnemigo || p.esVisual) continue;
+                if (Math.hypot(p.x - c.x, p.z - c.z) < 2.2) {
+                    p.activo = false;
+                    c.vida -= p.dano;
+                    crearExplosion3D(p.x, p.z, 0xffd54f, 5);
+                }
+            }
+            if (c.vida <= 0) {
+                grupoMundoCombate.remove(c.mesh);
+                condorFugaz = null;
+                sonarEspecial('rareza_captura');
+                crearExplosion3D(c.x, c.z, 0xffd54f, 30);
+                crearOndaExpansiva3D(c.x, c.z, 0xffd54f, 16);
+                for (let k = 0; k < 6; k++) generarSuministro3D(c.x + (Math.random() - 0.5) * 6, c.z + (Math.random() - 0.5) * 4, 'monedas');
+                estadoJuego.monedasPartida += 300;
+                estadoJuego.cargaPoder = 100;
+                estadoJuego.puntos += 5000;
+                registrarRareza('RAREZA_CONDOR_FUGAZ_CAZADO');
+                avisoCombate('¡Cazaste al Cóndor Fugaz! +300 monedas y superpoder al máximo', 'exito', 3.2);
+                actualizarHudDOM();
+            } else if (Math.abs(c.x) > 34) {
+                grupoMundoCombate.remove(c.mesh);
+                condorFugaz = null;
+                avisoCombate('El Cóndor Fugaz escapó…', 'info', 2);
+            }
+        }
+        // Núcleo prismático: el color del suministro recorre el arcoíris
+        suministros.forEach(s => {
+            if (s.tipo !== 'prisma' || !s.mesh) return;
+            s.mesh.rotation.y += dt * 3;
+            const h = (elapsed * 0.6 + s.x * 0.05) % 1;
+            s.mesh.traverse(o => { if (o.isMesh && o.material && o.material.color && o.material.userData.prisma) { o.material.color.setHSL(h, 1, 0.6); if (o.material.emissive) o.material.emissive.setHSL(h, 1, 0.45); } });
+        });
     }
 
     // Explosión en capas: destello central + bola de fuego + chispas balísticas + humo que se expande y queda atrás
@@ -3122,8 +3847,11 @@ window.Motor3D = (function () {
     function generarSuministro3D(x = null, z = null, tipoForzado = null, vxForzado = null, vzForzado = null) {
         asegurarRecursosCompartidos3D();
         const tipos = ['vida', 'escudo', 'energia', 'monedas', 'fuego'];
-        const tipo = tipoForzado || tipos[Math.floor(Math.random() * tipos.length)];
+        let tipo = tipoForzado || tipos[Math.floor(Math.random() * tipos.length)];
+        // Rareza: muy de vez en cuando aparece un Núcleo Prismático (solo campaña y batalla libre)
+        if (!tipoForzado && (estadoJuego.modalidad === 'CampanaCasual' || estadoJuego.modalidad === 'BatallaLibre') && Math.random() < 0.04) tipo = 'prisma';
         const colores = {
+            prisma: 0xffffff,
             vida: 0x00e676,
             escudo: 0x00e5ff,
             energia: 0xd500f9,
@@ -3157,6 +3885,21 @@ window.Motor3D = (function () {
             const itemInst = cacheModelosGLTF['ITEM_REPARACION'].clone(true);
             itemInst.scale.set(0.75, 0.75, 0.75);
             grupoItem.add(itemInst);
+        } else if (tipo === 'prisma') {
+            const matPrisma = new THREE.MeshStandardMaterial({ color: 0xff4fd8, emissive: 0x8a2be2, emissiveIntensity: 0.9, metalness: 0.7, roughness: 0.15 });
+            matPrisma.userData.prisma = true;
+            const cristal = new THREE.Mesh(recursosCompartidos3D.geomOctaedroItem, matPrisma);
+            cristal.scale.setScalar(1.35);
+            grupoItem.add(cristal);
+            [0, 1, 2].forEach(k => {
+                const aro = new THREE.Mesh(recursosCompartidos3D.geomToroItem, recursosCompartidos3D.matBlancoPuro);
+                aro.rotation.set(Math.PI / 2 + k * 0.9, k * 0.6, 0);
+                aro.scale.setScalar(1.1 + k * 0.12);
+                grupoItem.add(aro);
+            });
+            registrarRareza('RAREZA_NUCLEO_PRISMATICO');
+            sonarEspecial('rareza');
+            avisoCombate('¡Un Núcleo Prismático! Recógelo', 'exito', 2.6);
         } else {
             if (!recursosCompartidos3D.cacheMaterialesItem[tipo]) {
                 recursosCompartidos3D.cacheMaterialesItem[tipo] = new THREE.MeshStandardMaterial({
@@ -3199,7 +3942,7 @@ window.Motor3D = (function () {
 
     function ajustarResolucionDinamica(dtCrudo) {
         const r = resolucionDinamica;
-        if (!estadoJuego.enCurso || estadoJuego.pausado || dtCrudo <= 0 || dtCrudo > 0.25) return;
+        if ((!estadoJuego.enCurso && modoEscena !== 'ARENA') || estadoJuego.pausado || dtCrudo <= 0 || dtCrudo > 0.25) return;
         r.reloj += dtCrudo;
         r.desdeCambio += dtCrudo;
         r.promedio += (dtCrudo - r.promedio) * 0.05;
@@ -3243,6 +3986,11 @@ window.Motor3D = (function () {
             const enVuelo = estadoJuego.enCurso && !estadoJuego.pausado && !estadoJuego.terminado;
             const factorVel = jugador.velocidadBase > 0 ? Math.min(1.4, Math.hypot(jugador.vx, jugador.vz) / jugador.velocidadBase) : 0;
             actualizarMotorAudio(enVuelo, factorVel, jugador.tiempoManiobra > 0);
+        } else if (modoEscena === 'ARENA') {
+            leerMando();
+            procesarBotonesMandoArena();
+            window.Arena3D.actualizar(dtReal, elapsed);
+            ajustarResolucionDinamica(dtCrudo);
         }
 
         if (!enCalentamiento) renderer.render(scene, camera);
@@ -3398,6 +4146,7 @@ window.Motor3D = (function () {
             return;
         }
 
+        avanzarRelojRed();
         const prevSegundo = Math.floor(estadoJuego.tiempoMision || 0);
         const prevDecima = Math.floor((estadoJuego.tiempoMision || 0) * 10);
         estadoJuego.tiempoMision = (estadoJuego.tiempoMision || 0) + dt;
@@ -3453,6 +4202,7 @@ window.Motor3D = (function () {
             }
         }
         if (jugador.cooldownDisparo > 0) jugador.cooldownDisparo -= dt;
+        actualizarPoderesClasicos(dt, elapsed);
 
         // Actualizar chips de potenciadores cada décima de segundo
         if (nuevaDecima !== prevDecima) {
@@ -3563,7 +4313,7 @@ window.Motor3D = (function () {
 
             // Estelas de condensación en las puntas de ala: más intensas al virar fuerte o al hacer el tonel
             if (jugador.estelas) {
-                const envergadura = jugador.modeloId === 'NAVE_B2' ? 2.6 : 1.85;
+                const envergadura = (jugador.modeloId === 'NAVE_B2' || jugador.modeloId === 'NAVE_VALKIRIA') ? 2.6 : 1.85;
                 const cosR = Math.cos(jugador.mesh.rotation.z);
                 const sinR = Math.sin(jugador.mesh.rotation.z);
                 const intensidadEstela = Math.min(1, 0.28 + Math.abs(latNorm) * 0.6 + (jugador.tiempoManiobra > 0 ? 0.6 : 0));
@@ -3583,6 +4333,7 @@ window.Motor3D = (function () {
 
             // Transmisión continua de telemetría de red a 20Hz (50ms) en combates multijugador
             const esPartidaRed = estadoJuego.modalidad && estadoJuego.modalidad.startsWith('Multijugador_');
+            if (esPartidaRed && estadoJuego.enCurso && estadoJuego.espectador) latidoEspectador(dt);
             if (esPartidaRed && estadoJuego.enCurso && !estadoJuego.pausado && !estadoJuego.espectador) {
                 tiempoUltimoEnvioRed += dt;
                 if (tiempoUltimoEnvioRed >= 0.05) {
@@ -3693,7 +4444,7 @@ window.Motor3D = (function () {
                     aplicarDestelloImpacto(en.mesh, en.tiempoDestello / 0.09);
                 }
                 // Sin señal del rival durante varios segundos: se da por abandonada la partida
-                if (en.vida > 0 && en.ultimoPaquete && performance.now() - en.ultimoPaquete > PVP.segundosSinSenal * 1000) {
+                if (en.vida > 0 && en.ultimoPaquete && relojRed - en.ultimoPaquete > PVP.segundosSinSenal) {
                     en.vida = 0;
                     en.derribadoPorCompanero = true;
                     estadoJuego.motivoFin = 'ABANDONO_RIVAL';
@@ -3839,7 +4590,7 @@ window.Motor3D = (function () {
                         en.cooldown = (en.esJefe
                             ? Math.max(0.85, 1.55 - estadoJuego.nivel * 0.09)
                             : (1.75 + Math.random() * 1.25)) * cadencia;
-                        dispararEnemigo3D(en);
+                        dispararEnemigoConSenuelo(en);
                     }
                 }
 
@@ -3918,13 +4669,12 @@ window.Motor3D = (function () {
                 if (en.idRed && remotosRed[en.idRed]) {
                     delete remotosRed[en.idRed];
                 }
+                if (en.esRivalMultijugador && en.nombre) estadoJuego.rivalesCaidos.add(en.nombre);
                 actualizarHudDOM();
 
-                if (estadoJuego.modalidad === 'Multijugador_1v1' || estadoJuego.modalidad === 'Multijugador_2v2') {
-                    if (enemigos.length === 0) {
-                        finalizarMision(true);
-                        return;
-                    }
+                if (esModoPvP() && enemigos.length === 0 && todosLosRivalesCaidos()) {
+                    finalizarMision(true);
+                    return;
                 }
             }
         }
@@ -3974,7 +4724,7 @@ window.Motor3D = (function () {
                             estadoJuego.combo++;
                             if (estadoJuego.combo > estadoJuego.comboMax) estadoJuego.comboMax = estadoJuego.combo;
                         }
-                        estadoJuego.cargaPoder = Math.min(100, estadoJuego.cargaPoder + 5);
+                        sumarCargaPoder(5);
                         estadoJuego.puntos += 25 * estadoJuego.combo;
                         crearExplosion3D(p.x, p.z, 0x00e5ff, 6);
                         impacto = true;
@@ -4054,7 +4804,7 @@ window.Motor3D = (function () {
                     // Esquiva en tonel: el proyectil atraviesa la estela; roce premiado con carga de poder
                     if (!p.rozado) {
                         p.rozado = true;
-                        estadoJuego.cargaPoder = Math.min(100, estadoJuego.cargaPoder + 4);
+                        sumarCargaPoder(4);
                         estadoJuego.puntos += 15;
                         emitirParticula(false, p.x, 0.5, p.z, 0, 0, 0, 0.18, 0.4, 1.4, 0xffffff, 0.7, 0, 0);
                     }
@@ -4177,6 +4927,15 @@ window.Motor3D = (function () {
                         });
                     }
                 } else if (al.esRemotoNet) {
+                    // Compañero sin señal: se da por perdido (antes quedaba "vivo" para siempre y, al caer
+                    // tú, entrabas en modo espectador de una partida que no terminaba nunca)
+                    if (al.ultimoPaquete && relojRed - al.ultimoPaquete > PVP.segundosSinSenal) {
+                        grupoMundoCombate.remove(al.mesh);
+                        delete remotosRed[rKey];
+                        avisoCombate(`Se perdió la conexión con ${al.nombre}`, 'peligro');
+                        comprobarDerrotaEquipo();
+                        continue;
+                    }
                     al.x += (al.xMeta - al.x) * Math.min(1.0, dt * 18.0);
                     al.z += (al.zMeta - al.z) * Math.min(1.0, dt * 18.0);
                     al.mesh.position.set(al.x, 0.0, al.z);
@@ -4429,6 +5188,38 @@ window.Motor3D = (function () {
         });
     }
 
+    // Victoria por equipos: todos los rivales de la sala deben haber caído o abandonado
+    function todosLosRivalesCaidos() {
+        const esperados = estadoJuego.rivalesEsperados || [];
+        return esperados.every(n => estadoJuego.rivalesCaidos.has(n));
+    }
+
+    // Un rival que nunca llegó a conectarse en 12 s se da por ausente (si no, la partida no acabaría)
+    function comprobarRivalesAusentes() {
+        if ((estadoJuego.tiempoMision || 0) < 12) return;
+        (estadoJuego.rivalesEsperados || []).forEach(n => {
+            if (estadoJuego.rivalesCaidos.has(n)) return;
+            const visto = enemigos.some(e => e.nombre === n) || Object.keys(remotosRed).some(k => remotosRed[k].nombre === n);
+            if (!visto) {
+                estadoJuego.rivalesCaidos.add(n);
+                estadoJuego.motivoFin = estadoJuego.motivoFin || 'ABANDONO_RIVAL';
+                avisoCombate(`${n} no llegó a conectarse`, 'aviso');
+            }
+        });
+        if (estadoJuego.rivalesAparecidos === false && (estadoJuego.rivalesEsperados || []).length > 0 && todosLosRivalesCaidos()) {
+            estadoJuego.rivalesAparecidos = true;
+        }
+    }
+
+    // Latido del piloto derribado: mantiene viva su conexión con el anfitrión (que daba por
+    // desconectado a quien callaba 8 s) y repite el aviso de derribo por si el primero se perdió (UDP)
+    function latidoEspectador(dt) {
+        estadoJuego.tiempoLatidoEspectador = (estadoJuego.tiempoLatidoEspectador || 0) - dt;
+        if (estadoJuego.tiempoLatidoEspectador > 0) return;
+        estadoJuego.tiempoLatidoEspectador = 0.5;
+        enviarRed('espectadorRed', { objetivo: estadoJuego.ultimoAtacante || '' });
+    }
+
     // Impacto de otro piloto: daño reducido de PvP, sin modificador de dificultad (igual para ambos)
     function recibirDanoPiloto(dano, atacante) {
         if (estadoJuego.espectador || jugadorIntangible()) return;
@@ -4479,6 +5270,7 @@ window.Motor3D = (function () {
 
     function recibirDanoJugador(dano, motivoDerrota = null, sinDificultad = false) {
         if (estadoJuego.espectador) return;
+        jugador.tiempoSinDano = 0;
         dano = Math.max(1, Math.round(dano * (sinDificultad ? 1 : modDificultad().dano)));
         estadoJuego.combo = 1;
         agregarTrauma(Math.min(0.6, 0.22 + dano / 120));
@@ -4551,6 +5343,16 @@ window.Motor3D = (function () {
             estadoJuego.monedasPartida += 50;
             crearOndaExpansiva3D(jugador.x, jugador.z, 0xffd54f, 8);
             if (window.InterfazJuego) window.InterfazJuego.mostrarToast('+50 monedas');
+        } else if (tipo === 'prisma') {
+            sonarEspecial('rareza_captura');
+            estadoJuego.cargaPoder = 100;
+            estadoJuego.monedasPartida += 120;
+            jugador.vida = Math.min(jugador.vidaMax, jugador.vida + 30);
+            jugador.escudo = jugador.escudoMax;
+            estadoJuego.tiempoEfectoReparacion = 1.4;
+            estadoJuego.colorEfectoReparacion = 0xff4fd8;
+            crearOndaExpansiva3D(jugador.x, jugador.z, 0xff4fd8, 14);
+            avisoCombate('Núcleo Prismático: superpoder, escudo y +120 monedas', 'exito', 2.6);
         } else if (tipo === 'fuego') {
             sonarEfecto('item_fuego');
             estadoJuego.duracionMaxPoderActivo = 5.0;
@@ -4566,7 +5368,14 @@ window.Motor3D = (function () {
     function verificarProgresoMision(dt = 0.016) {
         // Duelo: no hay victoria posible hasta que aparezca algún rival (humano o IA)
         const esDuelo = estadoJuego.modalidad === 'Multijugador_1v1' || estadoJuego.modalidad === 'Multijugador_2v2';
-        if (esDuelo && !estadoJuego.rivalesAparecidos) return;
+        if (esDuelo && !estadoJuego.rivalesAparecidos) {
+            comprobarRivalesAusentes();
+            return;
+        }
+        if (esDuelo) {
+            comprobarRivalesAusentes();
+            if (!todosLosRivalesCaidos()) return;
+        }
         if (enemigos.length > 0 || estadoJuego.refuerzosPendientes > 0) {
             estadoJuego.temporizadorTransicionOleada = CONFIG_MOTOR.TIEMPO_TRANSICION_OLEADA_SEG;
             return;
@@ -4648,7 +5457,9 @@ window.Motor3D = (function () {
                 tiempoMisionSegundos: Math.round(estadoJuego.tiempoMision || 0),
                 motivoFin: estadoJuego.motivoFin,
                 atacante: estadoJuego.ultimoAtacante || '',
-                fueEspectador: !!estadoJuego.espectador
+                fueEspectador: !!estadoJuego.espectador,
+                rarezas: rarezasPartida.slice(),
+                cargasMaximas
             });
         }
     }
@@ -4696,7 +5507,7 @@ window.Motor3D = (function () {
 
         elPoderFill.style.width = Math.round(estadoJuego.cargaPoder) + '%';
         const poderListo = estadoJuego.cargaPoder >= 100;
-        elPoderTxt.textContent = poderListo ? 'Superpoder listo' : `Superpoder ${Math.round(estadoJuego.cargaPoder)}%`;
+        elPoderTxt.textContent = poderListo ? (PC && PC.esCargable(poderEquipadoActual()) ? 'Listo · mantén para cargar' : 'Superpoder listo') : `Superpoder ${Math.round(estadoJuego.cargaPoder)}%`;
         const elCajaPoder = document.getElementById('hud-caja-superpoder');
         if (elCajaPoder) elCajaPoder.classList.toggle('listo', poderListo);
 
@@ -4709,7 +5520,7 @@ window.Motor3D = (function () {
                 1: 'Pilota con W A S D o las flechas.',
                 2: 'Dispara con Espacio o clic izquierdo (5 veces).',
                 3: 'Vuela hacia el cristal brillante para recoger el suministro.',
-                4: 'Tu superpoder está cargado: actívalo con Q o clic derecho.',
+                4: (PC && PC.esCargable(poderEquipadoActual())) ? 'Tu superpoder está listo: MANTÉN Q para cargarlo y suéltalo para lanzarlo.' : 'Tu superpoder está cargado: actívalo con Q o clic derecho.',
                 5: 'Derriba las naves de prueba. Consejo: Shift hace un tonel que esquiva los disparos.'
             };
             elBannerTut.textContent = mensajesTut[estadoJuego.pasoTutorial] || '';
@@ -4742,6 +5553,15 @@ window.Motor3D = (function () {
     function configurarEventosEntrada() {
         window.addEventListener('keydown', e => {
             teclas[e.code] = true;
+            if (modoEscena === 'ARENA') {
+                // Mundo 3D: Q/E son alabeo (continuo), F tonel, R superpoder, Tab marcador, Esc menú
+                if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
+                if (e.code === 'Tab') { window.Arena3D.alPulsarTecla('Tab', true); return; }
+                if (e.repeat) return;
+                if (e.code === 'Escape' || e.code === 'KeyP') { alternarPausa(); return; }
+                window.Arena3D.alPulsarTecla(e.code, true);
+                return;
+            }
             if (e.repeat) return;
             if (e.code === 'KeyQ' || e.code === 'KeyE') {
                 activarSuperpoderJugador();
@@ -4760,12 +5580,16 @@ window.Motor3D = (function () {
 
         window.addEventListener('keyup', e => {
             teclas[e.code] = false;
+            if (modoEscena === 'ARENA') { window.Arena3D.alPulsarTecla(e.code, false); return; }
+            if (e.code === 'KeyQ' || e.code === 'KeyE') soltarSuperpoderJugador();
         });
 
         // Pausa automática al perder el foco (Alt+Tab, minimizar): estándar de juegos comerciales
         const pausarPorFoco = () => {
             Object.keys(teclas).forEach(k => { teclas[k] = false; });
             ratonDisparando = false;
+            // Una carga a medias se lanza al perder el foco (no queda "pegada")
+            if (modoEscena === 'ARENA') window.Arena3D.alPulsarTecla('KeyR', false); else soltarSuperpoderJugador();
             // En red no se abre el menú solo: la partida es compartida y el avión quedaría bloqueado
             if (modoEscena === 'COMBATE' && estadoJuego.enCurso && !estadoJuego.pausado && !estadoJuego.terminado && !esModoRed()) {
                 alternarPausa();
@@ -4780,6 +5604,13 @@ window.Motor3D = (function () {
         });
 
         window.addEventListener('mousedown', e => {
+            if (modoEscena === 'ARENA') {
+                if (e.target && e.target.tagName === 'CANVAS') {
+                    if (e.button === 0) ratonDisparando = true;
+                    if (e.button === 2) window.Arena3D.activarSuperpoder();
+                }
+                return;
+            }
             if (modoEscena !== 'COMBATE' || estadoJuego.pausado || estadoJuego.terminado) return;
             if (e.target && e.target.tagName === 'CANVAS') {
                 if (e.button === 0) ratonDisparando = true;
@@ -4787,11 +5618,27 @@ window.Motor3D = (function () {
             }
         });
 
-        window.addEventListener('mouseup', () => {
+        window.addEventListener('mouseup', e => {
             ratonDisparando = false;
+            if (e.button === 2) {
+                if (modoEscena === 'ARENA') window.Arena3D.alPulsarTecla('KeyR', false);
+                else soltarSuperpoderJugador();
+            }
         });
 
         window.addEventListener('contextmenu', e => e.preventDefault());
+    }
+
+    const mandoPrevioArena = { poder: false, maniobra: false, pausa: false, tabla: false };
+    function procesarBotonesMandoArena() {
+        if (!mando.conectado) return;
+        if (mando.poderArena && !mandoPrevioArena.poder) window.Arena3D.activarSuperpoder();
+        if (!mando.poderArena && mandoPrevioArena.poder) window.Arena3D.alPulsarTecla('KeyR', false);
+        if (mando.maniobraArena && !mandoPrevioArena.maniobra) window.Arena3D.tonel();
+        if (mando.pausa && !mandoPrevioArena.pausa) window.Arena3D.alternarMenu();
+        mandoPrevioArena.poder = mando.poderArena;
+        mandoPrevioArena.maniobra = mando.maniobraArena;
+        mandoPrevioArena.pausa = mando.pausa;
     }
 
     // Botones del mando con detección de flanco (una acción por pulsación)
@@ -4801,6 +5648,7 @@ window.Motor3D = (function () {
             return;
         }
         if (mando.poder && !mandoPrevio.poder) activarSuperpoderJugador();
+        if (!mando.poder && mandoPrevio.poder) soltarSuperpoderJugador();
         if (mando.maniobra && !mandoPrevio.maniobra) ejecutarManiobraEvasiva();
         if (mando.pausa && !mandoPrevio.pausa && !estadoJuego.terminado) alternarPausa();
         mandoPrevio.poder = mando.poder;
@@ -4809,6 +5657,10 @@ window.Motor3D = (function () {
     }
 
     function alternarPausa() {
+        if (modoEscena === 'ARENA') {
+            window.Arena3D.alternarMenu();
+            return;
+        }
         if (esModoRed() && modoEscena === 'COMBATE') {
             // La partida es compartida: el menú se abre sin detener la simulación
             if (estadoJuego.terminado) return;
@@ -4830,6 +5682,10 @@ window.Motor3D = (function () {
     }
 
     function sincronizarRed(paquetes, modalidad) {
+        if (modoEscena === 'ARENA') {
+            if (paquetes && paquetes.length) window.Arena3D.sincronizarRed(paquetes);
+            return;
+        }
         if (!paquetes || !paquetes.length || !estadoJuego.enCurso) return;
         const nombreLocal = (window.InterfazJuego && window.InterfazJuego.obtenerNombrePiloto) ? window.InterfazJuego.obtenerNombrePiloto() : '';
         const modActual = modalidad || estadoJuego.modalidad || 'Multijugador_1v1';
@@ -4866,7 +5722,21 @@ window.Motor3D = (function () {
             const posZ = esRival ? (-p.z - 26.0) : p.z;
 
             let rem = remotosRed[p.id];
+            // Latido nativo (ventana minimizada o juego atascado): sigue conectado, no ha abandonado
+            if (p.tipo === 'ALIVE') { if (rem) rem.ultimoPaquete = relojRed || 0.001; continue; }
+            // Latido de un piloto derribado: si aún lo vemos en el aire, su aviso de derribo se perdió
+            if (p.tipo === 'SPEC') {
+                if (!rem || !(rem.vida > 0)) continue;
+                p.tipo = 'DOWN';
+            }
+            if (p.tipo === 'SCORE' || p.tipo === 'END') continue;
             if (p.tipo === 'DISCONNECT' || p.tipo === 'DOWN') {
+                if (!rem && p.piloto && (estadoJuego.rivalesEsperados || []).includes(p.piloto)) {
+                    // Rival que cayó o salió antes de que llegara su primer paquete de vuelo
+                    estadoJuego.rivalesCaidos.add(p.piloto);
+                    if (p.tipo === 'DISCONNECT') estadoJuego.motivoFin = 'ABANDONO_RIVAL';
+                    if (!estadoJuego.rivalesAparecidos && todosLosRivalesCaidos()) estadoJuego.rivalesAparecidos = true;
+                }
                 if (rem && rem.vida > 0) {
                     const abandono = p.tipo === 'DISCONNECT';
                     rem.vida = 0;
@@ -4928,7 +5798,7 @@ window.Motor3D = (function () {
                 // La salud llega en % del total; nunca baja a 0 aquí (solo DOWN derriba)
                 if (typeof p.vida === 'number' && rem.vida > 0) rem.vida = Math.max(1, Math.min(100, p.vida));
             }
-            rem.ultimoPaquete = performance.now();
+            rem.ultimoPaquete = relojRed || 0.001;
             rem.ping = p.ping || 0;
 
             // Tonel del piloto remoto (se refleja la dirección si es rival)
@@ -4942,8 +5812,10 @@ window.Motor3D = (function () {
             if (p.disparo || p.tipo === 'FIRE') {
                 // Misma ráfaga que ve su dueño: 2 láseres, 3 en el B-2 o abanico triple con fuego triple
                 const rafaga = p.dano | 0;
+                const eventoPoder = PC ? PC.decodificarEvento(rafaga) : null;
+                if (eventoPoder) { mostrarPoderRemotoClasico(rem, eventoPoder, esRival); continue; }
                 const abanico = rafaga >= 10;
-                const cantidad = (rafaga % 10) || (rem.modeloId === 'NAVE_B2' ? 3 : 2);
+                const cantidad = (rafaga % 10) || ((PERFILES_VUELO[rem.modeloId] || {}).laseres === 3 ? 3 : 2);
                 const separaciones = cantidad === 3 ? [-1.1, 0, 1.1] : [-0.85, 0.85];
                 const sentido = esRival ? 1 : -1;
                 const color = esRival ? colorAmenazaActual() : colorDisparoAmistoso(p.color || 0x3ddc97);
@@ -4975,7 +5847,7 @@ window.Motor3D = (function () {
         iniciarPartida3D,
         sincronizarRed,
         desplegarMeteoro3D,
-        activarSuperpoderJugador,
+        activarSuperpoderJugador: () => (modoEscena === 'ARENA' ? window.Arena3D.activarSuperpoder() : activarSuperpoderJugador()),
         alternarPausa,
         sonarEfecto,
         configurarPreferencias: function (volEfectos, silenciado, controlRaton, extras) {
@@ -4992,13 +5864,35 @@ window.Motor3D = (function () {
             }
             if (audioSilenciado) actualizarMotorAudio(false, 0, false);
         },
-        ejecutarManiobraEvasiva,
+        ejecutarManiobraEvasiva: () => (modoEscena === 'ARENA' ? window.Arena3D.tonel() : ejecutarManiobraEvasiva()),
+        modoEscena: () => modoEscena,
         obtenerAvionLocal: () => ({ nave: jugador.modeloId, color: jugador.colorSkin }),
         diagnosticoRed: () => ({
             remotos: Object.keys(remotosRed).map(k => ({ nombre: remotosRed[k].nombre, nave: remotosRed[k].modeloId, rival: !!remotosRed[k].esRival, enTonel: remotosRed[k].tiempoManiobra > 0, giro: remotosRed[k].mesh ? +remotosRed[k].mesh.rotation.z.toFixed(2) : 0 })),
             disparosRemotos: proyectiles.filter(p => p.esVisual).length
         }),
         obtenerVidaJugador: () => ({ vida: Math.round(jugador.vida), escudo: Math.round(jugador.escudo) }),
+        // Pruebas automáticas de los poderes cargables y las rarezas (modo clásico)
+        _pruebasPoderes: {
+            cargar: () => { estadoJuego.cargaPoder = 100; },
+            estado: () => ({
+                cargaPoder: Math.round(estadoJuego.cargaPoder), carga: cargaClasica ? +cargaClasica.nivel.toFixed(2) : null,
+                efectos: efectosPoder.map(e => e.tipo), senuelo: !!senueloClasico, invulnerable: +estadoJuego.tiempoInvulnerable.toFixed(2),
+                jugador: { x: +jugador.x.toFixed(1), z: +jugador.z.toFixed(1), escudo: Math.round(jugador.escudo), escudoMax: jugador.escudoMax, nave: jugador.modeloId },
+                enemigos: enemigos.filter(e => !e.esRemotoNet).map(e => ({ id: e.id, vida: Math.round(e.vida), x: +e.x.toFixed(1), z: +e.z.toFixed(1) })),
+                condor: condorFugaz ? { x: +condorFugaz.x.toFixed(1), z: +condorFugaz.z.toFixed(1), vida: condorFugaz.vida } : null,
+                rarezas: rarezasPartida.slice(), monedasPartida: estadoJuego.monedasPartida, suministros: suministros.map(s => s.tipo), cargasMaximas
+            }),
+            forzarCondor: () => { condorFugazIntentado = false; estadoJuego.tiempoMision = Math.max(30, estadoJuego.tiempoMision || 0); const r = Math.random; Math.random = () => 0; try { actualizarRarezasClasicas(0.016, 0); } finally { Math.random = r; } },
+            forzarPrisma: (x = 0, z = -6) => generarSuministro3D(x, z, 'prisma', 0, 0),
+            danarCondor: (d) => { if (condorFugaz) condorFugaz.vida -= d; },
+            danarJugador: (d) => recibirDanoJugador(d, null, true),
+            invulnerable: (s) => { estadoJuego.tiempoInvulnerable = s; estadoJuego.duracionMaxInvulnerable = s; },
+            avanzar: (segundos, paso = 1 / 60) => {
+                let t = clock.getElapsedTime();
+                for (let s = 0; s < segundos && estadoJuego.enCurso; s += paso) { t += paso; actualizarEscenaCombate(paso, t); }
+            }
+        },
         precargarJuego,
         reintentarMision: function (desdeCheckpoint) {
             if (!desdeCheckpoint) estadoJuego.checkpointJefe = false;

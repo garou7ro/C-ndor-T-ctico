@@ -7,7 +7,7 @@
 //   - JHON ALEX HUARACALLO SUCARI
 //   - HECTOR CARLOS TORRES FLORES
 // INSTITUCION: UNIVERSIDAD NACIONAL DE JULIACA (UNAJ)
-// VERSION: 5.1.2
+// VERSION: 5.3.0
 // ==============================================================================
 
 using System;

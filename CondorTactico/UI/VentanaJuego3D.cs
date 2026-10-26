@@ -7,7 +7,7 @@
 //   - JHON ALEX HUARACALLO SUCARI
 //   - HECTOR CARLOS TORRES FLORES
 // INSTITUCION: UNIVERSIDAD NACIONAL DE JULIACA (UNAJ)
-// VERSION: 5.1.0
+// VERSION: 5.3.0
 // ==============================================================================
 
 using System;
@@ -17,6 +17,7 @@ using System.IO;
 using System.Text;
 using System.Text.Json;
 using System.Windows.Forms;
+using CondorTactico.Datos;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
@@ -24,14 +25,17 @@ namespace CondorTactico.UI
 {
     /// <summary>
     /// Ventana nativa acelerada por GPU (WebView2 + Three.js WebGL 2.0) que aloja
-    /// la interfaz moderna 3D y la conecta en tiempo real con la persistencia JSON
-    /// (GestorEstadoGlobal) y el motor multijugador UDP (GestorRedClienteServidor).
+    /// la interfaz moderna 3D y la conecta en tiempo real con la base de datos SQLite
+    /// (ControladorDatosJuego: cuentas, progreso, compras, MMR) y el motor multijugador
+    /// UDP (GestorRedClienteServidor).
     /// </summary>
     public sealed class VentanaJuego3D : Form
     {
         private readonly WebView2 _vista3D = new WebView2();
-        private readonly GestorRedClienteServidor _gestorRed = new GestorRedClienteServidor();
-        private readonly System.Windows.Forms.Timer _timerRed = new System.Windows.Forms.Timer { Interval = 80 };
+        // 40 ms: en el mundo 3D los aviones remotos se ven más fluidos (el envío se omite si no hay nada nuevo)
+        private readonly System.Windows.Forms.Timer _timerRed = new System.Windows.Forms.Timer { Interval = 40 };
+        private readonly ControladorDatosJuego _datos = new ControladorDatosJuego();
+        private readonly PuenteRedJuego _red;
 
         // Diagnóstico de arranque: tiempos de cada fase (desde que Windows lanza el proceso) y GPU usada
         private readonly StringBuilder _registroArranque = new StringBuilder();
@@ -39,14 +43,9 @@ namespace CondorTactico.UI
         private SelectorGpuAltoRendimiento.AdaptadorGpu? _gpuDedicada;
         private int _totalGpus;
 
-        // Caché del estado de red: evita enumerar las interfaces de Windows y reenviar JSON idéntico cada 80 ms
-        private string _ipLocalCache = "127.0.0.1";
-        private long _ticksIpLocal;
-        private string _firmaRedEnviada = "";
-        private long _ticksUltimoEnvioRed;
-
         public VentanaJuego3D()
         {
+            _red = new PuenteRedJuego(() => _datos.NombrePiloto);
             try { File.Delete(_rutaDiagnostico + ".parcial"); } catch { }
             MarcarArranque("Constructor de ventana");
             ConfigurarVentana();
@@ -328,161 +327,31 @@ namespace CondorTactico.UI
 
                 string accion = propAccion.GetString() ?? "";
 
+                // 1. Cuentas, progreso, tienda e historial: base de datos
+                var respuestas = _datos.Procesar(accion, root);
+                if (respuestas != null)
+                {
+                    foreach (var r in respuestas) PublicarJson(r);
+                    if (accion == "solicitarEstadoInicial")
+                    {
+                        _red.ForzarProximoEnvio();
+                        EnviarActualizacionRedAlMotor3D();
+                    }
+                    return;
+                }
+
+                // 2. Multijugador: salas, presencia, combate y marcador (Networking/PuenteRedJuego.cs)
+                if (_red.Procesar(accion, root, out bool enviarYa))
+                {
+                    if (enviarYa) EnviarActualizacionRedAlMotor3D();
+                    return;
+                }
+
+                // 3. Ventana
                 switch (accion)
                 {
-                    case "solicitarEstadoInicial":
-                        EnviarEstadoInicialAlMotor3D();
-                        break;
-
-                    case "guardarEstado":
-                        SincronizarEstadoDesdeMotor3D(root);
-                        break;
-
                     case "diagnosticoArranque":
                         GuardarDiagnosticoArranque(root);
-                        break;
-
-                    case "iniciarSalaRed":
-                        {
-                            string ipLocal = CodificadorSalaTactica.ObtenerIpLocalActiva();
-                            if (root.TryGetProperty("modalidad", out JsonElement propMod))
-                            {
-                                string sMod = propMod.GetString() ?? "";
-                                if (Enum.TryParse<ModalidadPartida>(sMod, out var parsedMod))
-                                {
-                                    _gestorRed.ModalidadMultijugador = parsedMod;
-                                }
-                            }
-                            if (root.TryGetProperty("equipo", out JsonElement propEq))
-                            {
-                                _gestorRed.EquipoLocal = propEq.GetInt32();
-                            }
-                            else
-                            {
-                                _gestorRed.EquipoLocal = 1;
-                            }
-                            if (root.TryGetProperty("nombreSala", out JsonElement propNomSala))
-                            {
-                                _gestorRed.NombreSala = propNomSala.GetString() ?? "";
-                            }
-                            else
-                            {
-                                _gestorRed.NombreSala = "";
-                            }
-                            if (root.TryGetProperty("password", out JsonElement propPass))
-                            {
-                                _gestorRed.PasswordSala = propPass.GetString() ?? "";
-                            }
-                            else
-                            {
-                                _gestorRed.PasswordSala = "";
-                            }
-                            _gestorRed.IdPilotoLocal = GestorEstadoGlobal.Perfil.NombrePiloto;
-                            _gestorRed.IniciarArquitectura(ModoRedJuego.Servidor_Host_Online, ipLocal, 15050);
-                            _ticksUltimoEnvioRed = 0;
-                            EnviarActualizacionRedAlMotor3D();
-                        }
-                        break;
-
-                    case "unirseConCodigo":
-                        if (root.TryGetProperty("codigo", out JsonElement propCod))
-                        {
-                            string codigo = propCod.GetString() ?? "";
-                            string passIngresada = root.TryGetProperty("password", out JsonElement pPass) ? (pPass.GetString() ?? "") : "";
-                            if (CodificadorSalaTactica.IntentarDecodificarCodigo(codigo, out string ipHost, out int puertoHost, out ModalidadPartida mod))
-                            {
-                                _gestorRed.ModalidadMultijugador = mod;
-                                if (root.TryGetProperty("equipo", out JsonElement propEqClient))
-                                {
-                                    _gestorRed.EquipoLocal = propEqClient.GetInt32();
-                                }
-                                else
-                                {
-                                    _gestorRed.EquipoLocal = 2;
-                                }
-                                _gestorRed.IdPilotoLocal = GestorEstadoGlobal.Perfil.NombrePiloto;
-                                _gestorRed.IniciarArquitectura(ModoRedJuego.Cliente_Remoto_Online, ipHost, puertoHost);
-                                string idPayload = string.IsNullOrWhiteSpace(passIngresada)
-                                    ? GestorEstadoGlobal.Perfil.NombrePiloto
-                                    : $"{GestorEstadoGlobal.Perfil.NombrePiloto}:::PASS={passIngresada}";
-                                EnviarControlRed("JOIN", root, idPayload);
-                                EnviarActualizacionRedAlMotor3D();
-                            }
-                        }
-                        break;
-
-                    case "marcarListoRed":
-                        EnviarControlRed(LeerBool(root, "listo") ? "READY" : "UNREADY", root);
-                        break;
-
-                    // Presencia periódica en la sala: avión, pintura, equipo y estado "listo"
-                    // Al abrir el multijugador: búsqueda de salas LAN (y permiso del firewall la primera vez)
-                    case "activarRedMultijugador":
-                        _gestorRed.ActivarDescubrimientoLan();
-                        _ticksUltimoEnvioRed = 0;
-                        EnviarActualizacionRedAlMotor3D();
-                        break;
-
-                    // Fin de partida: votar revancha o volver a la sala
-                    case "revanchaRed":
-                        EnviarControlRed(LeerBool(root, "listo") ? "REMATCH" : "NOREMATCH", root);
-                        break;
-
-                    case "presenciaRed":
-                        if (root.TryGetProperty("equipo", out JsonElement propEqPres)) _gestorRed.EquipoLocal = Math.Clamp(propEqPres.GetInt32(), 1, 2);
-                        EnviarControlRed("LOBBY", root);
-                        break;
-
-                    case "iniciarCombateMultijugador":
-                        EnviarControlRed("START", root);
-                        break;
-
-                    // Combate: impacto sobre otro piloto, derribo propio y enemigo abatido (cooperativo)
-                    case "impactoRed":
-                        EnviarControlRed("HIT", root);
-                        break;
-
-                    case "derribadoRed":
-                        EnviarControlRed("DOWN", root);
-                        break;
-
-                    case "enemigoDerribadoRed":
-                        EnviarControlRed("KILL", root);
-                        break;
-
-                    case "salirSalaRed":
-                        EnviarControlRed("DISCONNECT", root);
-                        _gestorRed.Detener();
-                        break;
-
-                    case "estadoCombateRed":
-                        {
-                            float x = root.TryGetProperty("x", out var px) ? (float)px.GetDouble() : 0f;
-                            float z = root.TryGetProperty("z", out var pz) ? (float)pz.GetDouble() : 0f;
-                            int vida = root.TryGetProperty("vida", out var pv) ? pv.GetInt32() : 100;
-                            bool disparo = root.TryGetProperty("disparo", out var pd) && pd.GetBoolean();
-
-                            var pkt = new PaqueteRedAeronave
-                            {
-                                TipoMensaje = disparo ? "FIRE" : "STATE",
-                                IdAeronave = GestorEstadoGlobal.Perfil.NombrePiloto,
-                                NombrePiloto = GestorEstadoGlobal.Perfil.NombrePiloto,
-                                Modelo = TipoAeronave.F35_Lightning_II,
-                                X = x,
-                                Y = z,
-                                Angulo = LeerEntero(root, "angulo"),   // tonel en curso: -1 / 0 / 1
-                                Vida = vida,
-                                Acelerando = true,
-                                DisparoActivo = disparo,
-                                TimestampTicks = System.Diagnostics.Stopwatch.GetTimestamp(),
-                                Equipo = _gestorRed.EquipoLocal,
-                                NaveId = LeerTexto(root, "nave", "NAVE_CONDOR_X"),
-                                ColorSkin = LeerEntero(root, "color", 0x00dcff),
-                                Listo = true,
-                                Dano = LeerEntero(root, "dano")        // ráfaga: número de láseres (+10 en abanico)
-                            };
-                            _gestorRed.TransmitirPaquete(pkt);
-                        }
                         break;
 
                     case "alternarPantallaCompleta":
@@ -490,7 +359,7 @@ namespace CondorTactico.UI
                         break;
 
                     case "salirJuego":
-                        GestorEstadoGlobal.GuardarTodo();
+                        _datos.GuardarAlSalir(root.TryGetProperty("estado", out var estSalida) ? (JsonElement?)estSalida : null);
                         Close();
                         break;
                 }
@@ -501,63 +370,10 @@ namespace CondorTactico.UI
             }
         }
 
-        private void EnviarEstadoInicialAlMotor3D()
+        private void PublicarJson(object payload)
         {
             if (_vista3D.CoreWebView2 == null) return;
-
-            PerfilJugador p = GestorEstadoGlobal.Perfil;
-            if (!p.ArticulosComprados.Contains("NAVE_CONDOR_X"))
-            {
-                p.ArticulosComprados.Add("NAVE_CONDOR_X");
-                p.AeronaveEquipadaId = "NAVE_CONDOR_X";
-                GestorEstadoGlobal.GuardarTodo();
-            }
-            string ipLocal = CodificadorSalaTactica.ObtenerIpLocalActiva();
-            string codigoSala = CodificadorSalaTactica.GenerarCodigoInvitacion(ipLocal, 15050, ModalidadPartida.Multijugador_1v1);
-
-            var payload = new
-            {
-                tipo = "sincronizarPerfil",
-                datos = new
-                {
-                    nombrePiloto = p.NombrePiloto,
-                    monedas = p.Monedas,
-                    xp = p.ExperienciaTotal,
-                    nivelMaxCampana = p.NivelMaximoCampanaDesbloqueado,
-                    aeronaveEquipada = p.AeronaveEquipadaId,
-                    skinEquipada = p.SkinEquipadaId,
-                    poderEquipado = p.PoderEquipadoId,
-                    partidas = p.PartidasJugadas,
-                    victorias = p.VictoriasTotales,
-                    bajas = p.BajasTotales,
-                    jefes = p.JefesDerrotados,
-                    comboMax = p.ComboMaximoHistorico,
-                    red = new
-                    {
-                        ipLocal,
-                        puerto = 15050,
-                        codigoSala
-                    }
-                }
-            };
-
-            _vista3D.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(payload));
-        }
-
-        private static void SincronizarEstadoDesdeMotor3D(JsonElement root)
-        {
-            if (!root.TryGetProperty("estado", out JsonElement est)) return;
-            PerfilJugador p = GestorEstadoGlobal.Perfil;
-
-            if (est.TryGetProperty("nombrePiloto", out var vNom)) p.NombrePiloto = vNom.GetString() ?? p.NombrePiloto;
-            if (est.TryGetProperty("monedas", out var vMon)) p.Monedas = vMon.GetInt32();
-            if (est.TryGetProperty("xp", out var vXp)) p.ExperienciaTotal = vXp.GetInt32();
-            if (est.TryGetProperty("nivelMaxCampana", out var vNiv)) p.NivelMaximoCampanaDesbloqueado = vNiv.GetInt32();
-            if (est.TryGetProperty("aeronaveEquipada", out var vNav)) p.AeronaveEquipadaId = vNav.GetString() ?? p.AeronaveEquipadaId;
-            if (est.TryGetProperty("skinEquipada", out var vSkin)) p.SkinEquipadaId = vSkin.GetString() ?? p.SkinEquipadaId;
-            if (est.TryGetProperty("poderEquipado", out var vPod)) p.PoderEquipadoId = vPod.GetString() ?? p.PoderEquipadoId;
-
-            GestorEstadoGlobal.GuardarTodo();
+            try { _vista3D.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(payload)); } catch { }
         }
 
         private void GuardarDiagnosticoArranque(JsonElement root)
@@ -586,126 +402,19 @@ namespace CondorTactico.UI
             }
         }
 
-        private static string LeerTexto(JsonElement root, string clave, string porDefecto = "")
-            => root.TryGetProperty(clave, out JsonElement v) && v.ValueKind == JsonValueKind.String ? (v.GetString() ?? porDefecto) : porDefecto;
-
-        private static int LeerEntero(JsonElement root, string clave, int porDefecto = 0)
-            => root.TryGetProperty(clave, out JsonElement v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : porDefecto;
-
-        private static bool LeerBool(JsonElement root, string clave)
-            => root.TryGetProperty(clave, out JsonElement v) && (v.ValueKind == JsonValueKind.True);
-
-        // Mensaje de control con el avión, la pintura y el estado del piloto local
-        private void EnviarControlRed(string tipo, JsonElement root, string idEmisor = "")
-        {
-            string piloto = GestorEstadoGlobal.Perfil.NombrePiloto;
-            _gestorRed.EnviarMensajeControl(tipo, string.IsNullOrEmpty(idEmisor) ? piloto : idEmisor, piloto, TipoAeronave.F35_Lightning_II,
-                LeerTexto(root, "nave", "NAVE_CONDOR_X"), LeerEntero(root, "color", 0x00dcff), LeerBool(root, "listo"),
-                LeerTexto(root, "objetivo"), LeerEntero(root, "dano"));
-        }
-
-        private string ObtenerIpLocalCacheada()
-        {
-            long ahora = Environment.TickCount64;
-            if (ahora - _ticksIpLocal > 5000)
-            {
-                _ipLocalCache = CodificadorSalaTactica.ObtenerIpLocalActiva();
-                _ticksIpLocal = ahora;
-            }
-            return _ipLocalCache;
-        }
-
         private void EnviarActualizacionRedAlMotor3D()
         {
             if (_vista3D.CoreWebView2 == null) return;
-            var salas = _gestorRed.ObtenerSalasLanActivas();
-            var listaSalas = new System.Collections.Generic.List<object>(salas.Count);
-            for (int i = 0; i < salas.Count; i++)
-            {
-                var s = salas[i];
-                listaSalas.Add(new
-                {
-                    codigo = s.CodigoSala,
-                    nombre = string.IsNullOrWhiteSpace(s.NombreSala) ? $"Escuadrón de {s.NombreHost}" : s.NombreSala,
-                    host = s.NombreHost,
-                    ip = s.DireccionIp,
-                    puerto = s.Puerto,
-                    modalidad = s.Modalidad.ToString(),
-                    jugadores = s.JugadoresConectados,
-                    maxJugadores = s.MaxJugadores,
-                    requierePassword = s.RequierePassword
-                });
-            }
-
-            var paquetes = new System.Collections.Generic.List<PaqueteRedAeronave>();
-            _gestorRed.ExtraerPaquetesRecibidos(paquetes);
-            var listaPkts = new System.Collections.Generic.List<object>(paquetes.Count);
-            foreach (var p in paquetes)
-            {
-                listaPkts.Add(new
-                {
-                    tipo = p.TipoMensaje,
-                    id = p.IdAeronave,
-                    piloto = p.NombrePiloto,
-                    x = p.X,
-                    z = p.Y,
-                    vida = p.Vida,
-                    disparo = p.DisparoActivo,
-                    equipo = p.Equipo,
-                    nave = p.NaveId ?? "",
-                    color = p.ColorSkin,
-                    listo = p.Listo,
-                    objetivo = p.Objetivo ?? "",
-                    dano = p.Dano,
-                    angulo = (int)Math.Round(p.Angulo),
-                    ping = p.Ping
-                });
-            }
-
-            string ipLocal = ObtenerIpLocalCacheada();
-
-            // Solo se reenvía si llegaron paquetes, si cambió el estado de las salas o como latido cada 1 s
-            var firma = new StringBuilder(ipLocal);
-            firma.Append('|').Append(_gestorRed.LatenciaRttMs < 0 ? -1 : (int)(_gestorRed.LatenciaRttMs / 5)).Append('|').Append(_gestorRed.ClientesRemotosConectados).Append('|').Append(_gestorRed.ModalidadMultijugador).Append('|').Append(_gestorRed.EquipoLocal);
-            foreach (var s in salas) firma.Append('|').Append(s.CodigoSala).Append(':').Append(s.JugadoresConectados);
-            string firmaActual = firma.ToString();
-            long ahoraTicks = Environment.TickCount64;
-            if (listaPkts.Count == 0 && firmaActual == _firmaRedEnviada && ahoraTicks - _ticksUltimoEnvioRed < 1000) return;
-            _firmaRedEnviada = firmaActual;
-            _ticksUltimoEnvioRed = ahoraTicks;
-
-            var payload = new
-            {
-                tipo = "estadoRed",
-                red = new
-                {
-                    ipLocal,
-                    puerto = _gestorRed.PuertoServidor,
-                    codigoSala = CodificadorSalaTactica.GenerarCodigoInvitacion(ipLocal, _gestorRed.PuertoServidor, _gestorRed.ModalidadMultijugador),
-                    salasLan = listaSalas,
-                    conectados = _gestorRed.ClientesRemotosConectados + 1,
-                    modalidad = _gestorRed.ModalidadMultijugador.ToString(),
-                    equipoLocal = _gestorRed.EquipoLocal,
-                    latencia = _gestorRed.LatenciaRttMs < 0 ? -1 : (int)Math.Round(_gestorRed.LatenciaRttMs),
-                    activo = _gestorRed.EstaActivo,
-                    buscando = _gestorRed.DescubrimientoActivo,
-                    paquetes = listaPkts
-                }
-            };
-
-            try
-            {
-                _vista3D.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(payload));
-            }
-            catch { }
+            var payload = _red.ConstruirEstadoRed();
+            if (payload != null) PublicarJson(payload);
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             _timerRed.Stop();
             _timerRed.Dispose();
-            _gestorRed.Dispose();
-            GestorEstadoGlobal.GuardarTodo();
+            _red.Dispose();
+            _datos.Dispose();
             base.OnFormClosing(e);
             // Liberar WebView2 de forma explícita para que sus procesos inicien el cierre sin demora
             if (!e.Cancel)

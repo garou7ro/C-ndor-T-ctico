@@ -1314,3 +1314,273 @@ input[type="range"].rango::-webkit-slider-thumb {
     .hud-intro { animation: none !important; opacity: 1; transform: translate(-50%, -50%); }
     .carga-anillo, .carga-anillo::after { animation: none !important; }
 }
+
+/* ============================================================================
+   v5.2 · CUENTAS, MEJORAS POR AVIÓN, COMPETITIVO Y MUNDO 3D ABIERTO
+   ============================================================================ */
+
+/* Cuenta de piloto (iniciar sesión / crear cuenta) */
+.cuenta { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 1.6rem; align-items: start; padding: 0.4rem 0 0.8rem; }
+.cuenta-lado { display: flex; flex-direction: column; gap: 0.8rem; text-align: center; align-items: center; padding-top: 0.6rem; }
+.cuenta-lado h2 { font-family: var(--fuente-display); font-size: 1.35rem; letter-spacing: 0.04em; }
+.cuenta-lado p { color: var(--texto-2); line-height: 1.5; max-width: 26rem; }
+.cuenta-lado .etiqueta { margin-top: 0.4rem; }
+.cuenta-lista { display: flex; flex-direction: column; gap: 0.4rem; width: 100%; max-width: 22rem; }
+.cuenta-chip {
+    display: flex; align-items: center; gap: 0.7rem; padding: 0.55rem 0.8rem; text-align: left;
+    border-radius: var(--radio-sm); background: var(--superficie-2); border: 1px solid var(--borde);
+    transition: border-color var(--rapido), background var(--rapido);
+}
+.cuenta-chip:hover { border-color: var(--acento); background: var(--superficie-3); }
+.cuenta-chip .ico-svg { width: 1.3rem; height: 1.3rem; color: var(--acento); flex: none; }
+.cuenta-chip span { display: flex; flex-direction: column; min-width: 0; }
+.cuenta-chip strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cuenta-chip small { color: var(--texto-3); font-size: 0.78rem; }
+.cuenta-formulario { display: flex; flex-direction: column; gap: 0.85rem; padding: 1.2rem; border-radius: var(--radio); background: var(--superficie-2); border: 1px solid var(--borde); }
+.cuenta-alterno { text-align: center; color: var(--texto-2); font-size: 0.9rem; }
+.cuenta-alterno button { color: var(--acento); text-decoration: underline; text-underline-offset: 3px; }
+.entrada.error { border-color: var(--peligro); box-shadow: 0 0 0 3px rgba(255, 84, 112, 0.18); }
+.casilla { display: flex; align-items: center; gap: 0.6rem; font-size: 0.9rem; color: var(--texto-2); cursor: pointer; }
+.casilla input { width: 1.05rem; height: 1.05rem; accent-color: var(--acento); }
+@media (max-width: 860px) { .cuenta { grid-template-columns: 1fr; } }
+
+/* Rango competitivo (MMR) */
+.insignia-mmr {
+    display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.12rem 0.55rem; border-radius: 999px;
+    font-size: 0.74rem; font-weight: 700; letter-spacing: 0.03em; white-space: nowrap;
+    color: var(--liga); background: color-mix(in srgb, var(--liga) 14%, transparent); border: 1px solid color-mix(in srgb, var(--liga) 45%, transparent);
+}
+.insignia-mmr .ico-svg { width: 0.9rem; height: 0.9rem; }
+.insignia-mmr.grande { font-size: 0.9rem; padding: 0.25rem 0.8rem; }
+.chip-mmr { padding-inline: 0.55rem; }
+.chip-mmr .insignia-mmr { border: none; background: none; padding: 0; font-size: 0.85rem; }
+.chip-piloto { cursor: pointer; }
+.slot-rango { display: block; margin-top: 0.15rem; }
+.resumen-rango.competitivo { border-color: color-mix(in srgb, var(--liga) 40%, var(--borde)); }
+.emblema-liga {
+    width: 5.5rem; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; color: var(--liga);
+    background: radial-gradient(circle, color-mix(in srgb, var(--liga) 22%, transparent), transparent 70%);
+    border: 2px solid color-mix(in srgb, var(--liga) 60%, transparent);
+    box-shadow: 0 0 24px color-mix(in srgb, var(--liga) 25%, transparent);
+}
+.emblema-liga .ico-svg { width: 2.6rem; height: 2.6rem; }
+.nota-mmr { margin: 0.6rem 0 0.9rem; }
+.medallas { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr)); gap: 0.6rem; }
+.medalla {
+    display: flex; flex-direction: column; align-items: center; gap: 0.25rem; padding: 0.8rem 0.6rem; text-align: center;
+    border-radius: var(--radio); background: var(--superficie-2); border: 1px solid color-mix(in srgb, var(--medalla) 45%, var(--borde));
+}
+.medalla-icono {
+    width: 2.6rem; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; color: var(--medalla);
+    background: color-mix(in srgb, var(--medalla) 16%, transparent); border: 2px solid var(--medalla);
+}
+.medalla-icono .ico-svg { width: 1.3rem; height: 1.3rem; }
+.medalla small { color: var(--texto-3); font-size: 0.76rem; }
+.tabla-historial { display: flex; flex-direction: column; gap: 0.35rem; }
+.fila-historial {
+    display: grid; grid-template-columns: 5.5rem 1.6fr 1.3fr 0.8fr 0.9fr 1.1fr; gap: 0.6rem; align-items: center;
+    padding: 0.5rem 0.8rem; border-radius: var(--radio-sm); background: var(--superficie-2); border-left: 3px solid var(--texto-3); font-size: 0.86rem;
+}
+.fila-historial.victoria { border-left-color: var(--exito); }
+.fila-historial.derrota { border-left-color: var(--peligro); }
+.fila-historial .resultado { font-weight: 700; }
+.fila-historial.victoria .resultado { color: var(--exito); }
+.fila-historial.derrota .resultado { color: var(--peligro); }
+.fila-historial small { color: var(--texto-3); text-align: right; }
+.delta { font-family: var(--fuente-display); font-size: 0.8rem; }
+.delta.sube { color: var(--exito); }
+.delta.baja { color: var(--peligro); }
+@media (max-width: 1000px) { .fila-historial { grid-template-columns: 5rem 1fr 1fr 0.9fr; } .fila-historial > :nth-child(4), .fila-historial small { display: none; } }
+.recompensa.mmr { background: rgba(199, 125, 255, 0.1); border-color: rgba(199, 125, 255, 0.4); color: #d7a8ff; }
+.recompensa.mmr.sube { background: rgba(61, 220, 151, 0.12); border-color: rgba(61, 220, 151, 0.45); color: var(--exito); }
+.recompensa.mmr.baja { background: rgba(255, 84, 112, 0.1); border-color: rgba(255, 84, 112, 0.4); color: var(--peligro); }
+.recompensa small { font-family: var(--fuente); font-size: 0.78rem; opacity: 0.85; }
+
+/* Mejoras por avión */
+.selector-mejoras { display: flex; flex-direction: column; gap: 0.7rem; padding: 1rem; margin-bottom: 1rem; }
+.selector-mejoras-texto { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.4rem; }
+.selector-mejoras-texto small { color: var(--texto-3); }
+.selector-mejoras-stats { display: flex; flex-wrap: wrap; gap: 0.5rem 1.2rem; font-size: 0.86rem; color: var(--texto-2); }
+.selector-mejoras-stats span { display: inline-flex; align-items: center; gap: 0.3rem; }
+.selector-mejoras-stats strong { color: var(--texto); font-family: var(--fuente-display); font-size: 0.86rem; }
+.selector-mejoras-stats .ico-svg { width: 1rem; height: 1rem; color: var(--acento); }
+.ambito-mejora { align-self: flex-start; }
+.ambito-mejora .ico-svg { width: 0.85rem; height: 0.85rem; }
+.tarjeta.mejora-piloto { border-style: dashed; }
+.mejoras-resumen { display: block; margin-top: 0.4rem; font-size: 0.78rem; color: var(--acento); }
+.mejoras-resumen.vacio { color: var(--texto-3); }
+
+/* Sala: reglas del mundo 3D */
+.reglas-arena { display: flex; flex-direction: column; gap: 0.5rem; }
+.reglas-arena label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.82rem; color: var(--texto-2); }
+.opcion-modalidad .insignia { margin-left: 0.3rem; vertical-align: middle; font-size: 0.68rem; }
+
+/* Marcador final del mundo 3D */
+.marcador-final { display: flex; flex-direction: column; gap: 0.3rem; }
+.fila-marcador {
+    display: grid; grid-template-columns: 2.4rem 1fr auto auto; gap: 0.7rem; align-items: center;
+    padding: 0.45rem 0.8rem; border-radius: var(--radio-sm); background: var(--superficie-2); border-left: 3px solid transparent; font-size: 0.9rem;
+}
+.fila-marcador .pos { font-family: var(--fuente-display); color: var(--texto-2); }
+.fila-marcador:first-child .pos { color: var(--oro); }
+.fila-marcador.propia { background: var(--superficie-3); border-left-color: var(--acento); }
+.fila-marcador.equipo-a .equipo { color: var(--acento); }
+.fila-marcador.equipo-b .equipo { color: var(--oro); }
+.fila-marcador .equipo { font-size: 0.8rem; }
+.fila-marcador .kd { color: var(--texto-2); font-size: 0.84rem; }
+.fila-marcador .kd strong { color: var(--texto); font-family: var(--fuente-display); }
+.fila-marcador small { color: var(--texto-3); font-size: 0.74rem; }
+
+/* ---------------------------------------------------------------- HUD del mundo 3D */
+#hud-combate.modo-arena .hud-marcador .hud-dato,
+#hud-combate.modo-arena #hud-maniobra,
+#hud-combate.modo-arena #hud-caja-jefe,
+#hud-combate.modo-arena #hud-banner-tutorial,
+#hud-combate.modo-arena #hud-alerta-peligro,
+#hud-combate.modo-arena #hud-barras-enemigos-mundo,
+#hud-combate.modo-arena #hud-potenciadores-activos { display: none !important; }
+
+#hud-arena { position: absolute; inset: 0; pointer-events: none; z-index: 1; font-size: 0.9rem; }
+.arena-marcadores { position: absolute; inset: 0; overflow: hidden; }
+.marcador-arena {
+    position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 0.1rem;
+    margin-left: -3.5rem; width: 7rem; margin-top: -2.2rem; will-change: transform; text-shadow: 0 1px 3px #000;
+    --m: var(--peligro);
+}
+.marcador-arena.aliado { --m: var(--exito); }
+.marcador-arena .m-forma { width: 1.15rem; height: 1.15rem; border: 2px solid var(--m); transform: rotate(45deg); order: 3; margin-top: 0.15rem; }
+.marcador-arena.fijado .m-forma { width: 1.6rem; height: 1.6rem; box-shadow: 0 0 10px var(--m); }
+.marcador-arena.golpeado .m-forma { background: color-mix(in srgb, var(--m) 55%, transparent); }
+.marcador-arena .m-nombre { font-size: 0.78rem; font-weight: 700; color: var(--m); white-space: nowrap; max-width: 7rem; overflow: hidden; text-overflow: ellipsis; }
+.marcador-arena .m-dist { font-size: 0.68rem; color: var(--texto-2); font-family: var(--fuente-display); }
+.marcador-arena .m-barra { width: 3.2rem; height: 3px; background: rgba(0, 0, 0, 0.5); border-radius: 2px; overflow: hidden; order: 2; }
+.marcador-arena .m-barra i { display: block; height: 100%; background: var(--m); }
+.marcador-arena .m-flecha { display: none; }
+.marcador-arena.fuera .m-forma, .marcador-arena.fuera .m-barra { display: none; }
+.marcador-arena.fuera .m-flecha {
+    display: block; order: -1; width: 0; height: 0; margin-bottom: 0.2rem;
+    border-top: 0.45rem solid transparent; border-bottom: 0.45rem solid transparent; border-left: 0.8rem solid var(--m);
+}
+
+.arena-reticula { position: absolute; left: 0; top: 0; width: 2.4rem; height: 2.4rem; margin: -1.2rem 0 0 -1.2rem; will-change: transform; }
+.arena-reticula::before, .arena-reticula::after { content: ''; position: absolute; background: rgba(234, 242, 251, 0.85); box-shadow: 0 0 3px #000; }
+.arena-reticula::before { left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; clip-path: polygon(0 0, 100% 0, 100% 35%, 0 35%, 0 65%, 100% 65%, 100% 100%, 0 100%); }
+.arena-reticula::after { top: 50%; left: 0; right: 0; height: 2px; margin-top: -1px; clip-path: polygon(0 0, 35% 0, 35% 100%, 0 100%, 0 0, 65% 0, 100% 0, 100% 100%, 65% 100%); }
+.arena-reticula span { position: absolute; inset: 0.55rem; border: 2px solid rgba(234, 242, 251, 0.55); border-radius: 50%; }
+.arena-reticula.fijado span { border-color: var(--peligro); box-shadow: 0 0 10px var(--peligro); }
+.arena-pip { position: absolute; left: 0; top: 0; width: 0.9rem; height: 0.9rem; margin: -0.45rem 0 0 -0.45rem; border-radius: 50%; border: 2px solid var(--peligro); box-shadow: 0 0 6px var(--peligro); will-change: transform; }
+
+.arena-superior { position: absolute; top: 6.3rem; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 0.3rem; }
+.arena-tiempo { font-family: var(--fuente-display); font-size: 1.5rem; font-weight: 700; letter-spacing: 0.06em; text-shadow: 0 2px 6px #000; }
+.arena-tiempo.urgente { color: var(--peligro); animation: parpadeo-red 1s steps(2) infinite; }
+.arena-puntuacion {
+    display: flex; align-items: center; gap: 0.8rem; padding: 0.35rem 1rem; border-radius: 999px;
+    background: rgba(6, 13, 26, 0.72); border: 1px solid var(--borde); white-space: nowrap;
+}
+.arena-puntuacion strong { font-family: var(--fuente-display); font-size: 1.05rem; }
+.arena-puntuacion small { color: var(--texto-3); }
+.arena-puntuacion .eq-a { color: var(--acento); }
+.arena-puntuacion .eq-b { color: var(--oro); }
+.arena-puntuacion .propio { text-decoration: underline; text-underline-offset: 4px; }
+
+.arena-feed { position: absolute; top: 4.8rem; right: 1.2rem; display: flex; flex-direction: column; align-items: flex-end; gap: 0.25rem; }
+.arena-feed div { padding: 0.25rem 0.7rem; border-radius: 6px; background: rgba(6, 13, 26, 0.7); border: 1px solid var(--borde); font-size: 0.82rem; animation: aparecer 200ms var(--curva) both; }
+.arena-feed div.propio { border-color: rgba(255, 194, 61, 0.5); color: var(--oro); }
+
+.arena-vuelo {
+    position: absolute; left: 1.2rem; bottom: 1.2rem; display: flex; gap: 0.9rem; align-items: flex-end;
+    padding: 0.6rem 0.9rem; border-radius: var(--radio); background: rgba(6, 13, 26, 0.72); border: 1px solid var(--borde);
+}
+.arena-dato { display: flex; flex-direction: column; align-items: flex-start; min-width: 4.2rem; }
+.arena-dato span { font-size: 0.68rem; color: var(--texto-3); letter-spacing: 0.08em; text-transform: uppercase; }
+.arena-dato strong { font-family: var(--fuente-display); font-size: 1.25rem; line-height: 1.1; }
+.arena-dato small { font-size: 0.7rem; color: var(--texto-2); }
+.arena-turbo { display: flex; flex-direction: column; gap: 0.3rem; width: 7rem; font-size: 0.72rem; color: var(--texto-2); }
+.arena-turbo .barra { height: 0.4rem; }
+.arena-turbo .barra-relleno { background: linear-gradient(90deg, var(--acento), #9be8ff); }
+
+.arena-radar { position: absolute; right: 1.2rem; bottom: 1.2rem; width: clamp(8rem, 13vw, 11rem); height: auto; aspect-ratio: 1; }
+
+.arena-alerta {
+    position: absolute; left: 50%; top: 62%; transform: translateX(-50%); padding: 0.45rem 1.2rem; border-radius: var(--radio);
+    background: rgba(40, 8, 16, 0.82); border: 1px solid rgba(255, 84, 112, 0.6); color: var(--peligro);
+    font-family: var(--fuente-display); font-size: 0.95rem; letter-spacing: 0.05em; animation: parpadeo-red 0.9s steps(2) infinite;
+}
+.arena-reaparicion { position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 0.2rem; text-shadow: 0 2px 8px #000; }
+.arena-reaparicion span { color: var(--texto-2); letter-spacing: 0.08em; text-transform: uppercase; font-size: 0.85rem; }
+.arena-reaparicion strong { font-family: var(--fuente-display); font-size: 3.4rem; color: var(--acento); }
+.arena-impacto { position: absolute; left: 50%; top: 50%; margin: -3.2rem 0 0 1.6rem; font-family: var(--fuente-display); font-weight: 700; color: #fff; opacity: 0; text-shadow: 0 0 6px rgba(255, 60, 100, 0.9), 0 1px 2px #000; }
+.arena-impacto.visible { animation: numero-dano 0.6s var(--curva) forwards; }
+.arena-tabla {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(34rem, 90vw);
+    padding: 1rem 1.2rem; border-radius: 12px; background: rgba(8, 15, 28, 0.94); border: 1px solid var(--borde-2);
+    display: flex; flex-direction: column; gap: 0.3rem; box-shadow: var(--sombra);
+}
+.arena-tabla h3 { text-align: center; font-family: var(--fuente-display); font-size: 1rem; margin-bottom: 0.4rem; }
+.arena-tabla .fila { display: grid; grid-template-columns: 2rem 1fr auto auto; gap: 0.8rem; padding: 0.35rem 0.6rem; border-radius: 6px; background: var(--superficie-2); font-size: 0.86rem; }
+.arena-tabla .fila.propia { background: var(--superficie-3); outline: 1px solid var(--acento); }
+.arena-tabla .fila.equipo-a .n { color: var(--acento); }
+.arena-tabla .fila.equipo-b .n { color: var(--oro); }
+.arena-tabla .fila.salio { opacity: 0.5; }
+.arena-tabla small { color: var(--texto-3); }
+.arena-ayuda {
+    position: absolute; left: 50%; bottom: 5.4rem; transform: translateX(-50%); white-space: nowrap; font-size: 0.8rem; color: var(--texto-2);
+    padding: 0.3rem 0.9rem; border-radius: 999px; background: rgba(6, 13, 26, 0.6); animation: ayuda-arena 14s ease forwards;
+}
+.arena-ayuda kbd { font-size: 0.75em; }
+@keyframes ayuda-arena { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
+@media (max-height: 680px) { .arena-superior { top: 6rem; } .arena-tiempo { font-size: 1.2rem; } .arena-ayuda { display: none; } }
+@media (max-width: 1000px) { .arena-feed { top: 4.4rem; } .arena-vuelo { gap: 0.5rem; } .arena-turbo { width: 5rem; } }
+
+/* ============================================================================
+   v5.3 · PODERES CARGABLES, AVIONES NUEVOS Y RAREZAS
+   ============================================================================ */
+/* Barra de carga bajo la mira (modo clásico y mundo 3D) */
+.hud-carga-poder {
+    --color-carga: var(--acento);
+    position: absolute; left: 50%; bottom: 23%; transform: translateX(-50%);
+    width: min(22rem, 70vw); padding: 0.55rem 0.8rem 0.6rem;
+    background: rgba(6, 12, 24, 0.72); border: 1px solid color-mix(in srgb, var(--color-carga) 55%, transparent);
+    border-radius: var(--radio); box-shadow: 0 0 18px color-mix(in srgb, var(--color-carga) 30%, transparent);
+    pointer-events: none; z-index: 40; transition: opacity var(--rapido);
+}
+.hud-carga-poder.oculta { opacity: 0; visibility: hidden; }
+.hud-carga-poder .carga-cab { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin-bottom: 0.35rem; }
+.hud-carga-poder .carga-nombre { font-family: var(--fuente-display); font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-carga); }
+.hud-carga-poder .carga-pct { font-family: var(--fuente-display); font-size: 0.9rem; color: var(--texto); font-variant-numeric: tabular-nums; }
+.hud-carga-poder .carga-pista { position: relative; height: 0.7rem; border-radius: 99px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.hud-carga-poder .carga-relleno { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: inherit;
+    background: linear-gradient(90deg, color-mix(in srgb, var(--color-carga) 45%, #000), var(--color-carga), #fff);
+    box-shadow: 0 0 12px var(--color-carga); }
+.hud-carga-poder .carga-marca { position: absolute; top: 0; bottom: 0; width: 2px; background: rgba(6, 12, 24, 0.75); }
+.hud-carga-poder .carga-detalle { display: block; margin-top: 0.3rem; color: var(--texto-2); font-size: 0.82rem; text-align: center; }
+.hud-carga-poder.llena { animation: cargaLlena 0.35s ease-in-out infinite alternate; }
+.hud-carga-poder.llena .carga-pct { color: var(--color-carga); }
+.hud-carga-poder.sobrecarga { animation-duration: 0.12s; border-color: #fff; }
+@keyframes cargaLlena { from { box-shadow: 0 0 10px color-mix(in srgb, var(--color-carga) 35%, transparent); } to { box-shadow: 0 0 30px var(--color-carga); } }
+
+/* Tienda: etiqueta de poder cargable y rasgo especial del avión */
+.poder-cargable { --color-carga: var(--acento); display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 0.5rem; align-items: center; margin: 0.2rem 0 0.6rem; }
+.poder-cargable .insignia { background: color-mix(in srgb, var(--color-carga) 18%, transparent); color: var(--color-carga); border-color: color-mix(in srgb, var(--color-carga) 45%, transparent); }
+.poder-cargable small { color: var(--texto-2); line-height: 1.25; }
+.poder-cargable i { grid-column: 1 / -1; height: 0.32rem; border-radius: 99px; background: linear-gradient(90deg, transparent, var(--color-carga), #fff); opacity: 0.7; }
+.ficha-avion .ficha-especial { display: flex; align-items: center; gap: 0.3rem; color: var(--oro); }
+.ficha-avion .ficha-especial svg { width: 0.95rem; height: 0.95rem; }
+
+/* Cóndor Dorado: marca dorada sobre el objetivo (o en el borde de la pantalla) */
+.arena-condor { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 0.15rem; margin: -1rem 0 0 -1rem; width: 2rem; will-change: transform; pointer-events: none; }
+.arena-condor i { width: 1.3rem; height: 1.3rem; border: 2px solid var(--oro); transform: rotate(45deg); box-shadow: 0 0 12px var(--oro), inset 0 0 8px rgba(255, 194, 61, 0.6); animation: pulsoCondor 0.8s ease-in-out infinite alternate; }
+.arena-condor span { font-family: var(--fuente-display); font-size: 0.68rem; color: var(--oro); text-shadow: 0 0 4px #000; white-space: nowrap; }
+.arena-condor.borde i { border-radius: 50% 0 50% 50%; }
+@keyframes pulsoCondor { from { transform: rotate(45deg) scale(0.9); } to { transform: rotate(45deg) scale(1.15); } }
+
+/* Bitácora de rarezas */
+.bitacora-cabecera { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 0.9rem; flex-wrap: wrap; }
+.bitacora-cabecera .barra { flex: 1 1 12rem; max-width: 22rem; }
+.tarjeta.rareza { position: relative; overflow: hidden; }
+.tarjeta.rareza.descubierta { border-color: rgba(255, 194, 61, 0.45); }
+.tarjeta.rareza.descubierta::after { content: ''; position: absolute; inset: auto -30% -60% auto; width: 9rem; height: 9rem; border-radius: 50%; background: radial-gradient(circle, rgba(255, 194, 61, 0.18), transparent 70%); pointer-events: none; }
+.tarjeta.rareza.oculta-rareza .tarjeta-titulo { color: var(--texto-3); letter-spacing: 0.25em; }
+.tarjeta.rareza .donde { color: var(--texto-3); font-size: 0.8rem; }
+.fin-rarezas { display: flex; flex-wrap: wrap; gap: 0.4rem; justify-content: center; margin-top: 0.6rem; }
+.fin-rarezas .insignia { background: rgba(255, 194, 61, 0.14); color: var(--oro); border-color: rgba(255, 194, 61, 0.4); }
