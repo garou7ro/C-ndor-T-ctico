@@ -3,7 +3,7 @@
 
   <h1>Cóndor Táctico 3D</h1>
   <p><strong>Del Lago Titicaca a la Trinchera Apu-Supay.</strong><br>Combate aéreo, identidad andina y una flota que evoluciona contigo.</p>
-  <p>Versión 5.3.6 · Windows · Campaña · Multijugador UDP · Cuentas locales SQLite</p>
+  <p>Versión 5.3.7 · Windows · Campaña · Multijugador UDP · Cuentas locales SQLite</p>
   <p>
     <a href="#primer-despegue">Primer despegue</a> ·
     <a href="#modos-de-juego">Modos de juego</a> ·
@@ -15,7 +15,7 @@
 
 ![Render de los modelos originales de la flota de Cóndor Táctico](assets/renders/Flota_Showcase.png)
 
-<p align="center"><em>Diez cazas actuales, renderizados desde los modelos GLB originales que utiliza el juego. La flota completa incluye dieciséis aeronaves.</em></p>
+<p align="center"><em>Dieciséis naves originales de ciencia ficción, renderizadas desde los mismos modelos GLB que utiliza el juego.</em></p>
 
 **Cóndor Táctico** es un videojuego de combate aéreo desarrollado por **garou7ro**. Combina una campaña de diez escenarios, enfrentamientos entre pilotos y un mundo 3D de vuelo libre con progresión, personalización y cuentas locales.
 
@@ -24,7 +24,7 @@ Su identidad visual nace del emblema del Cóndor Dorado, las aeronaves del proye
 ## Qué encontrarás
 
 - **Dos formas de volar.** Combate de campaña con cámara de persecución y arenas 3D abiertas con altura, alabeo y vuelo en cualquier dirección.
-- **Dieciséis aeronaves.** Diez cazas actuales con modelos propios, el B-2 y cinco diseños del universo Cóndor. Galería 360°, materiales PBR y perfiles arcade diferenciados.
+- **Dieciséis naves originales.** Crecientes, anillos, cascos dobles y alas en X. Pinturas visibles sobre el fuselaje, galería 360° y perfiles de vuelo diferenciados.
 - **Poderes con carga.** Mantén la tecla, elige el momento y suelta plasma, misiles o una singularidad; también puedes usar el salto con señuelo.
 - **Progreso por piloto.** Monedas, experiencia, inventario, mejoras por avión, logros, historial y clasificación MMR guardados en SQLite.
 - **Salas multijugador.** Descubrimiento en LAN, invitaciones por código, equipos, selección de mapa y estado de preparación.
@@ -56,9 +56,9 @@ dotnet run --project CondorTactico/CondorTactico.csproj -c Debug --no-build
 
 NuGet restaura WebView2 y `Microsoft.Data.Sqlite`, incluido su motor nativo. **No necesitas instalar un servidor de base de datos.** Los comandos apuntan al proyecto para funcionar también con SDK que no admitan el formato de solución `.slnx`.
 
-Al abrir el juego entras como **invitado con guardado local**. El prólogo «Alerta sobre el Titicaca» introduce movimiento, disparo, evasión y poderes dentro de una misión breve. Puedes omitirlo desde la pausa. Crear una cuenta después conserva el mismo piloto y su progreso.
+Sin una cuenta iniciada, el juego ofrece un **invitado con guardado local** y el prólogo «Alerta sobre el Titicaca». Puedes pulsar **Saltar tutorial** desde el primer momento o hacerlo desde la pausa. Con una cuenta iniciada entras directamente al menú, incluso si no has completado el prólogo. Crear una cuenta después conserva el piloto y su progreso.
 
-El inventario inicial incluye el Cóndor Dorado X, el F-35, la pintura estándar y la Onda Paralizante; cada piloto comienza con 600 monedas. Desde **Centro de operaciones** puedes probar las dieciséis aeronaves antes de comprarlas.
+El inventario inicial incluye el Cóndor Áureo y Prisma NX, la pintura estándar y la Onda Paralizante; cada piloto comienza con 600 monedas. Desde **Centro de operaciones** puedes probar las dieciséis aeronaves antes de comprarlas.
 
 ## Una partida, un objetivo y algo que dominar
 
@@ -133,31 +133,28 @@ Los precios se expresan en monedas del juego. La fuente de los importes cobrados
 
 | Aeronave | Precio | Perfil |
 | :--- | ---: | :--- |
-| **Cóndor Dorado X** | Inicial | Insignia del proyecto: equilibrio, resistencia y doble cañón. |
-| **Caza F-35 Relámpago** | Inicial | Respuesta ágil y cadencia de disparo alta. |
-| **Caza F-22 Raptor** | 450 | Velocidad y blindaje para el combate. |
-| **Bombardero B-2 Espíritu** | 600 | Triple láser y mayor escudo; manejo pesado. |
-| **Halcón Andino** | 350 | Gran velocidad y recarga rápida del tonel, con poco blindaje. |
-| **Víbora Carmesí** | 700 | El medidor de superpoder se llena un 40 % más rápido. |
-| **Titán de Hierro** | 850 | Blindaje elevado y triple cañón pesado; poca velocidad. |
-| **Valkiria X-9** | 1.500 | Triple láser y regeneración de escudo tras dejar de recibir daño. |
+| **Cóndor Áureo** | Inicial | Alas crecientes y plumas independientes; equilibrio y resistencia. |
+| **Prisma NX** | Inicial | Planta romboidal facetada; giro ágil y cadencia alta. |
+| **Espectro V** | 450 | Ala quebrada en W con motores externos; velocidad. |
+| **Eclipse** | 600 | Anillo abierto alrededor de un vacío central; triple láser y escudo. |
+| **Saeta** | 350 | Alas adelantadas y largueros; tonel rápido y poco blindaje. |
+| **Ofidio** | 700 | Góndolas curvas en S; carga del superpoder un 40 % más rápida. |
+| **Bastión** | 850 | Doble casco blindado; triple cañón pesado. |
+| **Serafín** | 1.500 | Cuatro planos formando una X; escudo regenerativo. |
+| **Martillo** | 900 | Proa transversal de ariete; reserva de casco. |
+| **Aguijón** | 550 | Aguja y aro posterior; giro ágil y recuperación rápida. |
+| **Manta** | 750 | Ala ondulada de gran envergadura; resistencia y control. |
+| **Quimera** | 1.050 | Tres puntas y huecos entre cascos; agilidad y cadencia. |
+| **Tempestad** | 1.150 | Aros hexagonales laterales; aceleración e intercepción. |
+| **Libélula** | 650 | Cuatro alas separadas; respuesta inmediata y tonel corto. |
+| **Némesis** | 1.300 | Delta invertida con colmillos adelantados; maniobrabilidad. |
+| **Leviatán** | 1.400 | Tres cascos y blindaje escalonado; velocidad y escudo. |
 
-La flota incorpora también estos ocho cazas, además de los F-22 y F-35 anteriores:
+Los cazas actuales sirven únicamente de inspiración para algunos principios de vuelo. Las aeronaves, los nombres y las siluetas pertenecen al universo del juego. Los IDs anteriores se conservan: las compras, mejoras, maestrías y equipos guardados siguen asociados a la misma plaza de la flota.
 
-| Aeronave | Origen | Precio | Perfil arcade |
-| :--- | :--- | ---: | :--- |
-| **F-16V Viper** | Estados Unidos | 550 | Giro ágil y recuperación rápida. |
-| **Saab Gripen E** | Suecia | 650 | Respuesta inmediata y tonel corto. |
-| **F/A-18E Super Hornet** | Estados Unidos | 750 | Resistencia y control a baja velocidad. |
-| **F-15EX Eagle II** | Estados Unidos | 900 | Reserva de casco y ataque sostenido. |
-| **Dassault Rafale C** | Francia | 1.050 | Agilidad y cadencia equilibradas. |
-| **Eurofighter Typhoon** | Alemania, España, Italia y Reino Unido | 1.150 | Aceleración e intercepción. |
-| **Sukhoi Su-57** | Rusia | 1.300 | Maniobrabilidad y casco reforzado. |
-| **Chengdu J-20** | China | 1.400 | Velocidad y escudo; giro más amplio. |
+El color elegido pinta el casco y sus bandas amplias; los paneles de grafito, el metal y las cabinas conservan su material. Los mapas PBR neutros mantienen las juntas y la rugosidad al cambiar de pintura. Las pruebas comparan las siluetas de los 120 pares de aeronaves y verifican el cambio visible de color en WebGL.
 
-Las diez representaciones de cazas reales tienen geometrías diferenciadas: alas, canards, derivas, motores y proporciones propias. El acabado combina pintura, juntas, normales y rugosidad embebidas en cada GLB; la pintura del piloto modifica los acentos y conserva el fuselaje del modelo. Los valores de manejo y combate son decisiones de equilibrio del juego.
-
-**Explorar flota 360°** abre una galería desde el menú o desde las tarjetas de tienda, hangar y entrenamiento. Permite ver también aviones bloqueados, rotar horizontal y verticalmente, acercar, alejar y restablecer la vista; al salir se recupera el avión equipado. La exploración no compra ni equipa el modelo mostrado.
+**Explorar flota 360°** abre una galería desde el menú o desde las tarjetas de tienda, hangar y entrenamiento. Permite ver también aviones bloqueados, rotar horizontal y verticalmente, acercar, alejar y restablecer la vista; al salir se recupera el avión equipado. La vista previa conserva tu equipo hasta que pulses una acción explícita: equipar, aplicar pintura o comprar. Las pinturas se prueban directamente sobre el modelo. Arrastra para girar y utiliza la rueda para acercarte; cambiar de pintura conserva el encuadre.
 
 El hangar permite elegir aeronave y pintura. Las mejoras de blindaje, escudo, motor y cañón pertenecen a cada avión; la mejora de economía pertenece al piloto.
 
@@ -319,17 +316,17 @@ En Debug se utiliza la carpeta `wwwroot`. Para una publicación sin cifrado exis
 
 ### Arte y recursos originales
 
-El proyecto conserva sus modelos GLB, texturas, fuentes, bibliotecas y generadores. La lámina de este README se renderiza en Blender Cycles importando los diez cazas reales del juego; los retratos de las tarjetas también proceden de esos modelos. Son interpretaciones artísticas para un shooter arcade.
+El proyecto conserva sus modelos GLB, texturas, fuentes, bibliotecas y generadores. La lámina de este README se renderiza en Blender Cycles importando las dieciséis naves del juego; los retratos de las tarjetas también proceden de esos modelos. Cada nave tiene un constructor propio de geometría.
 
 | Recurso | Herramienta del proyecto |
 | :--- | :--- |
 | Modelos 3D de la flota completa | [generar_modelos_3d_master.py](tools/GeneradorModelos/generar_modelos_3d_master.py) |
-| Cazas contemporáneos, retratos y lámina de flota | [generar_cazas_contemporaneos.py](tools/GeneradorModelos/generar_cazas_contemporaneos.py) |
+| Flota de ciencia ficción, retratos y lámina | [generar_flota_futurista.py](tools/GeneradorModelos/generar_flota_futurista.py) |
 | Otras vistas de estudio con Blender Cycles | [renderizar_estudio_cycles.py](tools/GeneradorModelos/renderizar_estudio_cycles.py) |
 | Texturas y partículas con NumPy y Pillow | [generar_texturas_juego.py](tools/GeneradorTexturas/generar_texturas_juego.py) |
 | Emblema original | [logo.png](logo.png) |
 
-Los recursos necesarios para ejecutar el juego ya están incluidos. Se conservan los diez retratos WebP utilizados por la interfaz y `Flota_Showcase.png`, mostrada en este README. Las demás vistas de estudio se regeneran fuera del repositorio. El proceso, los presupuestos de recursos y las referencias de identificación están documentados en [Flota contemporánea](docs/FLOTA.md).
+Los recursos necesarios para ejecutar el juego ya están incluidos. Se conservan los dieciséis retratos WebP utilizados por la interfaz y `Flota_Showcase.png`, mostrada en este README. Las demás vistas de estudio se regeneran fuera del repositorio. El proceso, los presupuestos de recursos y la personalización están documentados en [Flota del futuro](docs/FLOTA.md).
 
 ## Diagnóstico rápido
 
@@ -346,6 +343,7 @@ Los recursos necesarios para ejecutar el juego ya están incluidos. Se conservan
 
 | Versión | Hito conservado en el historial |
 | :--- | :--- |
+| **5.3.7** | Rediseña las dieciséis naves con siluetas de ciencia ficción, pintura de casco, menú simplificado y tutorial opcional según sesión. |
 | **5.3.6** | Dieciséis aeronaves, diez cazas reales con modelos PBR propios, retratos de estudio y galería 360° sin cambiar el equipamiento. |
 | **5.3.5** | Bahía Kuntur, dirección artística de mundos, fluidos y atmósferas procedurales, interfaz inmersiva, composición de luz y calidad Ultra. |
 | **5.3.4** | Nombre inicial de invitado distinto por equipo y estable entre sesiones. |

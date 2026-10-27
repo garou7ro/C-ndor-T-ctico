@@ -8,9 +8,9 @@ internal static class FlotaTests
     public static int Ejecutar()
     {
         Check(CatalogoJuego.IdsAeronaves().Count() == 16, "No se conservó la flota de dieciséis aviones.");
-        Check(Nuevos.Concat(new[] { "NAVE_F22", "NAVE_F35" }).Distinct().Count(CatalogoJuego.EsAeronave) >= 10, "Faltan cazas reales en el catálogo.");
+        Check(CatalogoJuego.IdsAeronaves().Select(id => CatalogoJuego.Buscar(id)!.Nombre).Where(nombre => !string.IsNullOrWhiteSpace(nombre)).Distinct().Count() == 16, "Las dieciséis naves deben tener nombres propios.");
         Check(CatalogoJuego.IdsAeronaves().All(id => CatalogoJuego.Buscar("SKIN_MAESTRIA_" + id[5..]) is { SoloRecompensa: true, Categoria: CategoriaArticulo.Apariencia }), "Una aeronave carece de cosmético de maestría.");
-        Console.WriteLine("PASS catálogo de dieciséis aeronaves y diez cazas reales con maestría");
+        Console.WriteLine("PASS catálogo de dieciséis naves originales con identidad y maestría");
 
         foreach (string nave in Nuevos)
         {

@@ -32,9 +32,9 @@ HDRI_ESTUDIO = os.path.join(os.path.dirname(bpy.app.binary_path), f"{bpy.app.ver
 # Archivo GLB -> (prefijo de salida, bando, genera Game, color de contorno)
 CATALOGO = {
     "Condor_X":            ("Condor_X",            "jugador", True,  (0.0, 0.85, 1.0)),
-    "F35_Lightning_II":    ("F35",                 "jugador", True,  (0.0, 0.85, 1.0)),
-    "B2_Spirit":           ("B2_Spirit",           "jugador", True,  (0.0, 0.85, 1.0)),
-    "F22_Raptor":          ("F22_Raptor",          "jugador", False, (0.0, 0.85, 1.0)),
+    "F35_Lightning_II":    ("Prisma_NX",           "jugador", True,  (0.0, 0.85, 1.0)),
+    "B2_Spirit":           ("Eclipse",             "jugador", True,  (0.0, 0.85, 1.0)),
+    "F22_Raptor":          ("Espectro_V",          "jugador", False, (0.0, 0.85, 1.0)),
     "Enemigo_Ligero":      ("Enemigo_Ligero",      "enemigo", False, (1.0, 0.12, 0.25)),
     "Enemigo_Ataque":      ("Enemigo_Ataque",      "enemigo", False, (1.0, 0.45, 0.05)),
     "Enemigo_Pesado":      ("Enemigo_Pesado",      "enemigo", False, (1.0, 0.15, 0.6)),
@@ -548,8 +548,8 @@ def renderizar_modelo(nombre_glb, calidad, temporal):
 
 def renderizar_showcase(calidad, temporal):
     # La lámina oficial conserva los materiales y las diez geometrías del juego.
-    ruta = os.path.join(os.path.dirname(__file__), "generar_cazas_contemporaneos.py")
-    spec = importlib.util.spec_from_file_location("cazas_contemporaneos", ruta)
+    ruta = os.path.join(os.path.dirname(__file__), "generar_flota_futurista.py")
+    spec = importlib.util.spec_from_file_location("flota_futurista", ruta)
     cazas = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(cazas)
     cazas.exportar_showcase(os.path.join(DIR_SALIDA, "Flota_Showcase.png"), 64 if calidad == "final" else 16)

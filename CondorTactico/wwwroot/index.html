@@ -51,33 +51,26 @@
             </div>
 
             <div class="cabecera-acciones">
-                <button id="btn-regalo-diario" class="chip-boton" onclick="InterfazJuego.reclamarRecompensaDiaria()">
-                    <span data-ico="regalo"></span>
-                    <span>Regalo diario</span>
-                </button>
                 <button id="ui-mmr-piloto" class="chip-boton chip-mmr" onclick="InterfazJuego.abrirModal('progreso', 'competitivo')" title="Rango competitivo (MMR)"></button>
-                <div class="chip-piloto" onclick="InterfazJuego.abrirModal('progreso')" title="Tu progreso">
+                <button type="button" class="chip-piloto" aria-label="Mi piloto y progreso" onclick="InterfazJuego.abrirModal('progreso')" title="Mi piloto y progreso">
                     <span class="chip-piloto-avatar" data-ico="usuario"></span>
-                    <div class="chip-piloto-datos">
+                    <span class="chip-piloto-datos">
                         <span id="ui-nombre-piloto" class="chip-piloto-nombre">CÓNDOR-01</span>
                         <span id="ui-rango-piloto" class="chip-piloto-rango">Nivel 1 · Piloto Novato</span>
-                        <div class="barra barra-mini"><div id="ui-barra-xp" class="barra-relleno"></div></div>
-                    </div>
-                </div>
+                        <span class="barra barra-mini"><span id="ui-barra-xp" class="barra-relleno"></span></span>
+                    </span>
+                </button>
                 <div class="chip-monedas" title="Monedas">
                     <span data-ico="moneda"></span>
                     <span id="ui-monedas-top">600</span>
                 </div>
-                <button class="boton-icono" onclick="InterfazJuego.alternarPantallaCompleta()" title="Pantalla completa (F11)" aria-label="Pantalla completa">
-                    <span data-ico="pantalla"></span>
-                </button>
             </div>
         </header>
 
         <main class="menu-cuerpo">
             <nav class="menu-nav" aria-label="Menú principal">
                 <button class="nav-principal" data-testid="jugar-ahora" onclick="InterfazJuego.continuarVuelo()">
-                    <span class="nav-principal-etiqueta">Autorización de despegue</span>
+                    <span class="nav-principal-etiqueta">Tu próximo vuelo</span>
                     <span id="menu-cta-texto" class="nav-principal-titulo">Jugar ahora</span>
                     <span id="menu-siguiente-mision" class="nav-principal-detalle">Misión 1 · Valle Sagrado</span>
                     <span class="nav-principal-icono" data-ico="jugar"></span>
@@ -85,31 +78,9 @@
 
                 <div class="objetivo-menu" id="menu-objetivo" aria-live="polite"></div>
                 <div class="nav-lista">
-                    <button class="nav-item" onclick="InterfazJuego.abrirOperaciones('expedicion')"><span class="nav-item-icono" data-ico="mapa"></span><span class="nav-item-texto"><strong>Centro de operaciones</strong><small>Pruebas de vuelo, equipos, contratos y expedición</small></span></button>
-                    <button class="nav-item" onclick="InterfazJuego.abrirModal('multijugador')">
-                        <span class="nav-item-icono" data-ico="multijugador"></span>
-                        <span class="nav-item-texto"><strong>Multijugador</strong><small>Deathmatch 3D, 2 vs 2, duelo y cooperativo</small></span>
-                    </button>
-                    <button class="nav-item" onclick="InterfazJuego.abrirModal('inventario')">
-                        <span class="nav-item-icono" data-ico="hangar"></span>
-                        <span class="nav-item-texto"><strong>Hangar</strong><small>Avión, pintura y superpoder</small></span>
-                    </button>
-                    <button class="nav-item" onclick="InterfazJuego.abrirModal('tienda')">
-                        <span class="nav-item-icono" data-ico="tienda"></span>
-                        <span class="nav-item-texto"><strong>Tienda</strong><small>Aviones, pinturas y mejoras</small></span>
-                    </button>
-                    <button class="nav-item" onclick="InterfazJuego.abrirModal('progreso')">
-                        <span class="nav-item-icono" data-ico="logros"></span>
-                        <span class="nav-item-texto"><strong>Progreso</strong><small>Rango, logros y estadísticas</small></span>
-                    </button>
-                    <button class="nav-item" onclick="InterfazJuego.abrirModal('ajustes')">
-                        <span class="nav-item-icono" data-ico="ajustes"></span>
-                        <span class="nav-item-texto"><strong>Ajustes</strong><small>Juego, audio, gráficos y controles</small></span>
-                    </button>
-                    <button class="nav-item peligro" onclick="InterfazJuego.salirDelJuego()">
-                        <span class="nav-item-icono" data-ico="salir"></span>
-                        <span class="nav-item-texto"><strong>Salir</strong><small>Guarda y cierra el juego</small></span>
-                    </button>
+                    <button class="nav-item" onclick="InterfazJuego.abrirGaleriaFlota()"><span class="nav-item-icono" data-ico="avion"></span><span class="nav-item-texto"><strong>Flota</strong><small>Elige tu nave y su apariencia</small></span></button>
+                    <button class="nav-item" onclick="InterfazJuego.abrirModal('multijugador')"><span class="nav-item-icono" data-ico="multijugador"></span><span class="nav-item-texto"><strong>Multijugador</strong><small>Crea una sala o únete a tus amigos</small></span></button>
+                    <button class="nav-item" onclick="InterfazJuego.abrirOperaciones('expedicion')"><span class="nav-item-icono" data-ico="mapa"></span><span class="nav-item-texto"><strong>Operaciones</strong><small>Expedición, contratos y entrenamiento</small></span></button>
                 </div>
             </nav>
 
@@ -118,10 +89,10 @@
                     <span class="etiqueta">Aeronave en servicio</span>
                     <span id="hangar-codigo-serie" class="codigo-serie">CT-01</span>
                 </div>
-                <h2 id="hangar-nombre-nave" class="panel-avion-nombre">Cóndor Dorado X</h2>
+                <h2 id="hangar-nombre-nave" class="panel-avion-nombre">Cóndor Áureo</h2>
                 <p id="hangar-sub-nave" class="panel-avion-detalle">Azul Cielo Eléctrico · Onda Paralizante</p>
 
-                <div class="lista-stats">
+                <details class="detalle-rendimiento"><summary>Características</summary><div class="lista-stats">
                     <div class="stat">
                         <div class="stat-fila"><span class="stat-nombre"><span data-ico="vida"></span>Casco</span><span id="stat-txt-vida" class="stat-valor">120</span></div>
                         <div class="barra"><div id="stat-bar-vida" class="barra-relleno vida"></div></div>
@@ -131,47 +102,48 @@
                         <div class="barra"><div id="stat-bar-escudo" class="barra-relleno escudo"></div></div>
                     </div>
                     <div class="stat">
-                        <div class="stat-fila"><span class="stat-nombre"><span data-ico="velocidad"></span>Velocidad</span><span id="stat-txt-vel" class="stat-valor">100%</span></div>
+                        <div class="stat-fila"><span class="stat-nombre"><span data-ico="velocidad"></span>Mejora de motor</span><span id="stat-txt-vel" class="stat-valor">100%</span></div>
                         <div class="barra"><div id="stat-bar-vel" class="barra-relleno"></div></div>
                     </div>
                     <div class="stat">
-                        <div class="stat-fila"><span class="stat-nombre"><span data-ico="fuego"></span>Cadencia</span><span id="stat-txt-fuego" class="stat-valor">100%</span></div>
+                        <div class="stat-fila"><span class="stat-nombre"><span data-ico="fuego"></span>Mejora de cadencia</span><span id="stat-txt-fuego" class="stat-valor">100%</span></div>
                         <div class="barra"><div id="stat-bar-fuego" class="barra-relleno"></div></div>
                     </div>
                 </div>
 
-                <button id="menu-cuenta" class="boton fantasma" onclick="InterfazJuego.abrirModal('cuenta','registro')">Guardar mi piloto en una cuenta</button>
-                <button class="boton secundario flota-explorar" onclick="InterfazJuego.abrirGaleriaFlota()"><span data-ico="avion"></span><span>Explorar flota mundial · 360°</span></button>
-                <div class="panel-avion-acciones">
-                    <button class="boton secundario" onclick="InterfazJuego.cambiarNaveRapidoHangar()">
-                        <span data-ico="rotar"></span><span>Cambiar avión</span>
-                    </button>
-                    <button class="boton primario" onclick="InterfazJuego.despegueRapido()">
-                        <span data-ico="jugar"></span><span>Despegar</span>
-                    </button>
-                </div>
+                </details>
+                <button class="boton secundario flota-personalizar" onclick="InterfazJuego.abrirGaleriaFlota()"><span data-ico="hangar"></span><span>Personalizar nave</span></button>
             </aside>
         </main>
 
         <footer class="menu-pie">
-            <div class="atajos">
-                <span><kbd>WASD</kbd> Mover</span>
-                <span><kbd>Espacio</kbd> Disparar</span>
-                <span><kbd>Shift</kbd> Tonel</span>
-                <span><kbd>Q</kbd> Superpoder</span>
-                <span><kbd>Esc</kbd> Pausa</span>
+            <div class="menu-secundario">
+                <button class="boton fantasma pequeno" onclick="InterfazJuego.abrirModal('ajustes')"><span data-ico="ajustes"></span>Ajustes</button>
+                <details class="menu-mas"><summary>Más opciones</summary><div class="menu-mas-panel">
+                <button id="btn-regalo-diario" class="chip-boton" onclick="InterfazJuego.reclamarRecompensaDiaria()">
+                    <span data-ico="regalo"></span>
+                    <span>Regalo diario</span>
+                </button>
+                <button id="menu-cuenta" class="boton fantasma" onclick="InterfazJuego.abrirMiCuenta()">Guardar mi piloto en una cuenta</button>
+                <button class="boton fantasma pequeno" onclick="InterfazJuego.salirDelJuego()"><span data-ico="salir"></span>Salir del juego</button>
+                </div></details>
             </div>
             <span class="estado-guardado"><span class="punto-estado"></span>Progreso guardado</span>
         </footer>
     </div>
 
     <section id="galeria-flota" class="oculta" role="dialog" aria-modal="true" aria-labelledby="galeria-nombre">
-        <header class="galeria-cabecera"><div><span class="etiqueta">Atlas de aeronaves · Vista de modelo</span><h2 id="galeria-nombre"></h2><p id="galeria-ficha"></p></div><button id="galeria-volver" class="boton secundario">Volver <kbd>Esc</kbd></button></header>
+        <header class="galeria-cabecera"><div><span class="etiqueta">Tu flota</span><h2 id="galeria-nombre"></h2><p id="galeria-ficha"></p></div><div class="galeria-cabecera-acciones"><span id="galeria-saldo" class="galeria-saldo"></span><button id="galeria-volver" class="boton secundario">Volver <kbd>Esc</kbd></button></div></header>
         <div class="galeria-selector"><button id="galeria-anterior" class="boton secundario" aria-label="Aeronave anterior">← Anterior</button><span id="galeria-indice" aria-live="polite"></span><button id="galeria-siguiente" class="boton secundario" aria-label="Aeronave siguiente">Siguiente →</button></div>
-        <footer class="galeria-pie"><div class="galeria-texto"><strong id="galeria-disponibilidad"></strong><p id="galeria-descripcion"></p><small>Puedes probar cada avión en entrenamiento antes de comprarlo. Las estadísticas describen su rendimiento dentro del juego.</small></div>
-            <div class="galeria-controles" role="group" aria-label="Controles de la vista tridimensional">
+        <aside class="galeria-personalizar" aria-label="Personalizar aeronave">
+            <div class="pinturas-cabecera"><strong>Apariencia</strong><span id="galeria-pintura-nombre"></span></div>
+            <div id="galeria-pinturas" class="selector-pinturas" role="group" aria-label="Pinturas de la aeronave"></div>
+            <button id="galeria-aplicar-pintura" class="boton secundario pequeno"></button>
+        </aside>
+        <footer class="galeria-pie"><div class="galeria-texto"><strong id="galeria-disponibilidad"></strong><p id="galeria-descripcion"></p><div class="galeria-acciones"><button id="galeria-equipar" class="boton primario"></button><button id="galeria-probar" class="boton secundario">Probar en vuelo</button><button id="galeria-equipo" class="boton fantasma">Equipo y mejoras</button></div></div>
+            <details class="galeria-camara"><summary>Controles de cámara</summary><small class="galeria-ayuda">Arrastra para girar · Rueda para acercar</small><div class="galeria-controles" role="group" aria-label="Controles de la vista tridimensional">
                 <button class="boton secundario" data-galeria-rotar="-.2" aria-label="Rotar a la izquierda">↶</button><button class="boton secundario" data-galeria-rotar=".2" aria-label="Rotar a la derecha">↷</button><button class="boton secundario" data-galeria-rotar="0" data-galeria-cabeceo="-.15" aria-label="Vista desde arriba">↑</button><button class="boton secundario" data-galeria-rotar="0" data-galeria-cabeceo=".15" aria-label="Vista desde abajo">↓</button><button class="boton secundario" data-galeria-zoom="-.3" aria-label="Acercar modelo">＋</button><button class="boton secundario" data-galeria-zoom=".3" aria-label="Alejar modelo">−</button><button id="galeria-restablecer" class="boton fantasma">Restablecer vista</button>
-            </div>
+            </div></details>
         </footer>
     </section>
 
@@ -315,7 +287,7 @@
                 'Shift hace un tonel: los disparos te atraviesan durante un instante.',
                 'Rozar proyectiles durante el tonel recarga el superpoder.',
                 'Los enemigos brillan justo antes de disparar.',
-                'Cada avión tiene su propio manejo: prueba el F-35 si buscas agilidad.',
+                'Cada avión tiene su propio manejo: prueba Prisma NX si buscas agilidad.',
                 'Destruir meteoros a distancia da más puntos que esquivarlos.',
                 'En el Deathmatch 3D puedes volar en cualquier dirección: S sube el morro y Shift activa el turbo.',
                 'Las mejoras son de cada avión: elige en la tienda cuál quieres mejorar.',

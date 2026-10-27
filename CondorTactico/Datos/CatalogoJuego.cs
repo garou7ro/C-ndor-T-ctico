@@ -27,24 +27,24 @@ namespace CondorTactico.Datos
 
         private static readonly IReadOnlyList<ArticuloTienda> ArticulosBase = new List<ArticuloTienda>
         {
-            new("NAVE_CONDOR_X", CategoriaArticulo.Aeronave, 0),
-            new("NAVE_F35", CategoriaArticulo.Aeronave, 0),
-            new("NAVE_F22", CategoriaArticulo.Aeronave, 450),
-            new("NAVE_B2", CategoriaArticulo.Aeronave, 600),
-            // v5.3: cuatro aviones nuevos, cada uno con un rasgo propio
-            new("NAVE_HALCON", CategoriaArticulo.Aeronave, 350),
-            new("NAVE_VIBORA", CategoriaArticulo.Aeronave, 700),
-            new("NAVE_TITAN", CategoriaArticulo.Aeronave, 850),
-            new("NAVE_VALKIRIA", CategoriaArticulo.Aeronave, 1500),
-            // Precios y perfiles de progresión arcade: no son comparaciones militares.
-            new("NAVE_F16V", CategoriaArticulo.Aeronave, 550, Nombre: "F-16V Viper"),
-            new("NAVE_GRIPEN_E", CategoriaArticulo.Aeronave, 650, Nombre: "Gripen E"),
-            new("NAVE_FA18E", CategoriaArticulo.Aeronave, 750, Nombre: "F/A-18E Super Hornet"),
-            new("NAVE_F15EX", CategoriaArticulo.Aeronave, 900, Nombre: "F-15EX Eagle II"),
-            new("NAVE_RAFALE", CategoriaArticulo.Aeronave, 1050, Nombre: "Rafale"),
-            new("NAVE_TYPHOON", CategoriaArticulo.Aeronave, 1150, Nombre: "Eurofighter Typhoon"),
-            new("NAVE_SU57", CategoriaArticulo.Aeronave, 1300, Nombre: "Su-57"),
-            new("NAVE_J20", CategoriaArticulo.Aeronave, 1400, Nombre: "J-20"),
+            new("NAVE_CONDOR_X", CategoriaArticulo.Aeronave, 0, Nombre: "Cóndor Áureo"),
+            new("NAVE_F35", CategoriaArticulo.Aeronave, 0, Nombre: "Prisma NX"),
+            new("NAVE_F22", CategoriaArticulo.Aeronave, 450, Nombre: "Espectro V"),
+            new("NAVE_B2", CategoriaArticulo.Aeronave, 600, Nombre: "Eclipse"),
+            // Identidades de ciencia ficción: los ID históricos preservan el progreso.
+            new("NAVE_HALCON", CategoriaArticulo.Aeronave, 350, Nombre: "Saeta"),
+            new("NAVE_VIBORA", CategoriaArticulo.Aeronave, 700, Nombre: "Ofidio"),
+            new("NAVE_TITAN", CategoriaArticulo.Aeronave, 850, Nombre: "Bastión"),
+            new("NAVE_VALKIRIA", CategoriaArticulo.Aeronave, 1500, Nombre: "Serafín"),
+            // Precios de progresión arcade independientes de la apariencia.
+            new("NAVE_F16V", CategoriaArticulo.Aeronave, 550, Nombre: "Aguijón"),
+            new("NAVE_GRIPEN_E", CategoriaArticulo.Aeronave, 650, Nombre: "Libélula"),
+            new("NAVE_FA18E", CategoriaArticulo.Aeronave, 750, Nombre: "Manta"),
+            new("NAVE_F15EX", CategoriaArticulo.Aeronave, 900, Nombre: "Martillo"),
+            new("NAVE_RAFALE", CategoriaArticulo.Aeronave, 1050, Nombre: "Quimera"),
+            new("NAVE_TYPHOON", CategoriaArticulo.Aeronave, 1150, Nombre: "Tempestad"),
+            new("NAVE_SU57", CategoriaArticulo.Aeronave, 1300, Nombre: "Némesis"),
+            new("NAVE_J20", CategoriaArticulo.Aeronave, 1400, Nombre: "Leviatán"),
 
             new("SKIN_ESTANDAR", CategoriaArticulo.Apariencia, 0),
             new("SKIN_ORO_IMPERIAL", CategoriaArticulo.Apariencia, 500),

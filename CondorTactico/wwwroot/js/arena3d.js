@@ -850,7 +850,7 @@ window.Arena3D = (function () {
         if (pr.mesh) { pr.mesh.visible = false; if (pr.mesh.parent) pr.mesh.parent.remove(pr.mesh); poolLaser.push(pr.mesh); }
     }
 
-    // Origen, dirección y ráfaga (2 láseres, 3 del B-2 o abanico del fuego triple)
+    // Origen, dirección y ráfaga (2 láseres, 3 de Eclipse o abanico del fuego triple)
     const COLOR_AMENAZA = 0xff2b6a;
 
     function lanzarRafaga(piloto, cantidad, abanico, dueno, propio, esVisual, objetivoAsistido) {

@@ -1,35 +1,37 @@
 // Identidad y equilibrio arcade compartidos por campaña, arena y hangar.
-// Los perfiles representan decisiones del juego, no prestaciones militares reales.
+// Naves originales con siluetas propias y perfiles de vuelo equilibrados para el juego.
 // Los precios y la propiedad de aeronaves pertenecen al catálogo nativo C#.
 window.FlotaCondor = (function () {
     'use strict';
+    // Identidades de ciencia ficción. Los ID históricos se conservan para el progreso.
     const modelos = [
-        ['NAVE_CONDOR_X', 'Cóndor Dorado X', 'Universo Cóndor', 'Caza insignia', 'Experimental', false, 'Equilibrio y resistencia'],
-        ['NAVE_F35', 'F-35 Lightning II', 'Estados Unidos', 'Caza polivalente furtivo', 'Quinta generación', true, 'Respuesta ágil y cadencia sostenida', 'F35_Lightning_II.glb'],
-        ['NAVE_F22', 'F-22 Raptor', 'Estados Unidos', 'Caza de superioridad aérea', 'Quinta generación', true, 'Velocidad punta y estabilidad', 'F22_Raptor.glb'],
-        ['NAVE_B2', 'B-2 Spirit', 'Estados Unidos', 'Bombardero furtivo', 'Ala volante', true, 'Triple láser y escudo reforzado'],
-        ['NAVE_HALCON', 'Halcón Andino', 'Universo Cóndor', 'Caza ligero', 'Experimental', false, 'Tonel rápido y bajo blindaje'],
-        ['NAVE_VIBORA', 'Víbora Carmesí', 'Universo Cóndor', 'Caza de ataque', 'Experimental', false, 'Recarga acelerada de superpoder'],
-        ['NAVE_TITAN', 'Titán de Hierro', 'Universo Cóndor', 'Plataforma pesada', 'Experimental', false, 'Blindaje y triple cañón pesado'],
-        ['NAVE_VALKIRIA', 'Valkiria X-9', 'Universo Cóndor', 'Caza jefe', 'Experimental', false, 'Escudo regenerativo'],
-        ['NAVE_F15EX', 'F-15EX Eagle II', 'Estados Unidos', 'Caza pesado polivalente', 'Cuarta generación avanzada', true, 'Reserva de casco y ataque sostenido', 'F15EX_Eagle_II.glb'],
-        ['NAVE_F16V', 'F-16V Viper', 'Estados Unidos', 'Caza ligero polivalente', 'Cuarta generación avanzada', true, 'Giro ágil y recuperación rápida', 'F16V_Viper.glb'],
-        ['NAVE_FA18E', 'F/A-18E Super Hornet', 'Estados Unidos', 'Caza embarcado polivalente', 'Cuarta generación avanzada', true, 'Resistencia y control a baja velocidad', 'FA18E_Super_Hornet.glb'],
-        ['NAVE_RAFALE', 'Dassault Rafale C', 'Francia', 'Caza polivalente', 'Cuarta generación avanzada', true, 'Agilidad y cadencia equilibradas', 'Rafale_C.glb'],
-        ['NAVE_TYPHOON', 'Eurofighter Typhoon', 'Alemania · España · Italia · Reino Unido', 'Caza de superioridad aérea', 'Cuarta generación avanzada', true, 'Aceleración y velocidad de intercepción', 'Eurofighter_Typhoon.glb'],
-        ['NAVE_GRIPEN_E', 'Saab Gripen E', 'Suecia', 'Caza ligero polivalente', 'Cuarta generación avanzada', true, 'Respuesta inmediata y tonel corto', 'Gripen_E.glb'],
-        ['NAVE_SU57', 'Sukhoi Su-57 Felon', 'Rusia', 'Caza polivalente furtivo', 'Quinta generación', true, 'Maniobrabilidad con casco reforzado', 'Su57_Felon.glb'],
-        ['NAVE_J20', 'Chengdu J-20 Mighty Dragon', 'China', 'Caza furtivo de largo alcance', 'Quinta generación', true, 'Velocidad y escudo; giro más amplio', 'J20_Mighty_Dragon.glb']
+        ['NAVE_CONDOR_X','Cóndor Áureo','Insignia de alas crecientes','SF · Custodio','Equilibrio y resistencia','Condor_X.glb'],
+        ['NAVE_F35','Prisma NX','Interceptor romboidal','SF · Prisma','Respuesta ágil y cadencia sostenida','F35_Lightning_II.glb'],
+        ['NAVE_F22','Espectro V','Interceptor de ala quebrada','SF · Espectro','Velocidad punta y estabilidad','F22_Raptor.glb'],
+        ['NAVE_B2','Eclipse','Plataforma anular','SF · Anillo','Triple láser y escudo reforzado','B2_Spirit.glb'],
+        ['NAVE_HALCON','Saeta','Explorador de alas adelantadas','SF · Explorador','Tonel rápido y bajo blindaje','Saeta.glb'],
+        ['NAVE_VIBORA','Ofidio','Asaltante de góndolas sinuosas','SF · Asalto','Recarga acelerada de superpoder','Ofidio.glb'],
+        ['NAVE_TITAN','Bastión','Fortaleza de doble casco','SF · Fortaleza','Blindaje y triple cañón pesado','Bastion.glb'],
+        ['NAVE_VALKIRIA','Serafín','Escolta de alas cruzadas','SF · Escolta','Escudo regenerativo','Serafin.glb'],
+        ['NAVE_F15EX','Martillo','Ariete de proa transversal','SF · Ariete','Reserva de casco y ataque sostenido','F15EX_Eagle_II.glb'],
+        ['NAVE_F16V','Aguijón','Interceptor de aguja y anillo','SF · Aguja','Giro ágil y recuperación rápida','F16V_Viper.glb'],
+        ['NAVE_FA18E','Manta','Defensor de ala ondulada','SF · Defensor','Resistencia y control a baja velocidad','FA18E_Super_Hornet.glb'],
+        ['NAVE_RAFALE','Quimera','Asaltante de tres puntas','SF · Tridente','Agilidad y cadencia equilibradas','Rafale_C.glb'],
+        ['NAVE_TYPHOON','Tempestad','Interceptor de aros laterales','SF · Vórtice','Aceleración y velocidad de intercepción','Eurofighter_Typhoon.glb'],
+        ['NAVE_GRIPEN_E','Libélula','Explorador de cuatro alas','SF · Explorador','Respuesta inmediata y tonel corto','Gripen_E.glb'],
+        ['NAVE_SU57','Némesis','Caza de delta invertida','SF · Vanguardia','Maniobrabilidad con casco reforzado','Su57_Felon.glb'],
+        ['NAVE_J20','Leviatán','Crucero de triple casco','SF · Crucero','Velocidad y escudo; giro más amplio','J20_Mighty_Dragon.glb']
     ];
     const retratos = {
-        NAVE_F35: 'assets/flota/NAVE_F35.webp', NAVE_F22: 'assets/flota/NAVE_F22.webp', NAVE_F15EX: 'assets/flota/NAVE_F15EX.webp',
-        NAVE_F16V: 'assets/flota/NAVE_F16V.webp', NAVE_FA18E: 'assets/flota/NAVE_FA18E.webp', NAVE_RAFALE: 'assets/flota/NAVE_RAFALE.webp',
-        NAVE_TYPHOON: 'assets/flota/NAVE_TYPHOON.webp', NAVE_GRIPEN_E: 'assets/flota/NAVE_GRIPEN_E.webp', NAVE_SU57: 'assets/flota/NAVE_SU57.webp', NAVE_J20: 'assets/flota/NAVE_J20.webp'
+        NAVE_CONDOR_X:'assets/flota/NAVE_CONDOR_X.webp', NAVE_F35:'assets/flota/NAVE_F35.webp', NAVE_F22:'assets/flota/NAVE_F22.webp',
+        NAVE_B2:'assets/flota/NAVE_B2.webp', NAVE_HALCON:'assets/flota/NAVE_HALCON.webp', NAVE_VIBORA:'assets/flota/NAVE_VIBORA.webp',
+        NAVE_TITAN:'assets/flota/NAVE_TITAN.webp', NAVE_VALKIRIA:'assets/flota/NAVE_VALKIRIA.webp', NAVE_F15EX:'assets/flota/NAVE_F15EX.webp',
+        NAVE_F16V:'assets/flota/NAVE_F16V.webp', NAVE_FA18E:'assets/flota/NAVE_FA18E.webp', NAVE_RAFALE:'assets/flota/NAVE_RAFALE.webp',
+        NAVE_TYPHOON:'assets/flota/NAVE_TYPHOON.webp', NAVE_GRIPEN_E:'assets/flota/NAVE_GRIPEN_E.webp', NAVE_SU57:'assets/flota/NAVE_SU57.webp', NAVE_J20:'assets/flota/NAVE_J20.webp'
     };
-    const aviones = Object.freeze(modelos.map(([id,nombre,pais,rol,generacion,real,rasgo,modelo]) => Object.freeze({
-        id,nombre,pais,rol,generacion,real,rasgo,caza: id !== 'NAVE_B2',
-        retrato: retratos[id] || null,
-        modelo: modelo ? `assets/modelos/${modelo}` : null
+    const aviones = Object.freeze(modelos.map(([id,nombre,rol,generacion,rasgo,modelo]) => Object.freeze({
+        id,nombre,pais:'Universo Cóndor',rol,generacion,real:false,rasgo,caza:true,
+        retrato:retratos[id],modelo:`assets/modelos/${modelo}`
     })));
     const bonos = {
         NAVE_CONDOR_X:[20,0], NAVE_F35:[0,0], NAVE_F22:[12,15], NAVE_B2:[0,25],

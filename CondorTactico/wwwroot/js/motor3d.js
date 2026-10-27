@@ -93,7 +93,7 @@ window.Motor3D = (function () {
             vidaBaseEnemigo: 70,
             escalaDanoEnemigo: 1.15,
             vidaJefe: 1250,
-            jefeNombre: 'ESCUADRÓN FANTASMA B-2'
+            jefeNombre: 'ESCUADRÓN ECLIPSE'
         },
 
         // MAPA 3: GLACIAR AUSTRAL (NIVELES 5 Y 6)
@@ -413,12 +413,9 @@ window.Motor3D = (function () {
         NAVE_TITAN:    { aceleracion: 4.0, frenado: 3.0, factorVelocidad: 0.80, factorCadencia: 0.85, rollMax: 0.28, respuestaRoll: 4.0, cooldownManiobra: 2.40, laseres: 3, factorDano: 1.25 },
         NAVE_VALKIRIA: { aceleracion: 9.5, frenado: 7.5, factorVelocidad: 1.10, factorCadencia: 1.08, rollMax: 0.70, respuestaRoll: 9.0, cooldownManiobra: 1.30, laseres: 3, regenEscudo: 4 }
     };
-    // Perfiles compartidos; los cuatro alias fantásticos de abajo conservan sus modelos originales.
+    // Identidad, modelos y equilibrio de las dieciséis naves originales.
     Object.assign(PERFILES_VUELO, window.FlotaCondor ? window.FlotaCondor.perfilesClasicos : {});
 
-    const ALIAS_MODELO_JUGADOR = { NAVE_HALCON: 'NAVE_ENEMIGO_LIGERO', NAVE_VIBORA: 'NAVE_ENEMIGO_ATAQUE', NAVE_TITAN: 'NAVE_ENEMIGO_PESADO', NAVE_VALKIRIA: 'NAVE_JEFE_VALKIRIA' };
-    const ESCALAS_ALIAS_JUGADOR = { NAVE_HALCON: 0.90, NAVE_VIBORA: 0.78, NAVE_TITAN: 1.05, NAVE_VALKIRIA: 0.70 };
-    const MATERIALES_ACENTO_ALIAS = ['crimson', 'amber', 'magenta', 'flame', 'visor'];
     const DURACION_MANIOBRA = 0.42;
 
     // Dificultad global (accesible pero con desafío real)
@@ -1268,6 +1265,7 @@ window.Motor3D = (function () {
                 const nombre = (mat.name || '').toLowerCase();
                 const moderno = /^(casco_|panel_|radomo_|metal_|canopy_|trim_|emision_)/.test(nombre);
                 const cristal = /canopy|glass|visor/.test(nombre);
+                const casco = nombre.startsWith('casco_');
                 const acento = nombre.startsWith('trim_') || (!moderno && /plasma|cyan|trim/.test(nombre));
                 // Respetar rugosidad, metal, opacidad y acabado del GLB. Furtivo mate no es cromo.
                 ['map','normalMap','roughnessMap','metalnessMap','emissiveMap'].forEach(clave => {
@@ -1279,9 +1277,11 @@ window.Motor3D = (function () {
                 } else if (mat.envMapIntensity !== undefined) {
                     mat.envMapIntensity = moderno ? .7 : .85;
                 }
-                if (acento && !esEnemigo && Number.isInteger(colorSkinHex)) {
-                    // La pintura del piloto solo afecta bandas/insignias. El fuselaje conserva identidad.
+                if ((casco || acento) && !esEnemigo && Number.isInteger(colorSkinHex)) {
+                    // Casco amplio y bandas contrastantes: la pintura se reconoce a distancia.
+                    // Paneles, ópticas y metal conservan sus materiales originales.
                     mat.color.setHex(colorSkinHex & 0xffffff);
+                    if (nombre.startsWith('trim_')) mat.color.lerp(new THREE.Color(0xffffff), .32);
                     if (!moderno && mat.emissive && mat.emissiveIntensity > 0) mat.emissive.setHex(colorSkinHex & 0xffffff);
                 }
                 if (esEnemigo && esElite && /crimson|amber|trim/.test(nombre)) {
@@ -1378,7 +1378,7 @@ window.Motor3D = (function () {
         }
     }
 
-    // Descarga y procesa los 12 GLB en paralelo; resuelve siempre (un modelo fallido usa el respaldo procedural)
+    // Carga y procesa los GLB del catálogo en paralelo; resuelve siempre (un modelo fallido usa el respaldo procedural)
     function precargarModelosGLB(alCargarModelo) {
         if (!cargadorGLTF) {
             console.warn('[GLTF Loader] THREE.GLTFLoader no está definido en tiempo de ejecución.');
@@ -1417,22 +1417,8 @@ window.Motor3D = (function () {
     // ========================================================================
     function crearModeloAeronave3D(modeloIdPedido, colorHex, esEnemigo = false, esJefe = false, esElite = false) {
         const root = new THREE.Group();
-        // Aviones del jugador basados en modelos enemigos: mismo GLB, otra escala y la pintura del piloto
-        const aliasJugador = !esEnemigo && ALIAS_MODELO_JUGADOR[modeloIdPedido] ? modeloIdPedido : null;
-        const modeloId = aliasJugador ? ALIAS_MODELO_JUGADOR[aliasJugador] : modeloIdPedido;
-        const escalaModelo = aliasJugador ? ESCALAS_ALIAS_JUGADOR[aliasJugador] : (ESCALAS_MODELOS_GLB[modeloId] || 0.78);
-        const recolorAlias = (inst) => {
-            if (!aliasJugador) return;
-            const c = colorHex || 0x00dcff;
-            inst.traverse(n => {
-                if (!n.isMesh || !n.material) return;
-                const nm = (n.material.name || '').toLowerCase();
-                if (MATERIALES_ACENTO_ALIAS.some(k => nm.includes(k))) {
-                    n.material.color.setHex(c);
-                    if (n.material.emissive) { n.material.emissive.setHex(c); n.material.emissiveIntensity = 0.9; }
-                }
-            });
-        };
+        const modeloId = modeloIdPedido;
+        const escalaModelo = ESCALAS_MODELOS_GLB[modeloId] || 0.78;
 
         const colorPrimario = esEnemigo
             ? (esJefe ? 0x252a36 : 0x364052)
@@ -1448,7 +1434,6 @@ window.Motor3D = (function () {
             const s = escalaModelo;
             instancia.scale.set(s, s, s);
             calibrarMaterialesInstanciaGLB(instancia, modeloId, colorHex, esEnemigo, esElite);
-            recolorAlias(instancia);
 
             if (esEnemigo) {
                 instancia.rotation.y = Math.PI;
@@ -1473,7 +1458,6 @@ window.Motor3D = (function () {
                     const sc = escalaModelo;
                     nuevaInst.scale.set(sc, sc, sc);
                     calibrarMaterialesInstanciaGLB(nuevaInst, modeloId, colorHex, esEnemigo, esElite);
-                    recolorAlias(nuevaInst);
                     if (esEnemigo) {
                         nuevaInst.rotation.y = Math.PI;
                     }
@@ -2016,8 +2000,10 @@ window.Motor3D = (function () {
     }
     function previsualizarAvionHangar(modeloId, colorSkinHex = 0x00dcff) {
         if (modoEscena !== 'HANGAR' || !PERFILES_VUELO[modeloId] || !grupoHangar) return false;
+        const mismoModelo = previsualizacionHangar && previsualizacionHangar.modeloId === modeloId;
         previsualizacionHangar = { modeloId, color: Number.isInteger(colorSkinHex) ? colorSkinHex & 0xffffff : 0x00dcff };
-        reiniciarVistaHangar();
+        // Comparar pinturas desde el mismo ángulo y distancia de inspección.
+        if (!mismoModelo) reiniciarVistaHangar();
         return mostrarAvionHangar(modeloId, previsualizacionHangar.color);
     }
     function restaurarAvionHangar() {
@@ -3157,7 +3143,7 @@ window.Motor3D = (function () {
 
     const nombresJefes = {
         1: 'COMANDANTE KUNTUR-I',
-        2: 'ESCUADRÓN FANTASMA B-2',
+        2: 'ESCUADRÓN ECLIPSE',
         3: 'CRUCERO GLACIAR ILLIMANI',
         4: 'VALKIRIA VOLCÁNICA X-9',
         5: 'ACORAZADO ORBITAL APU-SUPAY'
@@ -6255,7 +6241,7 @@ window.Motor3D = (function () {
             rem.maniobraEnviada = maniobra !== 0;
 
             if (p.disparo || p.tipo === 'FIRE') {
-                // Misma ráfaga que ve su dueño: 2 láseres, 3 en el B-2 o abanico triple con fuego triple
+                // Misma ráfaga que ve su dueño: 2 láseres, 3 en Eclipse o abanico triple con fuego triple
                 const rafaga = p.dano | 0;
                 const eventoPoder = PC ? PC.decodificarEvento(rafaga) : null;
                 if (eventoPoder) { mostrarPoderRemotoClasico(rem, eventoPoder, esRival); continue; }

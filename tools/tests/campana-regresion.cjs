@@ -53,7 +53,20 @@ test('campaña: tutorial, checkpoint, meteoros, memoria y autoridad cooperativa'
         assert.equal(jefe,true,'el checkpoint despliega el jefe, sin oleadas previas');
         const meteoro=await page.evaluate(()=>{Motor3D.iniciarPartida3D({modalidad:'CampanaCasual',nivel:1});const a=Motor3D._audit;Motor3D.desplegarMeteoro3D(0,-15);const m=a.meteoros().at(-1);m.vida=1;a.lanza(1);return {presente:a.meteoros().includes(m),enEscena:!!m.mesh.parent};});
         assert.deepEqual(meteoro,{presente:false,enEscena:false});
-        const memoria=await page.evaluate(async()=>{Motor3D.iniciarPartida3D({modalidad:'CampanaCasual',nivel:1});const a=Motor3D._audit, muestras=[];for(let i=0;i<5;i++){a.singular(1);await new Promise(r=>requestAnimationFrame(r));a.actualizarPoderes(5,i*6);await new Promise(r=>requestAnimationFrame(r));muestras.push(a.renderer().info.memory.geometries);}return muestras;});
+        const memoria=await page.evaluate(async()=>{
+            Motor3D.iniciarPartida3D({modalidad:'CampanaCasual',nivel:1});
+            const a=Motor3D._audit, muestras=[];
+            // Medir el ciclo de vida del poder sin que las oleadas creen nuevas
+            // geometrías entre muestras cuando el render por software tarda más.
+            a.estado().pausado=true;
+            for(let i=0;i<3;i++)await new Promise(requestAnimationFrame);
+            for(let i=0;i<5;i++){
+                a.singular(1);await new Promise(requestAnimationFrame);
+                a.actualizarPoderes(5,i*6);await new Promise(requestAnimationFrame);
+                muestras.push(a.renderer().info.memory.geometries);
+            }
+            return muestras;
+        });
         assert(Math.max(...memoria)-Math.min(...memoria)<=1,`geometrías estables después de expirar: ${memoria}`);
         const experiencia=await page.evaluate(()=>{
             const a=Motor3D._audit,t=Motor3D._pruebasPoderes;

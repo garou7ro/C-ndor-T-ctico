@@ -7,7 +7,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const raiz = path.resolve(__dirname, '../../CondorTactico/wwwroot');
 
-test('flota real: render de dieciséis aeronaves, galería y vuelos de prueba sin modificar progreso', { timeout: 360000 }, async t => {
+test('flota original: render de dieciséis naves, galería y vuelos de prueba sin modificar progreso', { timeout: 600000 }, async t => {
     const errores = [];
     const servidor = http.createServer(async (req, res) => {
         try {
@@ -16,7 +16,14 @@ test('flota real: render de dieciséis aeronaves, galería y vuelos de prueba si
             let body = await fs.readFile(ruta);
             if (ruta.endsWith(path.join('js', 'motor3d.js'))) body = body.toString().replace('return {\n        inicializar,', `return {
                 _flotaPrueba: { cache:()=>cacheModelosGLTF, renderer:()=>renderer, hangar:()=>naveHangarMesh,
-                    jugador:()=>jugador, opciones:()=>opcionesPartida, vista:()=>({...vistaHangar}), estado:()=>estadoJuego },
+                    jugador:()=>jugador, opciones:()=>opcionesPartida, vista:()=>({...vistaHangar}), estado:()=>estadoJuego,
+                    pintura:()=>{renderer.setRenderTarget(null);renderer.render(scene,camera);
+                        const gl=renderer.getContext(),size=renderer.getDrawingBufferSize(new THREE.Vector2()),pixels=new Uint8Array(size.x*size.y*4);
+                        gl.readPixels(0,0,size.x,size.y,gl.RGBA,gl.UNSIGNED_BYTE,pixels);let rojo=0,cian=0;
+                        for(let i=0;i<pixels.length;i+=4){const r=pixels[i],g=pixels[i+1],b=pixels[i+2];
+                            if(r>60&&r>g*1.4&&r>b*1.15)rojo++;
+                            if(g>60&&b>60&&g>r*1.3&&b>r*1.3)cian++;}
+                        return{rojo,cian};}  },
                 inicializar,`);
             if (ruta.endsWith(path.join('js', 'arena3d.js'))) body = body.toString().replace('return {\n        iniciar,', 'return { _flotaPrueba: { yo:()=>yo, cfg:()=>cfg },\n        iniciar,');
             if (ruta.endsWith(path.join('js', 'interfaz.js'))) body = body.toString().replace('return {\n        empezarPrologo,', 'return { _flotaEstado:()=>JSON.parse(JSON.stringify(estado)),\n        empezarPrologo,');
@@ -34,7 +41,7 @@ test('flota real: render de dieciséis aeronaves, galería y vuelos de prueba si
         page.on('response', r=>{if(r.status()>=400) errores.push(`${new URL(r.url()).pathname}: ${r.status()}`);});
         await page.addInitScript(()=>localStorage.setItem('condor_tactico_3d_estado',JSON.stringify({prologoCompletado:true,nombreConfirmado:true,nombrePiloto:'Prueba Flota',config:{calidadGrafica:'media',intensidadCinematica:40,reducirMovimiento:true,reducirDestellos:true,volumenEfectos:0,volumenMusica:0,escalaHUD:120,mapaTeclas:{disparar:['KeyJ']},sensibilidadMando:1.6}})));
         await page.goto(`http://127.0.0.1:${servidor.address().port}`);
-        await page.waitForFunction(()=>window.Motor3D?._flotaPrueba && document.getElementById('pantalla-carga').classList.contains('oculta') && window.FlotaCondor.aviones.filter(a=>a.real&&a.caza).every(a=>Motor3D._flotaPrueba.cache()[a.id]),null,{timeout:120000});
+        await page.waitForFunction(()=>window.Motor3D?._flotaPrueba && document.getElementById('pantalla-carga').classList.contains('oculta') && window.FlotaCondor.aviones.every(a=>Motor3D._flotaPrueba.cache()[a.id]),null,{timeout:120000});
         const cuadros = n=>page.evaluate(async n=>{for(let i=0;i<n;i++) await new Promise(requestAnimationFrame);},n);
         const progreso = ()=>page.evaluate(()=>{
             const e=InterfazJuego._flotaEstado();
@@ -44,7 +51,7 @@ test('flota real: render de dieciséis aeronaves, galería y vuelos de prueba si
         const ids=await page.evaluate(()=>FlotaCondor.ids);
         const nuevos=ids.slice(8);
         assert.equal(ids.length,16);assert.equal(nuevos.length,8);
-        await t.test('dieciséis modelos cargados se dibujan y los diez cazas reales conservan PBR',async()=>{
+        await t.test('dieciséis modelos propios conservan PBR y muestran pinturas distinguibles en píxeles reales',async()=>{
             for(const id of ids){
                 await page.evaluate(id=>Motor3D.previsualizarAvionHangar(id,0x00dcff),id);await cuadros(2);
                 const d=await page.evaluate(()=>{
@@ -56,9 +63,12 @@ test('flota real: render de dieciséis aeronaves, galería y vuelos de prueba si
                     });return{mallas,triangulos,casco,escudoVisible,error:Motor3D._flotaPrueba.renderer().getContext().getError()};
                 });
                 assert(d.mallas>0&&d.triangulos>1000,id+' tiene geometría real visible');assert.equal(d.escudoVisible,false);
-                if(await page.evaluate(id=>FlotaCondor.obtener(id).real&&FlotaCondor.obtener(id).caza,id)){
-                    assert(d.casco,id+' no usa malla provisional');assert(d.casco.color&&d.casco.normal&&d.casco.orm,id+' conserva sus texturas PBR');
-                }
+                assert(d.casco,id+' no usa malla provisional');assert(d.casco.color&&d.casco.normal&&d.casco.orm,id+' conserva sus texturas PBR');
+                const cian=await page.evaluate(()=>Motor3D._flotaPrueba.pintura());
+                await page.evaluate(id=>Motor3D.previsualizarAvionHangar(id,0xff244f),id);await cuadros(1);
+                const rojo=await page.evaluate(()=>Motor3D._flotaPrueba.pintura());
+                assert(rojo.rojo>cian.rojo+200,`${id}: pintura roja visible (${rojo.rojo} frente a ${cian.rojo} píxeles)`);
+                assert(cian.cian>rojo.cian+200,`${id}: pintura cian visible (${cian.cian} frente a ${rojo.cian} píxeles)`);
                 assert.equal(d.error,0,id+' render sin error WebGL');
             }
             await page.evaluate(()=>Motor3D.restaurarAvionHangar());assert.deepEqual(await progreso(),base);
@@ -72,6 +82,7 @@ test('flota real: render de dieciséis aeronaves, galería y vuelos de prueba si
                 assert.equal(await page.evaluate(()=>Motor3D.obtenerAvionLocal().nave),base.nave);
                 assert.deepEqual(await progreso(),base);
             }
+            await page.locator('.galeria-camara > summary').click();
             await page.locator('[data-galeria-rotar]').first().click();await page.locator('[data-galeria-zoom]').first().click();await cuadros(1);
             const v=await page.evaluate(()=>Motor3D._flotaPrueba.vista());assert(v.manual);assert(v.yaw!==0||v.pitch!==0);assert(v.zoom!==0);
             await page.locator('#galeria-restablecer').click();assert.equal((await page.evaluate(()=>Motor3D._flotaPrueba.vista())).manual,false);
@@ -79,8 +90,8 @@ test('flota real: render de dieciséis aeronaves, galería y vuelos de prueba si
             assert.equal(await page.evaluate(()=>Motor3D.obtenerAvionLocal().nave),base.nave);assert.deepEqual(await progreso(),base);
             await page.evaluate(()=>InterfazJuego.cerrarModal());
         });
-        for(const modo of ['clasico','arena']) await t.test(`entrenamiento ${modo}: ocho cazas nuevos con perfil propio y sin recompensas`,async()=>{
-            for(const id of nuevos){
+        for(const modo of ['clasico','arena']) await t.test(`entrenamiento ${modo}: dieciséis naves originales con perfil propio y sin recompensas`,async()=>{
+            for(const id of ids){
                 await page.evaluate(()=>InterfazJuego.abrirOperaciones('entrenamiento'));
                 await page.locator('#prueba-motor').selectOption(modo);await page.locator('#prueba-cantidad').fill('1');
                 await page.locator(`[data-probar="${id}"]`).click();await cuadros(2);

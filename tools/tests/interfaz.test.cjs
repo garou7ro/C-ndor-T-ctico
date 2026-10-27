@@ -11,14 +11,15 @@ function interfaz(nativo = false) {
     const elemento = () => { const el = { classList: { contains: () => true, add() {}, remove() {}, toggle() {} }, style: { setProperty() {} }, dataset: {}, value: '', textContent: '', innerHTML: '', disabled: false, setAttribute() {}, appendChild() {}, insertAdjacentHTML() {}, focus() {}, querySelectorAll: () => [], querySelector: () => elemento() }; let html = ''; Object.defineProperty(el, 'innerHTML', { get: () => html, set: v => { html = v; el.escriturasHTML = (el.escriturasHTML || 0) + 1; } }); return el; };
     const document = { documentElement: elemento(), createElement: elemento, getElementById: id => { if (!elementos.has(id)) elementos.set(id, elemento()); return elementos.get(id); }, querySelectorAll: () => [] };
     let volumen, inicio, vistaPrevia, restauraciones = 0;
-    const window = { addEventListener() {}, Motor3D: { previsualizarAvionHangar(id) { vistaPrevia = id; }, restaurarAvionHangar() { restauraciones++; }, rotarAvionHangar() {}, zoomHangar() {}, reiniciarVistaHangar() {}, actualizarNaveHangar3D() {}, configurarPreferencias: v => { volumen = v; }, iniciarPartida3D: c => { inicio = c; }, sonarEfecto() {} } };
+    const eventos = new Map(), giros = [], zoom = [];
+    const window = { addEventListener(tipo, fn) { eventos.set(tipo, [...(eventos.get(tipo) || []), fn]); }, Motor3D: { previsualizarAvionHangar(id) { vistaPrevia = id; }, restaurarAvionHangar() { restauraciones++; }, rotarAvionHangar(...args) { giros.push(args); }, zoomHangar(delta) { zoom.push(delta); }, reiniciarVistaHangar() {}, actualizarNaveHangar3D() {}, configurarPreferencias: v => { volumen = v; }, iniciarPartida3D: c => { inicio = c; }, sonarEfecto() {} } };
     if (nativo) window.chrome = { webview: { postMessage: s => mensajes.push(JSON.parse(s)), addEventListener() {} } };
     const contexto = vm.createContext({ window, document, crypto: { randomUUID }, localStorage: { getItem: () => null, setItem() {} }, console, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {}, Date });
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../../CondorTactico/wwwroot/js/flota.js'), 'utf8'), contexto);
     let fuente = fs.readFileSync(path.join(__dirname, '../../CondorTactico/wwwroot/js/interfaz.js'), 'utf8');
-    fuente = fuente.replace('    return {\n        empezarPrologo,', '    window.auditar = { estado: () => estado, sala: () => salaMultijugador, sesion, procesarPaquetesLobby, crearSala, jugadorLocalSala, comprarItem, articulo, refrescarMenuPrincipal, procesarMensajeNativo, lanzarPartidaMultijugador, accionProgreso, progresarOperacionesLocal, datosOperaciones, iniciarPartidaComoAnfitrion, presenciaLocal, fichaAvionHtml };\n    return {\n        empezarPrologo,');
+    fuente = fuente.replace('    return {\n        empezarPrologo,', '    window.auditar = { estado: () => estado, sala: () => salaMultijugador, sesion, procesarPaquetesLobby, crearSala, jugadorLocalSala, comprarItem, articulo, refrescarMenuPrincipal, procesarMensajeNativo, abrirVistaArticulo, lanzarPartidaMultijugador, accionProgreso, progresarOperacionesLocal, datosOperaciones, iniciarPartidaComoAnfitrion, presenciaLocal, fichaAvionHtml };\n    return {\n        empezarPrologo,');
     vm.runInContext(fuente, contexto);
-    return { ui: window.InterfazJuego, a: window.auditar, mensajes, elementos, volumen: () => volumen, inicio: () => inicio, vistaPrevia: () => vistaPrevia, restauraciones: () => restauraciones };
+    return { ui: window.InterfazJuego, a: window.auditar, mensajes, elementos, eventos, giros, zoom, volumen: () => volumen, inicio: () => inicio, vistaPrevia: () => vistaPrevia, restauraciones: () => restauraciones };
 }
 
 test('cero volumen llega al motor y cambiar avión sincroniza sala e invalida listo', () => {
@@ -215,7 +216,7 @@ test('galería muestra un avión no comprado y restaura hangar sin guardar ni ca
     r.ui.abrirGaleriaFlota('NAVE_J20');
     assert.equal(r.vistaPrevia(), 'NAVE_J20');
     assert.match(r.elementos.get('galeria-disponibilidad').textContent, /1.400|1400|1,400/);
-    assert.match(r.elementos.get('galeria-ficha').textContent, /China/);
+    assert.match(r.elementos.get('galeria-ficha').textContent, /Crucero de triple casco/);
     r.ui.cerrarGaleriaFlota();
     assert.equal(r.restauraciones(), 1);
     assert.equal(JSON.stringify(r.a.estado()), original);
@@ -256,4 +257,54 @@ test('iniciar una partida cierra la galería antes de entregar el control al mot
     // El estado de galería fue limpiado; un cierre posterior no restaura de nuevo en combate.
     r.ui.cerrarGaleriaFlota();
     assert.equal(r.restauraciones(), 1);
+});
+
+
+test('previsualizar una pintura no comprada no modifica el equipo ni cobra hasta confirmar', () => {
+    const r = interfaz(true);
+    r.a.sesion.iniciada = true;
+    r.a.abrirVistaArticulo(r.a.articulo('SKIN_ORO_IMPERIAL'), 'tienda');
+    assert.equal(r.a.estado().skinEquipada, 'SKIN_ESTANDAR');
+    assert.equal(r.mensajes.length, 0);
+    const aplicar = r.elementos.get('galeria-aplicar-pintura');
+    assert.match(aplicar.textContent, /Comprar pintura/);
+    aplicar.onclick();
+    assert.equal(r.mensajes[0].accion, 'comprarArticulo');
+    assert.equal(r.mensajes[0].id, 'SKIN_ORO_IMPERIAL');
+    assert.equal(r.a.estado().skinEquipada, 'SKIN_ESTANDAR');
+});
+
+test('aplicar una pintura propia desde galería conserva el avión y guarda la apariencia elegida', () => {
+    const r = interfaz(true);
+    r.a.sesion.iniciada = true;
+    r.a.estado().comprados.push('SKIN_ORO_IMPERIAL');
+    const nave = r.a.estado().aeronaveEquipada;
+    r.a.abrirVistaArticulo(r.a.articulo('SKIN_ORO_IMPERIAL'));
+    r.elementos.get('galeria-aplicar-pintura').onclick();
+    assert.equal(r.a.estado().aeronaveEquipada, nave);
+    assert.equal(r.a.estado().skinEquipada, 'SKIN_ORO_IMPERIAL');
+    const guardado = r.mensajes.find(m => m.accion === 'guardarEstado');
+    assert.equal(guardado.estado.skinEquipada, 'SKIN_ORO_IMPERIAL');
+    assert.equal(guardado.estado.monedas, undefined);
+    assert.equal(r.elementos.get('galeria-aplicar-pintura').disabled, true);
+});
+
+test('arrastrar y usar la rueda inspecciona la nave sin interceptar pinturas ni seguir al cerrar', () => {
+    const r = interfaz();
+    r.ui.abrirGaleriaFlota();
+    const disparar = (tipo, extra = {}) => {
+        const e = { button: 0, pointerId: 1, clientX: 10, clientY: 20, target: { closest: () => null }, preventDefault() {}, ...extra };
+        for (const fn of r.eventos.get(tipo) || []) fn(e);
+    };
+    disparar('pointerdown'); disparar('pointermove', { clientX: 50, clientY: 40 }); disparar('pointerup');
+    assert.deepEqual(r.giros, [[.32, -.12]]);
+    disparar('wheel', { deltaY: -100 }); assert.deepEqual(r.zoom, [-.3]);
+    disparar('wheel', { deltaY: 100, target: { closest: () => ({}) } });
+    disparar('pointerdown', { target: { closest: () => ({}) } });
+    disparar('pointermove', { clientX: 90 });
+    assert.equal(r.giros.length, 1); assert.equal(r.zoom.length, 1);
+    r.ui.cerrarGaleriaFlota();
+    disparar('pointerdown'); disparar('pointermove', { clientX: 200 });
+    disparar('wheel', { deltaY: 100 });
+    assert.equal(r.giros.length, 1); assert.equal(r.zoom.length, 1);
 });

@@ -39,12 +39,12 @@ function valoresAccessor(gltf, bin, indice) {
     return valores;
 }
 
-test('diez cazas reales: GLB originales diferenciados, PBR embebido y geometría válida con presupuesto acotado', () => {
+test('dieciséis naves originales: siluetas distintas, PBR embebido y geometría válida con presupuesto acotado', () => {
     const contexto = { window: {} }; vm.createContext(contexto);
     vm.runInContext(fs.readFileSync(path.join(raiz, 'js/flota.js'), 'utf8'), contexto);
-    const aviones = contexto.window.FlotaCondor.aviones.filter(a => a.real && a.caza);
-    assert.equal(aviones.length, 10);
-    const hashes = new Set();
+    const aviones = contexto.window.FlotaCondor.aviones;
+    assert.equal(aviones.length, 16);
+    const hashes = new Set(), siluetas = [];
     for (const avion of aviones) {
         assert(fs.existsSync(path.join(raiz, avion.retrato)), `${avion.id}: retrato original incluido`);
         const { bytes, gltf, bin } = leerGLB(path.join(raiz, avion.modelo));
@@ -72,7 +72,7 @@ test('diez cazas reales: GLB originales diferenciados, PBR embebido y geometría
         assert(gltf.materials.some(m => m.name.startsWith('Trim_')), `${avion.id}: acentos de pintura diferenciados`);
         const hash = crypto.createHash('sha256'), min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
         let triangulos = 0, primitivas = 0;
-        const rayosMorro = [-3.35, -3.5, -3.65].map(z => ({ x: .02, z, impactos: [] }));
+        const silueta = new Uint8Array(96 * 96);
         for (const mesh of gltf.meshes) for (const p of mesh.primitives) {
             primitivas++;
             assert(p.mode === undefined || p.mode === 4, `${avion.id}: triángulos`);
@@ -89,25 +89,22 @@ test('diez cazas reales: GLB originales diferenciados, PBR embebido y geometría
             const indices = valoresAccessor(gltf, bin, p.indices).flat();
             assert.equal(indices.length % 3, 0);
             assert(indices.every(i => Number.isInteger(i) && i >= 0 && i < pos.length), `${avion.id}: índices dentro de la malla`);
-            // Un rayo vertical debe encontrar una sola superficie superior en
-            // el morro. Dos cascos casi coincidentes producen franjas en WebGL.
+            // Proyección cenital real: cubre todos los triángulos, incluidos aros
+            // y cascos separados, sin exigir una proa central a una nave anular.
             for (let i = 0; i < indices.length; i += 3) {
                 const [a,b,c] = indices.slice(i,i+3).map(indice => pos[indice]);
-                const ny = (b[2]-a[2])*(c[0]-a[0])-(b[0]-a[0])*(c[2]-a[2]);
-                if (ny <= 1e-10) continue;
                 const den = (b[2]-c[2])*(a[0]-c[0])+(c[0]-b[0])*(a[2]-c[2]);
                 if (Math.abs(den) < 1e-10) continue;
-                for (const r of rayosMorro) {
-                    const u = ((b[2]-c[2])*(r.x-c[0])+(c[0]-b[0])*(r.z-c[2]))/den;
-                    const v = ((c[2]-a[2])*(r.x-c[0])+(a[0]-c[0])*(r.z-c[2]))/den;
-                    if (u >= -1e-7 && v >= -1e-7 && u+v <= 1+1e-7) r.impactos.push(u*a[1]+v*b[1]+(1-u-v)*c[1]);
+                const minX=Math.max(0,Math.floor((Math.min(a[0],b[0],c[0])+6)*8)), maxX=Math.min(95,Math.ceil((Math.max(a[0],b[0],c[0])+6)*8));
+                const minZ=Math.max(0,Math.floor((Math.min(a[2],b[2],c[2])+6)*8)), maxZ=Math.min(95,Math.ceil((Math.max(a[2],b[2],c[2])+6)*8));
+                for(let z=minZ;z<=maxZ;z++) for(let x=minX;x<=maxX;x++) {
+                    const px=(x+.5)/8-6,pz=(z+.5)/8-6;
+                    const u=((b[2]-c[2])*(px-c[0])+(c[0]-b[0])*(pz-c[2]))/den;
+                    const v=((c[2]-a[2])*(px-c[0])+(a[0]-c[0])*(pz-c[2]))/den;
+                    if(u>=-1e-7&&v>=-1e-7&&u+v<=1+1e-7)silueta[z*96+x]=1;
                 }
             }
             triangulos += indices.length / 3;
-        }
-        for (const r of rayosMorro) {
-            const alturas = r.impactos.filter((n,i,ys) => ys.findIndex(y => Math.abs(y-n)<1e-6)===i);
-            assert.equal(alturas.length,1,`${avion.id}: morro con una sola superficie superior en z=${r.z}: ${alturas}`);
         }
         assert(primitivas <= 10, `${avion.id}: máximo diez llamadas de dibujo base`);
         assert(triangulos > 1000 && triangulos <= 15000, `${avion.id}: triángulos ${triangulos} dentro del presupuesto`);
@@ -115,5 +112,16 @@ test('diez cazas reales: GLB originales diferenciados, PBR embebido y geometría
         assert(max[0] - min[0] > 2 && max[0] - min[0] < 9, `${avion.id}: envergadura coherente`);
         assert(max[1] - min[1] > .3 && max[1] - min[1] < 4, `${avion.id}: altura coherente con eje Y vertical`);
         const identidad = hash.digest('hex'); assert(!hashes.has(identidad), `${avion.id}: geometría propia, no solo otra pintura`); hashes.add(identidad);
+        assert(silueta.reduce((a,b)=>a+b,0)>150, `${avion.id}: silueta visible`);
+        siluetas.push({id:avion.id, pixeles:silueta});
+    }
+    for(let i=0;i<siluetas.length;i++) for(let j=i+1;j<siluetas.length;j++) {
+        let interseccion=0,union=0;
+        for(let k=0;k<siluetas[i].pixeles.length;k++) {
+            interseccion+=siluetas[i].pixeles[k]&&siluetas[j].pixeles[k]?1:0;
+            union+=siluetas[i].pixeles[k]||siluetas[j].pixeles[k]?1:0;
+        }
+        const iou=interseccion/union;
+        assert(iou<.88, `${siluetas[i].id}/${siluetas[j].id}: siluetas demasiado similares (IoU ${iou.toFixed(3)})`);
     }
 });

@@ -1,10 +1,7 @@
 # ==============================================================================
 # PROYECTO: CÓNDOR TÁCTICO 3D - GENERADOR DE MODELOS 3D MASTER GLB (BLENDER 4.3+)
-# MODELADO AEROESPACIAL DE ALTA FIDELIDAD GUIADO POR HOJAS DE REFERENCIA DE ESTUDIO:
-# - CÓNDOR DORADO X (ALAS EN FLECHA INVERTIDA EMPLUMADAS, CANARDS Y BORDES ORO)
-# - F-35 LIGHTNING II (FUSELAJE STEALTH DSI, CINTAS RAM Y TOBERA F135 MONOMOTOR)
-# - B-2 SPIRIT (ALA VOLANTE PURA CON BORDE DE SALIDA EN W DOBLE Y TOMAS S-DUCT)
-# - F-22 RAPTOR (ALAS DIAMANTE, TOMAS CARET, CAMUFLAJE BITONO Y TOBERAS 2D)
+# La flota del jugador se delega a generar_flota_futurista.py (16 naves).
+# Este módulo conserva los enemigos y objetos con geometría independiente:
 # - HALCÓN CARMESÍ (RADOMO EN AGUJA, DELTA PURA Y PODS LÁSER ALAR CON AGUJAS)
 # - VÍBORA IMPERIAL (ALAS FLECHA INVERTIDA ORO/ÁMBAR, CAÑONES DE RAÍZ Y BOTALONES)
 # - GÓLEM PESADO (CAÑONERO CATAMARÁN INDUSTRIAL, CAÑONES CUÁDRUPLES Y REJILLAS)
@@ -256,237 +253,6 @@ def exportar_glb(nombre_base):
 # ==============================================================================
 # 1. CÓNDOR DORADO X (CAZA INSIGNIA ANDINO 5.ª GEN STEALTH)
 # Referencia: ref_flota_jugador_v3.jpg (Top-Left)
-# ==============================================================================
-def construir_condor_x():
-    limpiar_escena()
-    mat_casco = crear_mat("Mat_Condor_Hull", (0.22, 0.30, 0.42, 1.0), metalico=0.78, rugosidad=0.24)
-    mat_paneles = crear_mat("Mat_Condor_Slate", (0.15, 0.20, 0.28, 1.0), metalico=0.82, rugosidad=0.20)
-    mat_oro = crear_mat("Mat_Condor_Gold", (1.0, 0.78, 0.16, 1.0), metalico=0.96, rugosidad=0.12,
-                        emision_color=(0.90, 0.60, 0.05, 1.0), emision_fuerza=0.6)
-    mat_cabina = crear_mat("Mat_Condor_Canopy", (1.0, 0.75, 0.18, 1.0), metalico=0.92, rugosidad=0.04,
-                           emision_color=(0.85, 0.50, 0.05, 1.0), emision_fuerza=0.7)
-    mat_plasma = crear_mat("Mat_Condor_Plasma", (0.0, 0.95, 1.0, 1.0), metalico=0.1, rugosidad=0.1,
-                           emision_color=(0.0, 0.95, 1.0, 1.0), emision_fuerza=5.5)
-    mat_misil = crear_mat("Mat_AIM_White", (0.92, 0.94, 0.96, 1.0), metalico=0.4, rugosidad=0.25)
-
-    estaciones_fus = [
-        (3.80, 0.01, 0.01, 0.01, 0.0),
-        (3.40, 0.18, 0.10, 0.08, 0.0),
-        (2.40, 0.38, 0.18, 0.12, 0.02),
-        (1.20, 0.65, 0.28, 0.18, 0.04),
-        (0.00, 0.76, 0.32, 0.20, 0.04),
-        (-1.20, 0.72, 0.28, 0.18, 0.02),
-        (-2.20, 0.55, 0.22, 0.15, 0.0)
-    ]
-    anillos = []
-    for y, w, ht, hb, z0 in estaciones_fus:
-        pts = [
-            Vector((0.0, y, z0 + ht)),
-            Vector((w * 0.45, y, z0 + ht * 0.75)),
-            Vector((w, y, z0)),
-            Vector((w * 0.65, y, z0 - hb * 0.7)),
-            Vector((0.0, y, z0 - hb)),
-            Vector((-w * 0.65, y, z0 - hb * 0.7)),
-            Vector((-w, y, z0)),
-            Vector((-w * 0.45, y, z0 + ht * 0.75))
-        ]
-        anillos.append(pts)
-    loft_anillos("Fuselaje_Condor", anillos, mat_casco)
-
-    # Cúpula de cabina dorada horizontal
-    crear_cupula_cabina_stealth("Cabina_Condor", 1.35, 0.20, 1.75, 0.28, 0.22, mat_cabina, mat_paneles)
-
-    # Canards delanteros con filo de oro puro pulido
-    crear_ala_trapezoidal("Canard_Condor", 0.42, 2.05, 1.30, 0.05, 0.06,
-                          1.65, 1.62, 1.25, 0.08, 0.025,
-                          mat_casco, mat_borde=mat_oro, simetrico_x=True)
-
-    # Tomas de aire laterales DSI
-    for sx in [-1.0, 1.0]:
-        bpy.ops.mesh.primitive_cube_add(size=1.0, location=(sx * 0.72, 0.65, -0.02))
-        toma = bpy.context.active_object
-        toma.scale = (0.26, 0.95, 0.22)
-        toma.rotation_euler = (math.radians(-6), 0, math.radians(-sx * 10))
-        bpy.ops.object.transform_apply(rotation=True, scale=True)
-        toma.data.materials.append(mat_oro)
-
-    # Ala Principal en flecha invertida (Forward-Swept Wing)
-    crear_ala_trapezoidal("Ala_Principal_Condor", 0.62, 0.95, -1.60, 0.04, 0.13,
-                          2.35, 0.25, -0.90, 0.03, 0.065,
-                          mat_casco, mat_borde=mat_oro, simetrico_x=True)
-
-    # Plumas aerodinámicas escalonadas en puntas alares (Feathered Wingtips simétricos)
-    crear_ala_trapezoidal("Pluma_1", 2.25, 0.32, -0.85, 0.03, 0.055,
-                          3.45, -0.25, -0.95, 0.01, 0.025,
-                          mat_casco, mat_borde=mat_oro, simetrico_x=True)
-
-    crear_ala_trapezoidal("Pluma_2", 3.35, -0.20, -0.92, 0.01, 0.025,
-                          4.05, -0.75, -1.15, -0.02, 0.015,
-                          mat_oro, mat_borde=mat_oro, simetrico_x=True)
-
-    # Estabilizadores horizontales traseros
-    crear_ala_trapezoidal("Stabilator_Condor", 0.58, -1.45, -2.25, 0.02, 0.06,
-                          1.75, -1.85, -2.42, 0.02, 0.02,
-                          mat_casco, mat_borde=mat_oro, simetrico_x=True)
-
-    # Derivas en V (Twin V-Tails) inclinadas 68°
-    for sx in [-1.0, 1.0]:
-        bm = bmesh.new()
-        v_base = [
-            bm.verts.new(Vector((sx * 0.52, -0.85, 0.12))),
-            bm.verts.new(Vector((sx * 0.52, -1.90, 0.12))),
-            bm.verts.new(Vector((sx * 0.52, -1.85, 0.18))),
-            bm.verts.new(Vector((sx * 0.52, -0.92, 0.18)))
-        ]
-        v_top = [
-            bm.verts.new(Vector((sx * 1.05, -1.45, 0.95))),
-            bm.verts.new(Vector((sx * 1.05, -2.15, 0.95))),
-            bm.verts.new(Vector((sx * 1.02, -2.12, 0.96))),
-            bm.verts.new(Vector((sx * 1.02, -1.48, 0.96)))
-        ]
-        for j in range(4):
-            jn = (j + 1) % 4
-            f = bm.faces.new([v_base[j], v_base[jn], v_top[jn], v_top[j]] if sx > 0 else [v_top[j], v_top[jn], v_base[jn], v_base[j]])
-            f.material_index = 1 if j == 0 else 0
-        bm.faces.new(reversed(v_base) if sx > 0 else v_base).material_index = 0
-        bm.faces.new(v_top if sx > 0 else reversed(v_top)).material_index = 1
-        for f in bm.faces: f.smooth = True
-        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-        mesh = bpy.data.meshes.new(f"VTail_{sx}_Mesh")
-        bm.to_mesh(mesh)
-        bm.free()
-        obj = bpy.data.objects.new(f"VTail_{sx}", mesh)
-        bpy.context.collection.objects.link(obj)
-        obj.data.materials.append(mat_casco)
-        obj.data.materials.append(mat_oro)
-
-    # Conductos de energía cian 3D resplandecientes sobre la espina y las alas
-    crear_conducto_3d("Conducto_Espina", [(0.18, 1.95, 0.22), (0.34, 0.85, 0.27), (0.32, -0.45, 0.28), (0.30, -1.75, 0.22)], 0.035, 0.016, mat_plasma, True)
-    crear_conducto_3d("Conducto_Alas", [(0.42, 0.80, 0.12), (1.45, 0.35, 0.08), (2.45, -0.15, 0.06), (3.45, -0.55, 0.03)], 0.038, 0.016, mat_plasma, True)
-
-    # Góndolas bimotor y toberas con collares de oro
-    for sx in [-0.34, 0.34]:
-        crear_tobera_con_flama(f"Tobera_Condor_{sx}", sx, -2.15, 0.04, 0.22, 0.40, 0.17, 0.75, mat_paneles, mat_plasma, mat_ring=mat_oro)
-
-    # Misiles subalares AIM-9X
-    for sx in [-1.0, 1.0]:
-        for mx, my in [(1.85, 0.05), (2.65, -0.35)]:
-            bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=0.045, depth=1.1, location=(sx * mx, my, -0.10))
-            misil = bpy.context.active_object
-            misil.rotation_euler = (math.radians(90), 0, 0)
-            bpy.ops.object.transform_apply(rotation=True)
-            misil.data.materials.append(mat_misil)
-
-    exportar_glb("Condor_X")
-
-
-# ==============================================================================
-# 2. B-2 SPIRIT (BOMBARDERO DE ALA VOLANTE)
-# ==============================================================================
-def construir_b2():
-    limpiar_escena()
-    mat_obsidian = crear_mat("Mat_B2_Obsidian", (0.20, 0.24, 0.30, 1.0), metalico=0.35, rugosidad=0.50)
-    mat_panel = crear_mat("Mat_B2_Panel", (0.26, 0.31, 0.38, 1.0), metalico=0.40, rugosidad=0.45)
-    mat_cavidad = crear_mat("Mat_B2_DarkCavity", (0.08, 0.10, 0.14, 1.0), metalico=0.70, rugosidad=0.20)
-    mat_cristal = crear_mat("Mat_B2_Windows", (0.10, 0.70, 0.95, 1.0), metalico=0.85, rugosidad=0.04,
-                            emision_color=(0.05, 0.50, 0.80, 1.0), emision_fuerza=0.8)
-    mat_cyan = crear_mat("Mat_B2_CyanTrim", (0.0, 0.90, 1.0, 1.0), metalico=0.1, rugosidad=0.1,
-                         emision_color=(0.0, 0.90, 1.0, 1.0), emision_fuerza=4.8)
-    mat_flama = crear_mat("Mat_B2_Exhaust", (0.0, 0.85, 1.0, 1.0), metalico=0.1, rugosidad=0.1,
-                          emision_color=(0.0, 0.85, 1.0, 1.0), emision_fuerza=5.0)
-
-    # Contorno de Ala Volante B-2 con borde de salida en W Doble auténtico
-    coords_contorno_sup = [
-        Vector((0.0, 2.05, 0.16)),
-        Vector((4.60, -1.05, 0.02)),
-        Vector((3.60, -0.48, 0.03)),
-        Vector((2.70, -1.08, 0.04)),
-        Vector((1.75, -0.48, 0.05)),
-        Vector((0.88, -1.15, 0.06)),
-        Vector((0.0, -0.42, 0.08)),
-        Vector((-0.88, -1.15, 0.06)),
-        Vector((-1.75, -0.48, 0.05)),
-        Vector((-2.70, -1.08, 0.04)),
-        Vector((-3.60, -0.48, 0.03)),
-        Vector((-4.60, -1.05, 0.02))
-    ]
-    bm = bmesh.new()
-    v_top = [bm.verts.new(v) for v in coords_contorno_sup]
-    v_bot = [bm.verts.new(Vector((v.x, v.y, -v.z * 0.65))) for v in coords_contorno_sup]
-
-    bm.faces.new(v_top).material_index = 0
-    bm.faces.new(reversed(v_bot)).material_index = 0
-
-    n_pts = len(v_top)
-    for i in range(n_pts):
-        inxt = (i + 1) % n_pts
-        f = bm.faces.new([v_top[i], v_top[inxt], v_bot[inxt], v_bot[i]])
-        f.material_index = 1 if i in [0, 11] else 0
-
-    for f in bm.faces: f.smooth = True
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    mesh = bpy.data.meshes.new("Ala_B2_Mesh")
-    bm.to_mesh(mesh)
-    bm.free()
-    ala_obj = bpy.data.objects.new("B2_Spirit", mesh)
-    bpy.context.collection.objects.link(ala_obj)
-    ala_obj.data.materials.append(mat_obsidian)
-    ala_obj.data.materials.append(mat_panel)
-
-    # Cúpula central dorsal de cabina
-    est_cab = [
-        (1.95, 0.02, 0.02, 0.01, 0.05),
-        (1.20, 0.62, 0.28, 0.03, 0.10),
-        (0.20, 0.88, 0.32, 0.04, 0.11),
-        (-0.55, 0.58, 0.18, 0.03, 0.06),
-        (-1.05, 0.08, 0.03, 0.01, 0.02)
-    ]
-    anillos_cab = []
-    for y, w, ht, hb, z0 in est_cab:
-        pts = [
-            Vector((0.0, y, z0 + ht)),
-            Vector((w * 0.5, y, z0 + ht * 0.75)),
-            Vector((w, y, z0)),
-            Vector((w * 0.6, y, z0 - hb)),
-            Vector((0.0, y, z0 - hb)),
-            Vector((-w * 0.6, y, z0 - hb)),
-            Vector((-w, y, z0)),
-            Vector((-w * 0.5, y, z0 + ht * 0.75))
-        ]
-        anillos_cab.append(pts)
-    loft_anillos("Domo_Cabina_B2", anillos_cab, mat_panel)
-
-    # 4 Ventanas de cabina con cristal facetado
-    for sx in [-0.28, -0.095, 0.095, 0.28]:
-        bpy.ops.mesh.primitive_cube_add(size=1.0, location=(sx, 1.12 - abs(sx) * 0.40, 0.28))
-        win = bpy.context.active_object
-        win.scale = (0.13, 0.22, 0.075)
-        win.rotation_euler = (math.radians(18), 0, math.radians(-sx * 35))
-        bpy.ops.object.transform_apply(rotation=True, scale=True)
-        win.data.materials.append(mat_cristal)
-
-    # Tomas S-Duct empotradas dorsalmente
-    for sx in [-1.0, 1.0]:
-        cx = sx * 0.98
-        bpy.ops.mesh.primitive_cube_add(size=1.0, location=(cx, 0.45, 0.14))
-        sduct = bpy.context.active_object
-        sduct.scale = (0.34, 0.75, 0.14)
-        bpy.ops.object.transform_apply(scale=True)
-        sduct.data.materials.append(mat_cavidad)
-
-    # Tiras luminosas de borde cian resplandeciente
-    crear_conducto_3d("Tira_Borde_B2", [(0.15, 1.85, 0.16), (1.45, 0.95, 0.10), (2.95, 0.02, 0.06), (4.45, -0.92, 0.03)], 0.035, 0.015, mat_cyan, True)
-    crear_conducto_3d("Tira_Panel_B2", [(0.68, 0.75, 0.14), (0.72, -0.25, 0.12), (1.65, -0.45, 0.06)], 0.030, 0.015, mat_cyan, True)
-
-    # Toberas de escape planas integradas
-    for sx in [-0.98, 0.98]:
-        crear_tobera_con_flama(f"Tobera_B2_{sx}", sx, -0.98, 0.07, 0.16, 0.30, 0.13, 0.60, mat_cavidad, mat_flama, mat_ring=mat_panel)
-
-    exportar_glb("B2_Spirit")
-
-
-# ==============================================================================
-# 3. HALCÓN CARMESÍ (CAZA LIGERO DEL UNIVERSO CÓNDOR)
 # ==============================================================================
 def construir_enemigo_ligero():
     limpiar_escena()
@@ -1051,16 +817,14 @@ def construir_items_y_recursos():
 
 def main():
     print("=== INICIANDO CONSTRUCCIÓN MASTER DE MODELOS 3D (BLENDER 4.3+) ===")
-    construir_condor_x()
-    construir_b2()
     construir_enemigo_ligero()
     construir_enemigo_ataque()
     construir_enemigo_pesado()
     construir_valkiria_boss()
     construir_asteroide_volcanico()
     construir_items_y_recursos()
-    ruta = os.path.join(os.path.dirname(__file__), "generar_cazas_contemporaneos.py")
-    spec = importlib.util.spec_from_file_location("cazas_contemporaneos", ruta)
+    ruta = os.path.join(os.path.dirname(__file__), "generar_flota_futurista.py")
+    spec = importlib.util.spec_from_file_location("flota_futurista", ruta)
     cazas = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(cazas)
     for identificador in cazas.CAZAS:
