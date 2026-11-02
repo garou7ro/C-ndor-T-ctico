@@ -16,8 +16,9 @@ function interfaz(nativo = false) {
     if (nativo) window.chrome = { webview: { postMessage: s => mensajes.push(JSON.parse(s)), addEventListener() {} } };
     const contexto = vm.createContext({ window, document, crypto: { randomUUID }, localStorage: { getItem: () => null, setItem() {} }, console, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {}, Date });
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../../CondorTactico/wwwroot/js/flota.js'), 'utf8'), contexto);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../../CondorTactico/wwwroot/js/jefes.js'), 'utf8'), contexto);
     let fuente = fs.readFileSync(path.join(__dirname, '../../CondorTactico/wwwroot/js/interfaz.js'), 'utf8');
-    fuente = fuente.replace('    return {\n        empezarPrologo,', '    window.auditar = { estado: () => estado, sala: () => salaMultijugador, sesion, procesarPaquetesLobby, crearSala, jugadorLocalSala, comprarItem, articulo, refrescarMenuPrincipal, procesarMensajeNativo, abrirVistaArticulo, lanzarPartidaMultijugador, accionProgreso, progresarOperacionesLocal, datosOperaciones, iniciarPartidaComoAnfitrion, presenciaLocal, fichaAvionHtml };\n    return {\n        empezarPrologo,');
+    fuente = fuente.replace('    return {\n        empezarPrologo,', '    window.auditar = { estado: () => estado, sala: () => salaMultijugador, sesion, procesarPaquetesLobby, crearSala, jugadorLocalSala, comprarItem, articulo, refrescarMenuPrincipal, procesarMensajeNativo, misionesCampana, abrirVistaArticulo, lanzarPartidaMultijugador, accionProgreso, progresarOperacionesLocal, datosOperaciones, iniciarPartidaComoAnfitrion, presenciaLocal, fichaAvionHtml };\n    return {\n        empezarPrologo,');
     vm.runInContext(fuente, contexto);
     return { ui: window.InterfazJuego, a: window.auditar, mensajes, elementos, eventos, giros, zoom, volumen: () => volumen, inicio: () => inicio, vistaPrevia: () => vistaPrevia, restauraciones: () => restauraciones };
 }
@@ -216,7 +217,7 @@ test('galería muestra un avión no comprado y restaura hangar sin guardar ni ca
     r.ui.abrirGaleriaFlota('NAVE_J20');
     assert.equal(r.vistaPrevia(), 'NAVE_J20');
     assert.match(r.elementos.get('galeria-disponibilidad').textContent, /1.400|1400|1,400/);
-    assert.match(r.elementos.get('galeria-ficha').textContent, /Crucero de triple casco/);
+    assert.match(r.elementos.get('galeria-ficha').textContent, /Interceptor pesado de puntas plegables/);
     r.ui.cerrarGaleriaFlota();
     assert.equal(r.restauraciones(), 1);
     assert.equal(JSON.stringify(r.a.estado()), original);
@@ -307,4 +308,17 @@ test('arrastrar y usar la rueda inspecciona la nave sin interceptar pinturas ni 
     disparar('pointerdown'); disparar('pointermove', { clientX: 200 });
     disparar('wheel', { deltaY: 100 });
     assert.equal(r.giros.length, 1); assert.equal(r.zoom.length, 1);
+});
+
+
+test('las diez misiones nombran los mismos jefes que el combate', () => {
+    const r = interfaz();
+    const contexto = vm.createContext({ window: {} });
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../../CondorTactico/wwwroot/js/jefes.js'), 'utf8'), contexto);
+    assert.equal(r.a.misionesCampana.length, 10);
+    for (const mision of r.a.misionesCampana) {
+        assert.equal(mision.jefe, contexto.window.JefesCondor.encuentro(mision.nivel).nombre);
+    }
+    assert.equal(r.a.misionesCampana[3].jefe, 'Portador Eclipse');
+    assert.equal(r.a.misionesCampana[5].jefe, 'Vigía de la Aurora');
 });

@@ -12,14 +12,14 @@ window.InterfazJuego = (function () {
     const catalogoArticulos = [
         // Aviones
         { id: 'NAVE_CONDOR_X', nombre: 'Cóndor Áureo', categoria: 'Aeronave', precio: 0, color: 0x00dcff, desc: 'El avión insignia: equilibrado, resistente y con doble cañón.' },
-        { id: 'NAVE_F35', nombre: 'Prisma NX', categoria: 'Aeronave', precio: 0, color: 0x00e5ff, desc: 'Interceptor de núcleo prismático: manejo ágil y cadencia sostenida.' },
-        { id: 'NAVE_F22', nombre: 'Espectro V', categoria: 'Aeronave', precio: 450, color: 0x90caf9, desc: 'Nave de ala quebrada: velocidad y estabilidad.' },
-        { id: 'NAVE_B2', nombre: 'Eclipse', categoria: 'Aeronave', precio: 600, color: 0x00e676, desc: 'Pesado y lento, pero dispara tres láseres y tiene +30 % de escudo.' },
+        { id: 'NAVE_F35', nombre: 'Prisma NX', categoria: 'Aeronave', precio: 0, color: 0x00e5ff, desc: 'Caza compacto de ala delta: manejo ágil y cadencia sostenida.' },
+        { id: 'NAVE_F22', nombre: 'Espectro V', categoria: 'Aeronave', precio: 450, color: 0x90caf9, desc: 'Caza furtivo de ala lambda: velocidad y estabilidad.' },
+        { id: 'NAVE_B2', nombre: 'Eclipse', categoria: 'Aeronave', precio: 600, color: 0x00e676, desc: 'Ala volante pesada con triple láser y escudo reforzado.' },
         // v5.3
         { id: 'NAVE_HALCON', nombre: 'Saeta', categoria: 'Aeronave', precio: 350, color: 0xffd54f, desc: 'El más rápido de todos. Su tonel se recarga en menos de un segundo, pero aguanta poco.' },
         { id: 'NAVE_VIBORA', nombre: 'Ofidio', categoria: 'Aeronave', precio: 700, color: 0xff3d57, desc: 'Caza de ataque: su medidor de superpoder se llena un 40 % más rápido.' },
         { id: 'NAVE_TITAN', nombre: 'Bastión', categoria: 'Aeronave', precio: 850, color: 0xff9100, desc: 'Una fortaleza voladora: blindaje enorme y triple cañón pesado (+25 % de daño). Muy lento.' },
-        { id: 'NAVE_VALKIRIA', nombre: 'Serafín', categoria: 'Aeronave', precio: 1500, color: 0xd500f9, desc: 'El antiguo jefe, ahora tuyo: triple láser y un escudo que se regenera solo.' },
+        { id: 'NAVE_VALKIRIA', nombre: 'Serafín', categoria: 'Aeronave', precio: 1500, color: 0xd500f9, desc: 'Escolta de delta recortada con triple láser y escudo regenerativo.' },
 
         // Pinturas
         { id: 'SKIN_ESTANDAR', nombre: 'Azul Cielo Eléctrico', categoria: 'Apariencia', precio: 0, color: 0x00dcff, desc: 'Acabado azul metálico con luces cian.' },
@@ -69,16 +69,21 @@ window.InterfazJuego = (function () {
     // Campaña: cada misión tiene su propio mapa (ver escenarios.js)
     const misionesCampana = [
         { nivel: 1, mapa: 'Valle Sagrado', momento: 'Amanecer', titulo: 'Incursión inicial', jefe: 'Comandante Kuntur-I', recompensa: 350, franja: 'linear-gradient(135deg, #3f7a2a 0%, #8a8a3a 55%, #2f6fa8 100%)', desc: 'Defiende el valle de los andenes de las primeras patrullas invasoras.' },
-        { nivel: 2, mapa: 'Lago Titicaca', momento: 'Atardecer', titulo: 'Bastión de los Uros', jefe: 'Crucero Fluvial Titikaka', recompensa: 480, franja: 'linear-gradient(135deg, #c98a5a 0%, #8a4a6a 50%, #24507a 100%)', desc: 'Protege las islas flotantes y hunde el crucero de asalto.' },
+        { nivel: 2, mapa: 'Lago Titicaca', momento: 'Atardecer', titulo: 'Bastión de los Uros', jefe: 'Crucero Fluvial Titikaka', recompensa: 480, franja: 'linear-gradient(135deg, #c98a5a 0%, #8a4a6a 50%, #24507a 100%)', desc: 'Protege las islas flotantes y derriba el crucero de asalto.' },
         { nivel: 3, mapa: 'Cañón de la Tormenta', momento: 'Lluvia', titulo: 'Vuelo a baja cota', jefe: 'Comandante Tempestad', recompensa: 650, franja: 'linear-gradient(135deg, #7a3820 0%, #c39a6e 50%, #55626f 100%)', desc: 'Atraviesa el cañón bajo la lluvia esquivando relámpagos y cazas furtivos.' },
-        { nivel: 4, mapa: 'Ojo del Ciclón', momento: 'Tormenta nocturna', titulo: 'Garganta del rayo', jefe: 'Escuadrón Fantasma Eclipse', recompensa: 850, franja: 'linear-gradient(135deg, #2a2050 0%, #6a3e8a 50%, #181530 100%)', desc: 'Entra en el centro de la tormenta eléctrica y derriba al bombardero furtivo.' },
+        { nivel: 4, mapa: 'Ojo del Ciclón', momento: 'Tormenta nocturna', titulo: 'Garganta del rayo', jefe: 'Portador Eclipse', recompensa: 850, franja: 'linear-gradient(135deg, #2a2050 0%, #6a3e8a 50%, #181530 100%)', desc: 'Entra en el centro de la tormenta eléctrica y derriba al bombardero furtivo.' },
         { nivel: 5, mapa: 'Glaciar Austral', momento: 'Mediodía helado', titulo: 'Grietas árticas', jefe: 'Vanguardia Ártica Illimani', recompensa: 1100, franja: 'linear-gradient(135deg, #e8f2fa 0%, #8ab8dc 50%, #2a5a8a 100%)', desc: 'Sobrevuela el campo de hielo y elimina los puestos avanzados.' },
-        { nivel: 6, mapa: 'Fiordo de la Aurora', momento: 'Noche polar', titulo: 'Fortaleza helada', jefe: 'Crucero Glaciar Illimani', recompensa: 1400, franja: 'linear-gradient(135deg, #0e2a3e 0%, #2a8a7a 55%, #5a3aa8 100%)', desc: 'Entre témpanos y bajo la aurora, asalta la fortaleza del fiordo.' },
+        { nivel: 6, mapa: 'Fiordo de la Aurora', momento: 'Noche polar', titulo: 'Fortaleza helada', jefe: 'Vigía de la Aurora', recompensa: 1400, franja: 'linear-gradient(135deg, #0e2a3e 0%, #2a8a7a 55%, #5a3aa8 100%)', desc: 'Entre témpanos y bajo la aurora, asalta la fortaleza del fiordo.' },
         { nivel: 7, mapa: 'Río de Magma', momento: 'Crepúsculo ígneo', titulo: 'Corriente ardiente', jefe: 'Caza Ígneo Quimera', recompensa: 1750, franja: 'linear-gradient(135deg, #1a1414 0%, #8a2a0e 50%, #ff7a1a 100%)', desc: 'Sigue el río de lava entre volcanes activos y lluvia de brasas.' },
         { nivel: 8, mapa: 'Caldera del Averno', momento: 'Erupción', titulo: 'Corazón del volcán', jefe: 'Valkiria Volcánica X-9', recompensa: 2200, franja: 'linear-gradient(135deg, #200808 0%, #5a1606 45%, #e8500e 100%)', desc: 'Enfrenta a la Valkiria sobre el lago de lava de la caldera.' },
         { nivel: 9, mapa: 'Órbita Baja', momento: 'Lado diurno', titulo: 'Campo de chatarra', jefe: 'Dreadnought Centinela Apu', recompensa: 2800, franja: 'linear-gradient(135deg, #02050c 0%, #15508a 55%, #3a6a2a 100%)', desc: 'Rompe el cerco orbital entre satélites y restos a la deriva.' },
         { nivel: 10, mapa: 'Trinchera Apu-Supay', momento: 'Alerta roja', titulo: 'Batalla final', jefe: 'Acorazado Orbital Apu-Supay', recompensa: 3800, franja: 'linear-gradient(135deg, #08040e 0%, #3a2a5a 50%, #9a3aff 100%)', desc: 'Recorre la trinchera de la estación y destruye el núcleo del acorazado.' }
     ];
+
+    // El cartel de misión y el combate muestran el mismo encuentro, sin nombres duplicados.
+    if (window.JefesCondor) misionesCampana.forEach(m => {
+        m.jefe = window.JefesCondor.encuentro(m.nivel).nombre;
+    });
 
     const listaLogros = [
         { id: 'LOGRO_PRIMERA_VICTORIA', titulo: 'Primera victoria', desc: 'Gana tu primera partida en cualquier modo.', premio: 150 },

@@ -1,26 +1,26 @@
 // Identidad y equilibrio arcade compartidos por campaña, arena y hangar.
-// Naves originales con siluetas propias y perfiles de vuelo equilibrados para el juego.
+// Cazas futuristas originales de diseño aeronáutico, con perfiles de vuelo equilibrados para el juego.
 // Los precios y la propiedad de aeronaves pertenecen al catálogo nativo C#.
 window.FlotaCondor = (function () {
     'use strict';
     // Identidades de ciencia ficción. Los ID históricos se conservan para el progreso.
     const modelos = [
-        ['NAVE_CONDOR_X','Cóndor Áureo','Insignia de alas crecientes','SF · Custodio','Equilibrio y resistencia','Condor_X.glb'],
-        ['NAVE_F35','Prisma NX','Interceptor romboidal','SF · Prisma','Respuesta ágil y cadencia sostenida','F35_Lightning_II.glb'],
-        ['NAVE_F22','Espectro V','Interceptor de ala quebrada','SF · Espectro','Velocidad punta y estabilidad','F22_Raptor.glb'],
-        ['NAVE_B2','Eclipse','Plataforma anular','SF · Anillo','Triple láser y escudo reforzado','B2_Spirit.glb'],
-        ['NAVE_HALCON','Saeta','Explorador de alas adelantadas','SF · Explorador','Tonel rápido y bajo blindaje','Saeta.glb'],
-        ['NAVE_VIBORA','Ofidio','Asaltante de góndolas sinuosas','SF · Asalto','Recarga acelerada de superpoder','Ofidio.glb'],
-        ['NAVE_TITAN','Bastión','Fortaleza de doble casco','SF · Fortaleza','Blindaje y triple cañón pesado','Bastion.glb'],
-        ['NAVE_VALKIRIA','Serafín','Escolta de alas cruzadas','SF · Escolta','Escudo regenerativo','Serafin.glb'],
-        ['NAVE_F15EX','Martillo','Ariete de proa transversal','SF · Ariete','Reserva de casco y ataque sostenido','F15EX_Eagle_II.glb'],
-        ['NAVE_F16V','Aguijón','Interceptor de aguja y anillo','SF · Aguja','Giro ágil y recuperación rápida','F16V_Viper.glb'],
-        ['NAVE_FA18E','Manta','Defensor de ala ondulada','SF · Defensor','Resistencia y control a baja velocidad','FA18E_Super_Hornet.glb'],
-        ['NAVE_RAFALE','Quimera','Asaltante de tres puntas','SF · Tridente','Agilidad y cadencia equilibradas','Rafale_C.glb'],
-        ['NAVE_TYPHOON','Tempestad','Interceptor de aros laterales','SF · Vórtice','Aceleración y velocidad de intercepción','Eurofighter_Typhoon.glb'],
-        ['NAVE_GRIPEN_E','Libélula','Explorador de cuatro alas','SF · Explorador','Respuesta inmediata y tonel corto','Gripen_E.glb'],
-        ['NAVE_SU57','Némesis','Caza de delta invertida','SF · Vanguardia','Maniobrabilidad con casco reforzado','Su57_Felon.glb'],
-        ['NAVE_J20','Leviatán','Crucero de triple casco','SF · Crucero','Velocidad y escudo; giro más amplio','J20_Mighty_Dragon.glb']
+        ['NAVE_CONDOR_X','Cóndor Áureo','Caza multirrol de flecha compuesta','SF · Multirrol','Equilibrio y resistencia','Condor_X.glb'],
+        ['NAVE_F35','Prisma NX','Caza compacto de ala delta','SF · Interceptor','Respuesta ágil y cadencia sostenida','F35_Lightning_II.glb'],
+        ['NAVE_F22','Espectro V','Caza furtivo de ala lambda','SF · Superioridad','Velocidad punta y estabilidad','F22_Raptor.glb'],
+        ['NAVE_B2','Eclipse','Ala volante de gran envergadura','SF · Bombardero','Triple láser y escudo reforzado','B2_Spirit.glb'],
+        ['NAVE_HALCON','Saeta','Interceptor de flecha invertida','SF · Ligero','Tonel rápido y bajo blindaje','Saeta.glb'],
+        ['NAVE_VIBORA','Ofidio','Caza de ataque de doble delta','SF · Asalto','Recarga acelerada de superpoder','Ofidio.glb'],
+        ['NAVE_TITAN','Bastión','Caza pesado de alas trapezoidales','SF · Acorazado','Blindaje y triple cañón pesado','Bastion.glb'],
+        ['NAVE_VALKIRIA','Serafín','Escolta de delta recortada y canards','SF · Escolta','Escudo regenerativo','Serafin.glb'],
+        ['NAVE_F15EX','Martillo','Caza pesado de geometría variable','SF · Pesado','Reserva de casco y ataque sostenido','F15EX_Eagle_II.glb'],
+        ['NAVE_F16V','Aguijón','Interceptor de alas cortas en flecha','SF · Interceptor','Giro ágil y recuperación rápida','F16V_Viper.glb'],
+        ['NAVE_FA18E','Manta','Caza de ala integrada ancha','SF · Defensor','Resistencia y control a baja velocidad','FA18E_Super_Hornet.glb'],
+        ['NAVE_RAFALE','Quimera','Caza polivalente de tres superficies','SF · Polivalente','Agilidad y cadencia equilibradas','Rafale_C.glb'],
+        ['NAVE_TYPHOON','Tempestad','Interceptor de delta ojival','SF · Interceptor','Aceleración y velocidad de intercepción','Eurofighter_Typhoon.glb'],
+        ['NAVE_GRIPEN_E','Libélula','Caza ligero de canards largos','SF · Ligero','Respuesta inmediata y tonel corto','Gripen_E.glb'],
+        ['NAVE_SU57','Némesis','Caza de flecha avanzada y doble deriva','SF · Superioridad','Maniobrabilidad con casco reforzado','Su57_Felon.glb'],
+        ['NAVE_J20','Leviatán','Interceptor pesado de puntas plegables','SF · Largo alcance','Velocidad y escudo; giro más amplio','J20_Mighty_Dragon.glb']
     ];
     const retratos = {
         NAVE_CONDOR_X:'assets/flota/NAVE_CONDOR_X.webp', NAVE_F35:'assets/flota/NAVE_F35.webp', NAVE_F22:'assets/flota/NAVE_F22.webp',

@@ -3,7 +3,7 @@
 
   <h1>Cóndor Táctico 3D</h1>
   <p><strong>Del Lago Titicaca a la Trinchera Apu-Supay.</strong><br>Combate aéreo, identidad andina y una flota que evoluciona contigo.</p>
-  <p>Versión 5.3.7 · Windows · Campaña · Multijugador UDP · Cuentas locales SQLite</p>
+  <p>Versión 5.3.8 · Windows · Campaña · Multijugador UDP · Cuentas locales SQLite</p>
   <p>
     <a href="#primer-despegue">Primer despegue</a> ·
     <a href="#modos-de-juego">Modos de juego</a> ·
@@ -15,7 +15,7 @@
 
 ![Render de los modelos originales de la flota de Cóndor Táctico](assets/renders/Flota_Showcase.png)
 
-<p align="center"><em>Dieciséis naves originales de ciencia ficción, renderizadas desde los mismos modelos GLB que utiliza el juego.</em></p>
+<p align="center"><em>Dieciséis cazas del jugador, tres drones de la facción Obsidiana y tres arquitecturas de jefe. Todos son los modelos GLB que utiliza el juego.</em></p>
 
 **Cóndor Táctico** es un videojuego de combate aéreo desarrollado por **garou7ro**. Combina una campaña de diez escenarios, enfrentamientos entre pilotos y un mundo 3D de vuelo libre con progresión, personalización y cuentas locales.
 
@@ -24,7 +24,7 @@ Su identidad visual nace del emblema del Cóndor Dorado, las aeronaves del proye
 ## Qué encontrarás
 
 - **Dos formas de volar.** Combate de campaña con cámara de persecución y arenas 3D abiertas con altura, alabeo y vuelo en cualquier dirección.
-- **Dieciséis naves originales.** Crecientes, anillos, cascos dobles y alas en X. Pinturas visibles sobre el fuselaje, galería 360° y perfiles de vuelo diferenciados.
+- **Dieciséis cazas futuristas.** Proporciones aeronáuticas, cabinas, admisiones huecas, superficies de control y motores detallados. Pinturas visibles sobre el fuselaje y galería 360°.
 - **Poderes con carga.** Mantén la tecla, elige el momento y suelta plasma, misiles o una singularidad; también puedes usar el salto con señuelo.
 - **Progreso por piloto.** Monedas, experiencia, inventario, mejoras por avión, logros, historial y clasificación MMR guardados en SQLite.
 - **Salas multijugador.** Descubrimiento en LAN, invitaciones por código, equipos, selección de mapa y estado de preparación.
@@ -133,30 +133,36 @@ Los precios se expresan en monedas del juego. La fuente de los importes cobrados
 
 | Aeronave | Precio | Perfil |
 | :--- | ---: | :--- |
-| **Cóndor Áureo** | Inicial | Alas crecientes y plumas independientes; equilibrio y resistencia. |
-| **Prisma NX** | Inicial | Planta romboidal facetada; giro ágil y cadencia alta. |
-| **Espectro V** | 450 | Ala quebrada en W con motores externos; velocidad. |
-| **Eclipse** | 600 | Anillo abierto alrededor de un vacío central; triple láser y escudo. |
-| **Saeta** | 350 | Alas adelantadas y largueros; tonel rápido y poco blindaje. |
-| **Ofidio** | 700 | Góndolas curvas en S; carga del superpoder un 40 % más rápida. |
-| **Bastión** | 850 | Doble casco blindado; triple cañón pesado. |
-| **Serafín** | 1.500 | Cuatro planos formando una X; escudo regenerativo. |
-| **Martillo** | 900 | Proa transversal de ariete; reserva de casco. |
-| **Aguijón** | 550 | Aguja y aro posterior; giro ágil y recuperación rápida. |
+| **Cóndor Áureo** | Inicial | Flecha compuesta, canards y doble deriva; equilibrio y resistencia. |
+| **Prisma NX** | Inicial | Delta compacta monomotor; giro ágil y cadencia alta. |
+| **Espectro V** | 450 | Ala lambda y toberas vectoriales; velocidad. |
+| **Eclipse** | 600 | Ala volante de gran envergadura; triple láser y escudo. |
+| **Saeta** | 350 | Flecha invertida y canards; tonel rápido y poco blindaje. |
+| **Ofidio** | 700 | Delta doble y monoderiva; carga del superpoder un 40 % más rápida. |
+| **Bastión** | 850 | Caza pesado de hombros anchos; triple cañón pesado. |
+| **Serafín** | 1.500 | Delta recortada, canards y cola en V; escudo regenerativo. |
+| **Martillo** | 900 | Alas de geometría variable; reserva de casco. |
+| **Aguijón** | 550 | Morro largo y planos de intercepción; giro ágil y recuperación rápida. |
 | **Manta** | 750 | Ala ondulada de gran envergadura; resistencia y control. |
-| **Quimera** | 1.050 | Tres puntas y huecos entre cascos; agilidad y cadencia. |
-| **Tempestad** | 1.150 | Aros hexagonales laterales; aceleración e intercepción. |
-| **Libélula** | 650 | Cuatro alas separadas; respuesta inmediata y tonel corto. |
-| **Némesis** | 1.300 | Delta invertida con colmillos adelantados; maniobrabilidad. |
-| **Leviatán** | 1.400 | Tres cascos y blindaje escalonado; velocidad y escudo. |
+| **Quimera** | 1.050 | Canards, ala principal y estabilizadores; agilidad y cadencia. |
+| **Tempestad** | 1.150 | Delta ojival y motores espaciados; aceleración e intercepción. |
+| **Libélula** | 650 | Caza ligero de canards largos; respuesta inmediata y tonel corto. |
+| **Némesis** | 1.300 | Flecha avanzada, chines y doble deriva; maniobrabilidad. |
+| **Leviatán** | 1.400 | Interceptor largo de puntas plegables; velocidad y escudo. |
 
-Los cazas actuales sirven únicamente de inspiración para algunos principios de vuelo. Las aeronaves, los nombres y las siluetas pertenecen al universo del juego. Los IDs anteriores se conservan: las compras, mejoras, maestrías y equipos guardados siguen asociados a la misma plaza de la flota.
+Los diseños toman de la aviación moderna sus proporciones y funciones: alas perfiladas, controles, admisiones y propulsión. Cada configuración es original y pertenece al universo del juego. Los IDs anteriores se conservan: las compras, mejoras, maestrías y equipos guardados siguen asociados a la misma plaza de la flota.
 
 El color elegido pinta el casco y sus bandas amplias; los paneles de grafito, el metal y las cabinas conservan su material. Los mapas PBR neutros mantienen las juntas y la rugosidad al cambiar de pintura. Las pruebas comparan las siluetas de los 120 pares de aeronaves y verifican el cambio visible de color en WebGL.
 
 **Explorar flota 360°** abre una galería desde el menú o desde las tarjetas de tienda, hangar y entrenamiento. Permite ver también aviones bloqueados, rotar horizontal y verticalmente, acercar, alejar y restablecer la vista; al salir se recupera el avión equipado. La vista previa conserva tu equipo hasta que pulses una acción explícita: equipar, aplicar pintura o comprar. Las pinturas se prueban directamente sobre el modelo. Arrastra para girar y utiliza la rueda para acercarte; cambiar de pintura conserva el encuadre.
 
 El hangar permite elegir aeronave y pintura. Las mejoras de blindaje, escudo, motor y cañón pertenecen a cada avión; la mejora de economía pertenece al piloto.
+
+### Enemigos y capitales
+
+Los drones de la **facción Obsidiana** comparten blindaje facetado negro violeta, placas cerámicas, sensores carmesí y armamento mecanizado; no utilizan las cabinas ni las pinturas del jugador. Centinela es el interceptor ligero, Verdugo el asaltante y Ariete la unidad pesada.
+
+Los diez finales de campaña utilizan tres arquitecturas de gran escala: interceptor capital, fortaleza aérea y acorazado orbital. Cada encuentro tiene una secuencia propia de intercepción, bombardeo por corredores, barrido y minas. Los avisos preceden al daño; después del ataque se abre una ventana para golpear el módulo expuesto. Las fases cambian con la integridad del jefe y la Onda Paralizante interrumpe su armamento. El detalle de los modelos está en [Flota y amenazas](docs/FLOTA.md).
 
 ### Poderes cargables
 
@@ -316,12 +322,13 @@ En Debug se utiliza la carpeta `wwwroot`. Para una publicación sin cifrado exis
 
 ### Arte y recursos originales
 
-El proyecto conserva sus modelos GLB, texturas, fuentes, bibliotecas y generadores. La lámina de este README se renderiza en Blender Cycles importando las dieciséis naves del juego; los retratos de las tarjetas también proceden de esos modelos. Cada nave tiene un constructor propio de geometría.
+El proyecto conserva sus modelos GLB, texturas, fuentes, bibliotecas y generadores. La lámina de este README se renderiza en Blender Cycles importando las veintidós geometrías del juego: dieciséis cazas, tres drones y tres capitales. Los retratos de las tarjetas proceden de los mismos cazas.
 
 | Recurso | Herramienta del proyecto |
 | :--- | :--- |
 | Modelos 3D de la flota completa | [generar_modelos_3d_master.py](tools/GeneradorModelos/generar_modelos_3d_master.py) |
-| Flota de ciencia ficción, retratos y lámina | [generar_flota_futurista.py](tools/GeneradorModelos/generar_flota_futurista.py) |
+| Cazas del jugador, retratos y lámina | [generar_flota_futurista.py](tools/GeneradorModelos/generar_flota_futurista.py) |
+| Facción Obsidiana y jefes | [generar_flota_enemiga.py](tools/GeneradorModelos/generar_flota_enemiga.py) |
 | Otras vistas de estudio con Blender Cycles | [renderizar_estudio_cycles.py](tools/GeneradorModelos/renderizar_estudio_cycles.py) |
 | Texturas y partículas con NumPy y Pillow | [generar_texturas_juego.py](tools/GeneradorTexturas/generar_texturas_juego.py) |
 | Emblema original | [logo.png](logo.png) |
@@ -343,6 +350,7 @@ Los recursos necesarios para ejecutar el juego ya están incluidos. Se conservan
 
 | Versión | Hito conservado en el historial |
 | :--- | :--- |
+| **5.3.8** | Cazas futuristas aeronáuticos, facción enemiga coherente, tres capitales de gran escala y diez encuentros con ataques anticipados y contraataques. |
 | **5.3.7** | Rediseña las dieciséis naves con siluetas de ciencia ficción, pintura de casco, menú simplificado y tutorial opcional según sesión. |
 | **5.3.6** | Dieciséis aeronaves, diez cazas reales con modelos PBR propios, retratos de estudio y galería 360° sin cambiar el equipamiento. |
 | **5.3.5** | Bahía Kuntur, dirección artística de mundos, fluidos y atmósferas procedurales, interfaz inmersiva, composición de luz y calidad Ultra. |

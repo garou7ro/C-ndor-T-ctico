@@ -6,6 +6,7 @@
 
 window.Motor3D = (function () {
     let scene, camera, renderer, clock;
+    let contextoGraficoPerdido = false;
     let cinematica = null, bahiaHangar = null;
     let intensidadCinematica = 80, contrasteVisualAlto = false;
     let modoEscena = 'HANGAR'; // 'HANGAR', 'COMBATE' (vista cenital) o 'ARENA' (mundo 3D abierto, arena3d.js)
@@ -57,8 +58,6 @@ window.Motor3D = (function () {
             intervaloMeteoroBase: [6.8, 9.2],
             vidaBaseEnemigo: 38,
             escalaDanoEnemigo: 0.85,
-            vidaJefe: 650,
-            jefeNombre: 'COMANDANTE KUNTUR-I'
         },
         2: {
             nombreZona: 'Lago Titicaca',
@@ -68,8 +67,6 @@ window.Motor3D = (function () {
             intervaloMeteoroBase: [6.0, 8.2],
             vidaBaseEnemigo: 48,
             escalaDanoEnemigo: 0.95,
-            vidaJefe: 820,
-            jefeNombre: 'CRUCERO FLUVIAL TITIKAKA'
         },
 
         // MAPA 2: CAÑÓN DE LA TORMENTA (NIVELES 3 Y 4)
@@ -81,8 +78,6 @@ window.Motor3D = (function () {
             intervaloMeteoroBase: [5.4, 7.5],
             vidaBaseEnemigo: 58,
             escalaDanoEnemigo: 1.05,
-            vidaJefe: 1020,
-            jefeNombre: 'COMANDANTE TEMPESTAD'
         },
         4: {
             nombreZona: 'Ojo del Ciclón',
@@ -92,8 +87,6 @@ window.Motor3D = (function () {
             intervaloMeteoroBase: [4.8, 6.8],
             vidaBaseEnemigo: 70,
             escalaDanoEnemigo: 1.15,
-            vidaJefe: 1250,
-            jefeNombre: 'ESCUADRÓN ECLIPSE'
         },
 
         // MAPA 3: GLACIAR AUSTRAL (NIVELES 5 Y 6)
@@ -105,8 +98,6 @@ window.Motor3D = (function () {
             intervaloMeteoroBase: [4.4, 6.2],
             vidaBaseEnemigo: 82,
             escalaDanoEnemigo: 1.25,
-            vidaJefe: 1500,
-            jefeNombre: 'VANGUARDIA ÁRTICA ILLIMANI'
         },
         6: {
             nombreZona: 'Fiordo de la Aurora',
@@ -116,8 +107,6 @@ window.Motor3D = (function () {
             intervaloMeteoroBase: [4.0, 5.8],
             vidaBaseEnemigo: 96,
             escalaDanoEnemigo: 1.35,
-            vidaJefe: 1780,
-            jefeNombre: 'CRUCERO GLACIAR ILLIMANI'
         },
 
         // MAPA 4: VOLCÁN EN ERUPCIÓN (NIVELES 7 Y 8)
@@ -129,8 +118,6 @@ window.Motor3D = (function () {
             intervaloMeteoroBase: [3.6, 5.2],
             vidaBaseEnemigo: 110,
             escalaDanoEnemigo: 1.48,
-            vidaJefe: 2100,
-            jefeNombre: 'CAZA ÍGNEO QUIMERA'
         },
         8: {
             nombreZona: 'Caldera del Averno',
@@ -140,8 +127,6 @@ window.Motor3D = (function () {
             intervaloMeteoroBase: [3.2, 4.6],
             vidaBaseEnemigo: 124,
             escalaDanoEnemigo: 1.60,
-            vidaJefe: 2500,
-            jefeNombre: 'VALKIRIA VOLCÁNICA X-9'
         },
 
         // MAPA 5: FORTALEZA ESPACIAL (NIVELES 9 Y 10)
@@ -153,8 +138,6 @@ window.Motor3D = (function () {
             intervaloMeteoroBase: [2.8, 4.2],
             vidaBaseEnemigo: 140,
             escalaDanoEnemigo: 1.72,
-            vidaJefe: 2950,
-            jefeNombre: 'DREADNOUGHT CENTINELA APU'
         },
         10: {
             nombreZona: 'Trinchera Apu-Supay',
@@ -164,8 +147,6 @@ window.Motor3D = (function () {
             intervaloMeteoroBase: [2.4, 3.6],
             vidaBaseEnemigo: 158,
             escalaDanoEnemigo: 1.88,
-            vidaJefe: 3500,
-            jefeNombre: 'ACORAZADO ORBITAL APU-SUPAY'
         }
     };
 
@@ -1236,6 +1217,9 @@ window.Motor3D = (function () {
         'NAVE_ENEMIGO_ATAQUE': 'assets/modelos/Enemigo_Ataque.glb',
         'NAVE_ENEMIGO_PESADO': 'assets/modelos/Enemigo_Pesado.glb',
         'NAVE_JEFE_VALKIRIA': 'assets/modelos/Valkiria_Boss.glb',
+        'NAVE_JEFE_INTERCEPTOR': 'assets/modelos/Jefe_Interceptor.glb',
+        'NAVE_JEFE_FORTALEZA': 'assets/modelos/Valkiria_Boss.glb',
+        'NAVE_JEFE_ORBITAL': 'assets/modelos/Jefe_Orbital.glb',
         'ASTEROIDE_VOLCANICO': 'assets/modelos/Asteroide_Volcanico.glb',
         'ITEM_ESCUDO': 'assets/modelos/Item_Escudo.glb',
         'ITEM_REPARACION': 'assets/modelos/Item_Reparacion.glb',
@@ -1247,10 +1231,11 @@ window.Motor3D = (function () {
         'NAVE_F35': 0.74,
         'NAVE_B2': 0.62,
         'NAVE_F22': 0.72,
-        'NAVE_ENEMIGO_LIGERO': 1.02,
-        'NAVE_ENEMIGO_ATAQUE': 1.12,
-        'NAVE_ENEMIGO_PESADO': 1.30,
-        'NAVE_JEFE_VALKIRIA': 1.45
+        'NAVE_ENEMIGO_LIGERO': 0.60,
+        'NAVE_ENEMIGO_ATAQUE': 0.64,
+        'NAVE_ENEMIGO_PESADO': 0.70,
+        'NAVE_JEFE_VALKIRIA': 0.70,
+        'NAVE_JEFE_INTERCEPTOR': 0.70, 'NAVE_JEFE_FORTALEZA': 0.70, 'NAVE_JEFE_ORBITAL': 0.70
     };
 
     Object.assign(rutasModelosGLB, window.FlotaCondor ? window.FlotaCondor.rutas : {});
@@ -1366,15 +1351,7 @@ window.Motor3D = (function () {
             cargaDisparo.name = 'cargaDisparo';
             root.add(cargaDisparo);
 
-            if (esJefe || modeloId === 'NAVE_JEFE_VALKIRIA') {
-                const escudoJefe = new THREE.Mesh(
-                    recursoTemporal(new THREE.SphereGeometry(4.8, 24, 18)),
-                    recursoTemporal(crearMaterialEscudoFresnelGLSL(0xff1744, 0.24))
-                );
-                escudoJefe.scale.set(1.1, 0.35, 1.0);
-                escudoJefe.name = 'escudoJefe';
-                root.add(escudoJefe);
-            }
+
         }
     }
 
@@ -1675,6 +1652,17 @@ window.Motor3D = (function () {
             stencil: false,
             preserveDrawingBuffer: false
         });
+        canvasElement.addEventListener('webglcontextlost', evento => {
+            evento.preventDefault(); contextoGraficoPerdido = true; acumuladorFisica = 0;
+            enemigos.filter(e => e.esJefe).forEach(en => {
+                limpiarAmenazasJefe(en); limpiarProyectilesJefe(en);
+                if (!esClienteCooperativo() && en.jefe) Object.assign(en.jefe, { etapa: 'transicion', restante: 1.5, duracion: 1.5, plan: null });
+            });
+        });
+        canvasElement.addEventListener('webglcontextrestored', () => {
+            contextoGraficoPerdido = false; acumuladorFisica = 0; if (clock) clock.getDelta();
+            if (window.EntradaJuego) window.EntradaJuego.limpiar();
+        });
         renderer.setSize(window.innerWidth, window.innerHeight);
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1785,7 +1773,7 @@ window.Motor3D = (function () {
         fabricas.push(() => crearModeloAeronave3D('NAVE_ENEMIGO_ATAQUE', 0xff6d00, true, false, false));
         fabricas.push(() => crearModeloAeronave3D('NAVE_ENEMIGO_PESADO', 0xd500f9, true, false, false));
         fabricas.push(() => crearModeloAeronave3D('NAVE_ENEMIGO_PESADO', 0xffb800, true, false, true));
-        fabricas.push(() => crearModeloAeronave3D('NAVE_JEFE_VALKIRIA', 0xff1744, true, true, false));
+        Object.values(window.JefesCondor.familias).forEach(f => fabricas.push(() => crearModeloAeronave3D(f.modelo, 0xff1744, true, true, false)));
         fabricas.push(() => crearMallaMeteoro3D(1.6));
         fabricas.push(() => {
             const g = new THREE.Group();
@@ -2026,6 +2014,7 @@ window.Motor3D = (function () {
         if (window.Arena3D) window.Arena3D.detener();
         const hudCombate = document.getElementById('hud-combate');
         if (hudCombate) hudCombate.classList.remove('modo-arena');
+        enemigos.filter(e => e.esJefe).forEach(limpiarAmenazasJefe);
         modoEscena = 'HANGAR';
         estadoJuego.enCurso = false;
         limpiarBarrasSaludEnemigosDOM();
@@ -2155,15 +2144,17 @@ window.Motor3D = (function () {
             else if (en.modeloId === 'NAVE_ENEMIGO_ATAQUE') modClase = 'clase-ataque';
 
             el.className = `barra-enemigo-mundo ${modClase}`.trim();
+            const clasesHostiles = {
+                NAVE_ENEMIGO_LIGERO: 'CENTINELA', NAVE_ENEMIGO_ATAQUE: 'VERDUGO', NAVE_ENEMIGO_PESADO: 'ARIETE',
+                NAVE_JEFE_INTERCEPTOR: 'INTERCEPTOR', NAVE_JEFE_FORTALEZA: 'FORTALEZA', NAVE_JEFE_ORBITAL: 'ACORAZADO'
+            };
             const etiquetaCorta = (en.esRemotoNet || en.esRivalMultijugador)
                 ? String(en.nombre || 'Rival').slice(0, 14)
-                : en.esJefe
-                ? 'JEFE VALKIRIA'
-                : (en.esElite ? 'ÉLITE GÓLEM' : (en.modeloId === 'NAVE_ENEMIGO_PESADO' ? 'GÓLEM' : (en.modeloId === 'NAVE_ENEMIGO_ATAQUE' ? 'VÍBORA' : 'HALCÓN')));
+                : en.esElite ? 'ARIETE ÉLITE' : (clasesHostiles[en.modeloId] || (en.esJefe ? 'JEFE FINAL' : 'HOSTIL'));
 
             el.innerHTML = `
                 <div class="barra-enemigo-etiqueta">
-                    <span class="lbl-clase">${etiquetaCorta}</span>
+                    <span class="lbl-clase"></span>
                     <span class="lbl-hp">${Math.max(0, Math.ceil(en.vida))}</span>
                 </div>
                 <div class="barra-enemigo-pista">
@@ -2171,6 +2162,7 @@ window.Motor3D = (function () {
                     <div class="barra-enemigo-fill" style="width:100%;"></div>
                 </div>
             `;
+            el.querySelector('.lbl-clase').textContent = etiquetaCorta;
             cont.appendChild(el);
             en.elBarraDOM = el;
             en.elFillDOM = el.querySelector('.barra-enemigo-fill');
@@ -2878,8 +2870,8 @@ window.Motor3D = (function () {
         if (tiempoSnapshotCoop > 0) return;
         tiempoSnapshotCoop = 0.2;
         const mundo = {
-            oleada: estadoJuego.oleada, tiempo: numeroCoop(estadoJuego.tiempoMision), emp: numeroCoop(estadoJuego.tiempoEnemigosParalizados),
-            enemigos: enemigos.filter(e => !e.esRemotoNet).map(e => [e.id, e.modeloId, numeroCoop(e.x), numeroCoop(e.z), numeroCoop(e.vida), e.vidaMax, !!e.esElite, !!e.esJefe]),
+            oleada: estadoJuego.oleada, conJefe: estadoJuego.enFaseJefe, faseJefe: estadoJuego.faseJefeActual, tiempo: numeroCoop(estadoJuego.tiempoMision), emp: numeroCoop(estadoJuego.tiempoEnemigosParalizados),
+            enemigos: enemigos.filter(e => !e.esRemotoNet).map(e => [e.id, e.modeloId, numeroCoop(e.x), numeroCoop(e.z), numeroCoop(e.vida), e.vidaMax, !!e.esElite, !!e.esJefe, e.jefe || null]),
             proyectiles: proyectiles.filter(p => p.esEnemigo && p.activo).map(p => [p.idCoop, numeroCoop(p.x), numeroCoop(p.z), numeroCoop(p.vx), numeroCoop(p.vz), p.dano, p.tipoCoop]),
             meteoros: meteoros3D.map(m => [m.idCoop, numeroCoop(m.x), numeroCoop(m.z), numeroCoop(m.vx), numeroCoop(m.vz), numeroCoop(m.radio), m.vida]),
             suministros: suministros.map(v => [v.idCoop, numeroCoop(v.x), numeroCoop(v.z), v.tipo])
@@ -2893,6 +2885,15 @@ window.Motor3D = (function () {
         if (!esClienteCooperativo() || p.esHost !== true) return;
         let d;
         try { d = JSON.parse(p.contenido || p.objetivo || ''); } catch (_) { return; }
+        if (d.kind === 'danioJefe') {
+            if (d.piloto === configMultijugador.nombreLocal && !consumidosCoop.has('J' + d.id)) {
+                consumidosCoop.add('J' + d.id);
+                const jefe = enemigos.find(e => e.esJefe && e.id === d.jefe);
+                const actual = jefe && jefe.jefe;
+                if (actual && actual.fase === d.fase && actual.ciclo === d.ciclo && !actual.emp && actual.etapa !== 'contraataque' && estadoJuego.tiempoEnemigosParalizados <= 0 && Number.isFinite(d.instante) && Math.abs(estadoJuego.tiempoMision - d.instante) <= .65 && !jugadorIntangible() && !estadoJuego.espectador) recibirDanoJugador(d.dano, 'ARMA_JEFE');
+            }
+            return;
+        }
         if (d.kind === 'fin') {
             if (d.piloto && d.piloto !== configMultijugador.nombreLocal) return;
             // ACK no implica orden: el cierre incluye todo lo ya confirmado por el host,
@@ -2939,10 +2940,12 @@ window.Motor3D = (function () {
         ultimoSnapshotCoop = d.seq;
         fragmentosCoop.clear();
         estadoJuego.oleada = mundo.oleada;
+        if (typeof mundo.conJefe === 'boolean') estadoJuego.enFaseJefe = mundo.conJefe;
+        if (Number.isInteger(mundo.faseJefe)) estadoJuego.faseJefeActual = mundo.faseJefe;
         estadoJuego.tiempoMision = mundo.tiempo;
         estadoJuego.tiempoEnemigosParalizados = mundo.emp || 0;
         const ids = new Set(mundo.enemigos.map(e => e[0]));
-        enemigos.filter(e => !ids.has(e.id)).forEach(e => { retirarTemporal(e.mesh); eliminarBarraSaludEnemigoDOM(e); });
+        enemigos.filter(e => !ids.has(e.id)).forEach(e => { if (e.esJefe) limpiarAmenazasJefe(e); retirarTemporal(e.mesh); eliminarBarraSaludEnemigoDOM(e); });
         enemigos = enemigos.filter(e => ids.has(e.id));
         mundo.enemigos.forEach(v => {
             let e = enemigos.find(e => e.id === v[0]);
@@ -2953,6 +2956,7 @@ window.Motor3D = (function () {
                 enemigos.push(e);
             }
             Object.assign(e, { x: v[2], z: v[3], vida: v[4] });
+            if (v[8] && e.esJefe) { e.jefe = v[8]; e.nombre = window.JefesCondor.encuentro(e.jefe.nivel).nombre; adjuntarPuntoDebilJefe(e); actualizarVisualJefe(e); }
             e.mesh.position.set(e.x, 0.4, e.z);
         });
         const idsBalas = new Set(mundo.proyectiles.map(p => p[0]));
@@ -2986,10 +2990,10 @@ window.Motor3D = (function () {
 
     function desplegarCooperativo3D() {
         estadoJuego.oleada = 1;
-        estadoJuego.totalOleadas = 6;
+        estadoJuego.totalOleadas = opcionesPartida.forzarJefe ? 1 : 6;
         estadoJuego.enFaseJefe = false;
         desplegarAliadoIA();
-        if (!esClienteCooperativo()) desplegarOleadaEnemiga3D(1, false);
+        if (!esClienteCooperativo()) { if (opcionesPartida.forzarJefe) desplegarJefeFinal3D(); else desplegarOleadaEnemiga3D(1, false); }
         enviarMundoCooperativo();
     }
 
@@ -3055,7 +3059,7 @@ window.Motor3D = (function () {
         for (let i = 0; i < cantidad; i++) {
             const claveClase = plan.clases[i];
             let modelo = 'NAVE_ENEMIGO_ATAQUE';
-            let nombreClase = 'Caza Táctico Víbora';
+            let nombreClase = 'Verdugo táctico';
             let factorVida = 1.05;
             let offsetZClase = -28.5;
             let colorTinte = 0xff6d00;
@@ -3063,19 +3067,19 @@ window.Motor3D = (function () {
 
             if (claveClase === 'LIGERO') {
                 modelo = 'NAVE_ENEMIGO_LIGERO';
-                nombreClase = 'Interceptor Halcón';
+                nombreClase = 'Centinela interceptor';
                 factorVida = 0.80;
                 offsetZClase = -24.5;
                 colorTinte = 0xff1744;
             } else if (claveClase === 'PESADO') {
                 modelo = 'NAVE_ENEMIGO_PESADO';
-                nombreClase = 'Crucero Blindado Gólem';
+                nombreClase = 'Ariete blindado';
                 factorVida = 1.75;
                 offsetZClase = -34.5;
                 colorTinte = 0xd500f9;
             } else if (claveClase === 'PESADO_ELITE') {
                 modelo = 'NAVE_ENEMIGO_PESADO';
-                nombreClase = 'Comandante Gólem [ÉLITE]';
+                nombreClase = 'Ariete de mando [ÉLITE]';
                 factorVida = 2.45;
                 offsetZClase = -33.0;
                 colorTinte = 0xffb800;
@@ -3141,15 +3145,136 @@ window.Motor3D = (function () {
         actualizarHudDOM();
     }
 
-    const nombresJefes = {
-        1: 'COMANDANTE KUNTUR-I',
-        2: 'ESCUADRÓN ECLIPSE',
-        3: 'CRUCERO GLACIAR ILLIMANI',
-        4: 'VALKIRIA VOLCÁNICA X-9',
-        5: 'ACORAZADO ORBITAL APU-SUPAY'
-    };
+    function familiaJefe(en) {
+        return window.JefesCondor.familias[window.JefesCondor.encuentro(en.jefe ? en.jefe.nivel : estadoJuego.nivel).familia];
+    }
+    function adjuntarPuntoDebilJefe(en) {
+        if (!en.mesh || en.mesh.getObjectByName('puntoDebil')) return;
+        const m = new THREE.Mesh(recursoTemporal(new THREE.BoxGeometry(.65, .15, .9)), recursoTemporal(new THREE.MeshBasicMaterial({ color: 0xffd54f, toneMapped: false })));
+        m.name = 'puntoDebil'; m.position.y = 2.6; m.visible = false; en.mesh.add(m);
+    }
+    function limpiarAmenazasJefe(en) {
+        if (en.visualesJefe) en.visualesJefe.mallas.forEach(retirarTemporal);
+        en.visualesJefe = null;
+        if (en.mesh) { const punto = en.mesh.getObjectByName('puntoDebil'); if (punto) punto.visible = false; }
+    }
+    function limpiarProyectilesJefe(en) {
+        proyectiles.filter(p => p.idJefe === en.id).forEach(p => retirarTemporal(p.mesh));
+        proyectiles = proyectiles.filter(p => p.idJefe !== en.id);
+    }
+    function cajaAmenazaJefe(x, z, ancho, largo, color, opacidad, y = -.55) {
+        const m = new THREE.Mesh(recursoTemporal(new THREE.BoxGeometry(1, .07, 1)), recursoTemporal(new THREE.MeshBasicMaterial({ color, transparent: true, opacity: opacidad, depthWrite: false, toneMapped: false })));
+        m.position.set(x, y, z); m.scale.set(ancho, 1, largo); grupoMundoCombate.add(m); return m;
+    }
+    function actualizarVisualJefe(en) {
+        const e = en.jefe;
+        if (!e || !en.mesh) return;
+        adjuntarPuntoDebilJefe(en);
+        const debil = window.JefesCondor.debilidad(e), punto = en.mesh.getObjectByName('puntoDebil');
+        punto.position.x = debil.x;
+        punto.position.z = e.fase === 3 ? -2.3 : .5;
+        punto.visible = debil.expuesta && en.vida > 0;
+        // No hay destellos alternantes: forma y texto señalan la ventana incluso sin color.
+        punto.material.color.setHex(debil.expuesta ? 0xffd54f : 0x76251e);
+        const visible = e.plan && ['anticipacion', 'amenaza'].includes(e.etapa) && en.vida > 0;
+        if (!visible) { if (en.visualesJefe) limpiarAmenazasJefe(en); punto.visible = debil.expuesta && en.vida > 0; return; }
+        const clave = `${e.fase}:${e.ciclo}:${e.plan.tipo}`;
+        if (!en.visualesJefe || en.visualesJefe.clave !== clave) {
+            limpiarAmenazasJefe(en);
+            const v = en.visualesJefe = { clave, mallas: [], minas: [], ultimoDano: Object.create(null), consumidas: new Set() };
+            const agregar = m => { v.mallas.push(m); return m; };
+            if (e.plan.tipo === 'bombardeo') {
+                e.plan.carriles.forEach(x => { agregar(cajaAmenazaJefe(x, -10, 3.4, 47, 0x15151b, .48)); agregar(cajaAmenazaJefe(x, -10, 2.5, 47, 0xffbc64, .24)); });
+                e.plan.refugios.forEach(x => agregar(cajaAmenazaJefe(x, 1, 3.4, 8, 0x7fe7dd, .13)));
+            } else if (e.plan.tipo === 'minas') {
+                e.plan.minas.forEach((mina, i) => {
+                    const m = new THREE.Mesh(recursoTemporal(new THREE.ConeGeometry(mina.radio, .12, 3)), recursoTemporal(new THREE.MeshBasicMaterial({ color: 0xffc86a, transparent: true, opacity: .32, depthWrite: false, toneMapped: false })));
+                    m.position.set(mina.x, -.4, mina.z); grupoMundoCombate.add(m); agregar(m); v.minas.push(m);
+                });
+            } else {
+                v.haz = agregar(cajaAmenazaJefe(0, 0, .5, 1, 0xffbc64, .32, .45));
+                v.borde = agregar(cajaAmenazaJefe(0, 0, 1.2, 1, 0x100c16, .4, .42));
+            }
+        }
+        const v = en.visualesJefe, activa = e.etapa === 'amenaza';
+        if (v.minas.length) v.minas.forEach(m => { m.material.opacity = activa ? .68 : .32; m.material.color.setHex(activa ? colorAmenazaActual() : 0xffc86a); });
+        if (v.haz) {
+            const barrido = e.plan.tipo === 'barrido';
+            const x1 = barrido ? (activa ? window.JefesCondor.posicionBarrido(e) : (e.plan.sentido > 0 ? -11 : 11)) : e.plan.xFijada;
+            const z1 = 12, x0 = en.x, z0 = en.z + familiaJefe(en).radioZ;
+            const largo = Math.hypot(x1 - x0, z1 - z0);
+            [v.haz, v.borde].forEach(m => { m.position.x = (x1 + x0) / 2; m.position.z = (z1 + z0) / 2; m.scale.z = largo; m.rotation.y = Math.atan2(x1 - x0, z1 - z0); });
+            v.haz.material.opacity = activa && barrido ? .85 : .32;
+            v.haz.material.color.setHex(activa ? colorAmenazaActual() : 0xffbc64);
+            // La guía de intercepción no hace daño; las salvas físicas sí.
+            v.haz.visible = barrido || !activa; v.borde.visible = v.haz.visible;
+        }
+    }
+    let contadorImpactoJefe = 0;
+    function aplicarAmenazaJefe(en, idZona, colisiona) {
+        const v = en.visualesJefe;
+        if (!v || esClienteCooperativo() || en.jefe.etapa !== 'amenaza') return;
+        const ahora = estadoJuego.tiempoMision;
+        const probar = (nombre, x, z, local, remoto) => {
+            if (!colisiona(x, z)) return;
+            const clave = nombre + ':' + idZona;
+            if (en.jefe.plan.tipo === 'minas') { if (v.consumidas.has(clave)) return; }
+            else if (ahora - (v.ultimoDano[clave] ?? -100) < .45) return;
+            if (local && (jugadorIntangible() || estadoJuego.espectador)) return;
+            if (remoto && remoto.tiempoManiobra > 0) return;
+            v.ultimoDano[clave] = ahora; v.consumidas.add(clave);
+            const dano = en.jefe.plan.dano;
+            if (local) recibirDanoJugador(dano, 'ARMA_JEFE');
+            else emitirCooperativo({ kind: 'danioJefe', piloto: nombre, dano, jefe: en.id, fase: en.jefe.fase, ciclo: en.jefe.ciclo, instante: numeroCoop(ahora), id: `${en.id}:${++contadorImpactoJefe}` });
+        };
+        probar(configMultijugador && configMultijugador.nombreLocal || 'local', jugador.x, jugador.z, true);
+        if (esCooperativo()) Object.values(remotosRed).filter(r => r.esAliado && r.vida > 0).forEach(r => probar(r.nombre, r.x, r.z, false, r));
+    }
+    function dispararSalvaJefe(en, plan, numero) {
+        const crear = (x, z, vx, vz, tipo) => { const p = crearProyectilEnemigo3D(x, z, vx, vz, plan.dano, tipo); p.idJefe = en.id; };
+        if (plan.tipo === 'bombardeo') plan.carriles.forEach(x => crear(x, en.z + familiaJefe(en).radioZ + 1, 0, plan.velocidad, 'haz_pesado'));
+        else if (plan.tipo === 'intercepcion') {
+            const origen = { x: en.x + (numero % 2 ? -1 : 1) * familiaJefe(en).radioX * .55, z: en.z + familiaJefe(en).radioZ };
+            const angulo = Math.atan2(plan.xFijada - origen.x, plan.zFijada - origen.z);
+            [-.09, 0, .09].forEach(d => crear(origen.x, origen.z, Math.sin(angulo + d) * plan.velocidad, Math.cos(angulo + d) * plan.velocidad, 'laser_dirigido'));
+        }
+    }
+    function actualizarEncuentroJefe(en, dt, emp) {
+        if (!en.jefe || en.vida <= 0 || esClienteCooperativo()) return;
+        const eventos = window.JefesCondor.avanzar(en.jefe, dt, { activo: true, vida: en.vida, vidaMax: en.vidaMax, emp, xJugador: jugador.x, zJugador: jugador.z });
+        eventos.forEach(ev => {
+            if (['fase', 'cancelar', 'exponer'].includes(ev.tipo)) {
+                limpiarAmenazasJefe(en);
+                // Ni un rayo pendiente ni una bala anterior se ocultan tras el aviso de contraataque.
+                limpiarProyectilesJefe(en);
+            }
+            if (['anunciar', 'fase', 'exponer'].includes(ev.tipo)) {
+                estadoJuego.faseJefeActual = en.jefe.fase;
+                // El panel del jefe muestra la maniobra durante toda su duración.
+                // Repetirla en el centro oculta al capital y sus trayectorias.
+                actualizarHudDOM();
+            }
+            if (ev.tipo === 'salva') dispararSalvaJefe(en, ev.plan, ev.numero);
+        });
+        actualizarVisualJefe(en);
+        if (!emp && en.jefe.etapa === 'amenaza' && en.visualesJefe) {
+            if (en.jefe.plan.tipo === 'minas') en.jefe.plan.minas.forEach((m, i) => aplicarAmenazaJefe(en, i, (x, z) => Math.hypot(x - m.x, z - m.z) < m.radio));
+            if (en.jefe.plan.tipo === 'barrido') {
+                const z0 = en.z + familiaJefe(en).radioZ, x1 = window.JefesCondor.posicionBarrido(en.jefe);
+                aplicarAmenazaJefe(en, 'barrido', (x, z) => z >= z0 && z <= 12 && Math.abs(x - (en.x + (x1 - en.x) * (z - z0) / (12 - z0))) < .95);
+            }
+        }
+    }
+    function impactaCuerpoJefe(en, p) {
+        const f = familiaJefe(en), extra = p.radioColision || .22;
+        const rx = f.radioX + extra, rz = f.radioZ + extra;
+        return distanciaPuntoASegmento((p.prevX - en.x) / rx, (p.prevZ - en.z) / rz, (p.x - en.x) / rx, (p.z - en.z) / rz, 0, 0) <= 1;
+    }
 
     function desplegarJefeFinal3D() {
+        meteoros3D.forEach(m => retirarTemporal(m.mesh)); meteoros3D = [];
+        proyectiles.filter(p => p.esEnemigo).forEach(p => retirarTemporal(p.mesh));
+        proyectiles = proyectiles.filter(p => !p.esEnemigo);
         estadoJuego.enFaseJefe = true;
         estadoJuego.faseJefeActual = 1;
         estadoJuego.checkpointJefe = true;
@@ -3159,10 +3284,11 @@ window.Motor3D = (function () {
         estadoJuego.oleada = estadoJuego.totalOleadas;
         sonarEfecto('poder');
 
-        const cfgNivel = CONFIG_NIVELES_CAMPANA[estadoJuego.nivel] || CONFIG_NIVELES_CAMPANA[1];
-        const vidaJefe = cfgNivel.vidaJefe || (520 + estadoJuego.nivel * 180);
-        const nombre = cfgNivel.jefeNombre || nombresJefes[estadoJuego.nivel] || 'VALKIRIA VOLCÁNICA X-9';
-        const meshJefe = crearModeloAeronave3D('NAVE_JEFE_VALKIRIA', 0xff1744, true, true, false);
+        const encuentro = window.JefesCondor.encuentro(estadoJuego.nivel);
+        const familia = window.JefesCondor.familias[encuentro.familia];
+        const vidaJefe = encuentro.vida;
+        const nombre = encuentro.nombre;
+        const meshJefe = crearModeloAeronave3D(familia.modelo, 0xff1744, true, true, false);
 
         meshJefe.position.set(0, 0.8, -105);
         grupoMundoCombate.add(meshJefe);
@@ -3170,7 +3296,8 @@ window.Motor3D = (function () {
         enemigos.push({
             id: contadorIdEnemigo++,
             mesh: meshJefe,
-            modeloId: 'NAVE_JEFE_VALKIRIA',
+            modeloId: familia.modelo,
+            jefe: window.JefesCondor.crear(estadoJuego.nivel),
             x: 0,
             z: -105,
             prevX: 0,
@@ -3195,8 +3322,7 @@ window.Motor3D = (function () {
         });
 
         const jefe = enemigos[enemigos.length - 1];
-        const debil = new THREE.Mesh(recursoTemporal(new THREE.SphereGeometry(0.55, 10, 8)), recursoTemporal(new THREE.MeshBasicMaterial({ color: 0xffd54f, depthTest: false })));
-        debil.position.set(-1.8, 1.1, 0); debil.name = 'puntoDebil'; jefe.mesh.add(debil);
+        adjuntarPuntoDebilJefe(jefe);
         crearOndaExpansiva3D(0, -6.5, 0xff1744, 26);
         actualizarHudDOM();
     }
@@ -3206,12 +3332,14 @@ window.Motor3D = (function () {
     // ========================================================================
     // Aplica un impacto propio. Sobre un piloto remoto solo se informa y se muestra: decide su dueño.
     function danarEnemigo(en, dano, impacto = null) {
-        if (en.esJefe) {
-            const fase = en.vida / en.vidaMax > 0.68 ? 1 : (en.vida / en.vidaMax > 0.35 ? 2 : 3);
-            const offset = fase === 1 ? -1.8 : (fase === 2 ? 1.8 : 0);
-            const debil = impacto && Math.abs(impacto.x - (en.x + offset)) < 1.1;
-            dano *= debil ? 1.7 : 0.65;
-            if (debil) registrarEvento('impacto', 'puntoDebil', dano);
+        if (en.esJefe && esClienteCooperativo()) {
+            enviarRed('solicitudCooperativaRed', { contenido: JSON.stringify({ accion: 'impactoJefe', id: en.id, dano, x: impacto && impacto.x }) });
+            return;
+        }
+        if (en.esJefe && en.jefe) {
+            const factor = window.JefesCondor.multiplicadorImpacto(en.jefe, impacto, en);
+            dano *= factor;
+            if (factor > 1) registrarEvento('impacto', 'puntoDebil', dano);
         }
         en.tiempoImpactoReciente = 0.16;
         en.tiempoDestello = 0.09;
@@ -3594,7 +3722,7 @@ window.Motor3D = (function () {
     }
 
     function radioEnemigo(en) {
-        return en.esJefe ? 2.75 : (en.esElite ? 1.85 : (en.modeloId === 'NAVE_ENEMIGO_PESADO' ? 1.70 : 1.45));
+        return en.esJefe && en.jefe ? window.JefesCondor.familias[window.JefesCondor.encuentro(en.jefe.nivel).familia].radioX : (en.esElite ? 2.85 : (en.modeloId === 'NAVE_ENEMIGO_PESADO' ? 2.5 : (en.modeloId === 'NAVE_ENEMIGO_LIGERO' ? 1.85 : 2.1)));
     }
 
     function matAditivo(color, opacidad) {
@@ -4267,6 +4395,9 @@ window.Motor3D = (function () {
     function bucleRenderizado() {
         requestAnimationFrame(bucleRenderizado);
         const dtCrudo = clock.getDelta();
+        // El driver puede perder el contexto antes de entregar su evento al DOM.
+        // No compilar shaders en ese intervalo: WebGL devuelve logs nulos.
+        if (contextoGraficoPerdido || renderer.getContext().isContextLost()) { acumuladorFisica = 0; return; }
         const dtReal = Math.min(dtCrudo, 0.1);
         const elapsed = clock.getElapsedTime();
         uniformsGlobalesShader.uTime.value = elapsed;
@@ -4744,8 +4875,11 @@ window.Motor3D = (function () {
             const en = enemigos[i];
 
             if (en.esJefe && en.mesh) {
-                const punto = en.mesh.getObjectByName('puntoDebil');
-                if (punto) { const ratio = en.vida / en.vidaMax; punto.position.x = ratio > 0.68 ? -1.8 : (ratio > 0.35 ? 1.8 : 0); punto.scale.setScalar(1 + Math.sin(elapsed * 8) * 0.15); }
+                actualizarVisualJefe(en);
+                if (!en.esReplicaCoop && en.vida > 0 && en.estado !== 'ENTRADA') {
+                    actualizarEncuentroJefe(en, dt, paralizadosEMP);
+                    if (estadoJuego.terminado) return;
+                }
             }
             // Mostrar/ocultar halo electromagnético EMP en el modelo 3D del enemigo
             if (en.mesh) {
@@ -4834,8 +4968,10 @@ window.Motor3D = (function () {
                     }
                 } else {
                     if (en.esJefe) {
-                        targetX = Math.sin(en.tiempoPatrulla * 0.85) * 8.8;
-                        targetZ = en.zMeta + Math.cos(en.tiempoPatrulla * 0.45) * 2.0;
+                        const familia = window.JefesCondor.familias[window.JefesCondor.encuentro(en.jefe.nivel).familia];
+                        const expuesto = en.jefe.etapa === 'contraataque';
+                        targetX = Math.sin(en.tiempoPatrulla * familia.frecuencia) * familia.amplitud * (expuesto ? 0.35 : 1);
+                        targetZ = en.zMeta + Math.cos(en.tiempoPatrulla * 0.45) * 1.5;
                     } else if (en.modeloId === 'NAVE_ENEMIGO_LIGERO') {
                         targetX = en.xMeta + Math.sin(en.tiempoPatrulla * 1.8 + en.indice * 1.3) * 5.8;
                         targetZ = en.zMeta + Math.cos(en.tiempoPatrulla * 1.2 + en.indice) * 1.8;
@@ -4925,7 +5061,7 @@ window.Motor3D = (function () {
 
                 // Disparo enemigo (Solo si ya completó su entrada)
                 const nodosEn = obtenerNodosCacheados(en.mesh);
-                if (en.estado !== 'ENTRADA') {
+                if (!en.esJefe && en.estado !== 'ENTRADA') {
                     en.cooldown -= dt;
                     if (en.cooldown <= 0) {
                         const cadencia = modDificultad().cadenciaEnemiga;
@@ -4939,11 +5075,11 @@ window.Motor3D = (function () {
                 // Telegrafía del disparo: el cañón brilla y crece durante los 0.4 s previos
                 if (nodosEn.cargaDisparo) {
                     const ventana = 0.4;
-                    const cargando = en.estado !== 'ENTRADA' && en.cooldown < ventana;
+                    const cargando = en.estado !== 'ENTRADA' && (en.esJefe ? en.jefe && en.jefe.etapa === 'anticipacion' : en.cooldown < ventana);
                     nodosEn.cargaDisparo.visible = cargando;
                     if (cargando) {
-                        const k = 1 - Math.max(0, en.cooldown) / ventana;
-                        const s = (en.esJefe ? 0.75 : 0.32) * (0.25 + k * 0.75) * (1 + Math.sin(elapsed * 40) * 0.08);
+                        const k = en.esJefe ? 1 - en.jefe.restante / Math.max(.001, en.jefe.duracion) : 1 - Math.max(0, en.cooldown) / ventana;
+                        const s = (en.esJefe ? 0.75 : 0.32) * (0.25 + k * 0.75) * (1 + (accesibilidadJuego.reducirDestellos ? 0 : Math.sin(elapsed * 6) * .035));
                         nodosEn.cargaDisparo.scale.set(s, s, s);
                     }
                 }
@@ -4978,6 +5114,7 @@ window.Motor3D = (function () {
 
             // Verificar si el enemigo fue destruido
             if (en.vida <= 0) {
+                if (en.esJefe) limpiarAmenazasJefe(en);
                 if (objetivoMision && objetivoMision.tipo === 'as' && en.esJefe) { objetivoMision.progreso = 1; objetivoMision.completo = true; }
                 if (objetivoMision && en.objetivoEspecial) objetivoMision.progreso++;
                 if (objetivoMision && objetivoMision.tipo === 'entrenamiento') objetivoMision.bajas++;
@@ -5064,9 +5201,9 @@ window.Motor3D = (function () {
                 for (let j = 0; j < enemigos.length; j++) {
                     const en = enemigos[j];
                     if (en.esRemotoNet && en.tiempoManiobra > 0) continue;
-                    const radioHit = en.esJefe ? 2.75 : (en.esElite ? 1.85 : (en.modeloId === 'NAVE_ENEMIGO_PESADO' ? 1.70 : 1.45));
+                    const radioHit = radioEnemigo(en);
                     const distSeg = distanciaPuntoASegmento(p.prevX, p.prevZ, p.x, p.z, en.x, en.z);
-                    if (distSeg <= radioHit + (p.radioColision || 0.22)) {
+                    if (en.esJefe ? impactaCuerpoJefe(en, p) : distSeg <= radioHit + (p.radioColision || 0.22)) {
                         danarEnemigo(en, p.dano, { x: p.x, z: p.z });
                         if (jugador.modeloId === 'NAVE_B2') enemigos.forEach(otro => { if (otro !== en && Math.hypot(otro.x - en.x, otro.z - en.z) < 3) danarEnemigo(otro, p.dano * 0.2); });
                         sonarEfecto('impacto');
@@ -5156,7 +5293,7 @@ window.Motor3D = (function () {
 
         // 7. Actualizar Obstáculos y Meteoros 3D
         temporizadorMeteoro -= dt;
-        if (temporizadorMeteoro <= 0 && estadoJuego.modalidad !== 'TutorialInteractivo' && !opcionesPartida.entrenamiento && !esClienteCooperativo()) {
+        if (temporizadorMeteoro <= 0 && estadoJuego.modalidad !== 'TutorialInteractivo' && !opcionesPartida.entrenamiento && !estadoJuego.enFaseJefe && !esClienteCooperativo()) {
             const rangoMet = cfgNivel.intervaloMeteoroBase || [4.8, 7.2];
             temporizadorMeteoro = rangoMet[0] + Math.random() * (rangoMet[1] - rangoMet[0]);
             desplegarMeteoro3D();
@@ -5344,126 +5481,8 @@ window.Motor3D = (function () {
         const cfgNivel = CONFIG_NIVELES_CAMPANA[estadoJuego.nivel] || CONFIG_NIVELES_CAMPANA[1];
         const multDano = cfgNivel.escalaDanoEnemigo || 1.0;
 
-        if (en.esJefe) {
-            const faseAnuncio = en.vida / en.vidaMax > 0.68 ? 1 : (en.vida / en.vidaMax > 0.35 ? 2 : 3);
-            if (en.faseAnunciada !== faseAnuncio) {
-                en.faseAnunciada = faseAnuncio;
-                avisoCombate(`Ala Inti · fase ${faseAnuncio}: ${faseAnuncio === 1 ? 'batería izquierda expuesta' : (faseAnuncio === 2 ? 'torreta derecha expuesta · llegan escoltas' : 'núcleo abierto · abanico de furia')}`, 'aviso', 4);
-                registrarEvento('jefe', 'fase' + faseAnuncio);
-            }
-            const pctVida = en.vida / Math.max(1, en.vidaMax);
-            en.patronDisparo = (en.patronDisparo || 0) + 1;
-
-            if (pctVida <= 0.35) {
-                // FASE 3: MODO FURIA VOLCÁNICA (< 35% vida) — Abanico radial simétrico de velocidad constante
-                estadoJuego.faseJefeActual = 3;
-                const nucleo = obtenerNodosCacheados(en.mesh).nucleoJefe;
-                if (nucleo && nucleo.material && nucleo.material.color) {
-                    nucleo.material.color.setHex(0xff0044);
-                }
-
-                if (en.patronDisparo % 2 === 0) {
-                    const numOrbes = 7;
-                    const velOrbe = 21.0;
-                    const maxAngulo = 0.95; // ~54 grados a cada lado hacia el jugador
-                    const offsetRot = Math.sin(clock.getElapsedTime() * 1.6) * 0.12;
-                    const posNucleo = transformarOffsetBoquilla(en, 0, 1.5);
-                    crearDestelloBoquilla3D(posNucleo.x, posNucleo.z, 0xff0055);
-
-                    for (let b = 0; b < numOrbes; b++) {
-                        const fraccion = (b / (numOrbes - 1)) * 2 - 1; // [-1, +1]
-                        const angulo = fraccion * maxAngulo + offsetRot;
-                        const vx = Math.sin(angulo) * velOrbe;
-                        const vz = Math.cos(angulo) * velOrbe;
-                        crearProyectilEnemigo3D(posNucleo.x, posNucleo.z, vx, vz, Math.round(14 * multDano), 'orbe_plasma');
-                    }
-                } else {
-                    const velHaz = 26.0;
-                    [-2.8, 2.8].forEach(ox => {
-                        const posTorreta = transformarOffsetBoquilla(en, ox, 2.0);
-                        const vec = calcularVectorDisparoNormalizado(posTorreta.x, posTorreta.z, jugador.x, jugador.z, velHaz, 0);
-                        crearDestelloBoquilla3D(posTorreta.x, posTorreta.z, 0xff3d00);
-                        crearProyectilEnemigo3D(posTorreta.x, posTorreta.z, vec.vx, vec.vz, Math.round(16 * multDano), 'haz_pesado');
-                    });
-                }
-            } else if (pctVida <= 0.68) {
-                // FASE 2: ASALTO DE ESCOLTA Y TORRETAS OUTRIGGER (68% - 35% vida)
-                estadoJuego.faseJefeActual = 2;
-                if (!en.escoltaDesplegada && enemigos.length < 3) {
-                    en.escoltaDesplegada = true;
-                    [-8.5, 8.5].forEach((posXEsc, idxEsc) => {
-                        const meshEsc = crearModeloAeronave3D('NAVE_ENEMIGO_LIGERO', 0xff5252, true, false, false);
-                        meshEsc.position.set(posXEsc, 0.4, -88);
-                        grupoMundoCombate.add(meshEsc);
-                        enemigos.push({
-                            id: contadorIdEnemigo++,
-                            mesh: meshEsc,
-                            modeloId: 'NAVE_ENEMIGO_LIGERO',
-                            x: posXEsc,
-                            z: -88,
-                            prevX: posXEsc,
-                            prevZ: -88,
-                            yaw: 0,
-                            xMeta: posXEsc,
-                            zMeta: -24.0,
-                            estado: 'ENTRADA',
-                            tiempoEstado: 0,
-                            tiempoPatrulla: idxEsc * 1.5,
-                            indice: idxEsc + 10,
-                            vxRepulsion: 0,
-                            vzRepulsion: 0,
-                            vida: 55,
-                            vidaMax: 55,
-                            vidaVisualLag: 55,
-                            esJefe: false,
-                            cooldown: 1.8,
-                            nombre: 'Escolta Real Halcón'
-                        });
-                    });
-                }
-
-                if (en.patronDisparo % 2 === 0) {
-                    const velHaz = 23.5;
-                    [-2.6, 0, 2.6].forEach(ox => {
-                        const posT = transformarOffsetBoquilla(en, ox, 2.0);
-                        const vec = calcularVectorDisparoNormalizado(posT.x, posT.z, jugador.x, jugador.z, velHaz, 0);
-                        crearDestelloBoquilla3D(posT.x, posT.z, 0xff3d00);
-                        crearProyectilEnemigo3D(posT.x, posT.z, vec.vx, vec.vz, Math.round(13 * multDano), 'haz_pesado');
-                    });
-                } else {
-                    const velOrbe = 20.0;
-                    const posCentro = transformarOffsetBoquilla(en, 0, 1.8);
-                    crearDestelloBoquilla3D(posCentro.x, posCentro.z, 0xff0055);
-                    for (let p = 0; p < 5; p++) {
-                        const spread = (p - 2) * 0.19;
-                        const vec = calcularVectorDisparoNormalizado(posCentro.x, posCentro.z, jugador.x, jugador.z, velOrbe, spread);
-                        crearProyectilEnemigo3D(posCentro.x, posCentro.z, vec.vx, vec.vz, Math.round(12 * multDano), 'orbe_plasma');
-                    }
-                }
-            } else {
-                // FASE 1: ATAQUE TÁCTICO INICIAL (100% - 68% vida)
-                estadoJuego.faseJefeActual = 1;
-                if (en.patronDisparo % 2 === 0) {
-                    const velAbanico = 20.5;
-                    const posProa = transformarOffsetBoquilla(en, 0, 2.0);
-                    crearDestelloBoquilla3D(posProa.x, posProa.z, 0xff1744);
-                    for (let p = 0; p < 5; p++) {
-                        const ang = (p - 2) * 0.18;
-                        const vx = Math.sin(ang) * velAbanico;
-                        const vz = Math.cos(ang) * velAbanico;
-                        crearProyectilEnemigo3D(posProa.x, posProa.z, vx, vz, Math.round(11 * multDano), 'laser_abanico');
-                    }
-                } else {
-                    const velDir = 22.5;
-                    [-1.2, 1.2].forEach(tx => {
-                        const posT = transformarOffsetBoquilla(en, tx, 2.2);
-                        const vec = calcularVectorDisparoNormalizado(posT.x, posT.z, jugador.x, jugador.z, velDir, 0);
-                        crearDestelloBoquilla3D(posT.x, posT.z, 0xff1744);
-                        crearProyectilEnemigo3D(posT.x, posT.z, vec.vx, vec.vz, Math.round(12 * multDano), 'laser_dirigido');
-                    });
-                }
-            }
-        } else {
+        if (en.esJefe) return; // Los jefes solo disparan mediante su encuentro anticipado.
+        {
             if (en.modeloId === 'NAVE_ENEMIGO_PESADO') {
                 // Crucero Blindado Gólem: Cañones pesados frontales o abanico triple dirigido (si es Élite)
                 const velPesado = 21.5;
@@ -5533,6 +5552,7 @@ window.Motor3D = (function () {
             esEnemigo: true,
             dano: dano
         });
+        return proyectiles[proyectiles.length - 1];
     }
 
     // Victoria por equipos: todos los rivales de la sala deben haber caído o abandonado
@@ -5621,10 +5641,10 @@ window.Motor3D = (function () {
         jugador.tiempoSinDano = 0;
         if (opcionesPartida.expedicion && opcionesPartida.expedicion.ventaja === 'riesgo') dano *= 1.2;
         if (jugador.modeloId === 'NAVE_CONDOR_X' && jugador.escudo > 0) dano *= 0.9;
-        const categoria = motivoDerrota === 'COLISION_METEORO' ? 'meteoro' : (motivoDerrota === 'COLISION_AERONAVE' ? 'colision' : 'laser');
+        const categoria = motivoDerrota === 'ARMA_JEFE' ? 'jefe' : (motivoDerrota === 'COLISION_METEORO' ? 'meteoro' : (motivoDerrota === 'COLISION_AERONAVE' ? 'colision' : 'laser'));
         metricasPartida.danioPorCategoria[categoria] = (metricasPartida.danioPorCategoria[categoria] || 0) + Math.round(dano);
         registrarEvento('danio', categoria, dano);
-        estadoJuego.ultimaCausa = categoria === 'meteoro' ? 'Impacto de meteoro' : (categoria === 'colision' ? 'Colisión con aeronave' : (estadoJuego.ultimoAtacante ? `Fuego de ${estadoJuego.ultimoAtacante}` : 'Fuego enemigo'));
+        estadoJuego.ultimaCausa = categoria === 'jefe' ? 'Arma especial del comandante' : (categoria === 'meteoro' ? 'Impacto de meteoro' : (categoria === 'colision' ? 'Colisión con aeronave' : (estadoJuego.ultimoAtacante ? `Fuego de ${estadoJuego.ultimoAtacante}` : 'Fuego enemigo')));
         if ((estadoJuego.tiempoMision || 0) - tiempoAvisoImpacto > 0.8) {
             avisoCombate(jugador.escudo > 0 ? 'Escudo absorbiendo · parte del impacto alcanza el casco' : '¡Casco expuesto! Busca reparación o haz un tonel', jugador.escudo > 0 ? 'info' : 'peligro', 1.4);
             tiempoAvisoImpacto = estadoJuego.tiempoMision || 0;
@@ -5797,6 +5817,7 @@ window.Motor3D = (function () {
             Object.keys(configMultijugador.pilotos || {}).forEach(piloto => emitirCooperativo({ kind: 'fin', piloto, victoria, motivo: motivoDerrota, premios: premiosCoop, entregas: entregasCoop[piloto] || [] }));
         }
         if (!victoria && esModoRed() && !estadoJuego.espectador) enviarRed('derribadoRed', { objetivo: estadoJuego.ultimoAtacante || '' });
+        enemigos.filter(e => e.esJefe).forEach(limpiarAmenazasJefe);
         estadoJuego.terminado = true;
         estadoJuego.enCurso = false;
         limpiarBarrasSaludEnemigosDOM();
@@ -5917,6 +5938,8 @@ window.Motor3D = (function () {
             elBannerTut.classList.remove('oculta'); elBannerTut.textContent = textoObjetivoMision();
         }
         const jefe = enemigos.find(e => e.esJefe || e.esRivalMultijugador);
+        const patronJefe = document.getElementById('hud-patron-jefe');
+        if (patronJefe) patronJefe.textContent = jefe && jefe.jefe ? window.JefesCondor.mensaje(jefe.jefe) : '';
         if (jefe) {
             elCajaJefe.classList.remove('oculta');
             const icoJefe = window.IconosJuego ? window.IconosJuego.obtener(jefe.esRivalMultijugador ? 'multijugador' : 'jefe') : '';
@@ -6117,6 +6140,19 @@ window.Motor3D = (function () {
                         (entregasCoop[p.piloto] || (entregasCoop[p.piloto] = [])).push({ tipo: item.tipo, id: item.idCoop });
                         emitirCooperativo({ kind: 'suministro', piloto: p.piloto, tipo: item.tipo, id: item.idCoop });
                     }
+                } else if (req.accion === 'impactoJefe') {
+                    const jefe = enemigos.find(e => e.esJefe && e.id === req.id);
+                    if (jefe && Number.isFinite(req.dano) && relojRed - (remoto.ultimoPaquete || 0) < 2 && jefe.z < remoto.z - 2) {
+                        const segundo = Math.floor(estadoJuego.tiempoMision);
+                        if (!remoto.presupuestoJefe || remoto.presupuestoJefe.segundo !== segundo) remoto.presupuestoJefe = { segundo, restante: 2500, peticiones: 0 };
+                        const presupuesto = remoto.presupuestoJefe;
+                        const dano = Math.max(0, Math.min(500, req.dano));
+                        if (presupuesto.restante >= dano && presupuesto.peticiones < 100) {
+                            presupuesto.restante -= dano; presupuesto.peticiones++;
+                            const impacto = Number.isFinite(req.x) && Math.abs(req.x - jefe.x) <= familiaJefe(jefe).radioX + .25 ? { x: req.x, z: jefe.z } : null;
+                            danarEnemigo(jefe, dano, impacto);
+                        }
+                    }
                 } else if (req.accion === 'poder' && req.id === 'PODER_EMP') {
                     estadoJuego.tiempoEnemigosParalizados = 4;
                     proyectiles.filter(p => p.esEnemigo).forEach(p => { p.activo = false; });
@@ -6132,7 +6168,7 @@ window.Motor3D = (function () {
                     recibirDanoPiloto(p.dano, p.piloto);
                 } else if (esCooperativo && !esClienteCooperativo() && p.objetivo && p.objetivo[0] === 'E') {
                     const en = enemigos.find(e => 'E' + e.id === p.objetivo);
-                    if (en) { en.vida -= Math.max(0, p.dano | 0); en.ultimoDanoLocal = false; en.tiempoImpactoReciente = 0.16; }
+                    if (en) { if (en.esJefe) danarEnemigo(en, Math.min(500, Math.max(0, p.dano | 0))); else en.vida -= Math.max(0, p.dano | 0); en.ultimoDanoLocal = false; en.tiempoImpactoReciente = 0.16; }
                 }
                 continue;
             }

@@ -90,7 +90,7 @@ test('campaña: tutorial, checkpoint, meteoros, memoria y autoridad cooperativa'
             }
             Motor3D.iniciarPartida3D({modalidad:'CampanaCasual',nivel:3});a.objetivo().reloj=30;a.enemigos()[0].tiempoObjetivo=30;t.avanzar(.02);const falloIntercepcion=a.estado().terminado;
             Motor3D.iniciarPartida3D({modalidad:'CampanaCasual',nivel:1});a.objetivo().integridad=0;t.avanzar(.02);const falloEscolta=a.estado().terminado;
-            Motor3D.iniciarPartida3D({modalidad:'CampanaCasual',nivel:1,forzarJefe:true});const jefe=a.enemigos()[0];const hp=jefe.vida;a.danoEnemigo(jefe,100,{x:jefe.x-1.8,z:jefe.z});const debil=hp-jefe.vida;jefe.vida=hp;a.danoEnemigo(jefe,100,{x:jefe.x+5,z:jefe.z});const blindaje=hp-jefe.vida;
+            Motor3D.iniciarPartida3D({modalidad:'CampanaCasual',nivel:1,forzarJefe:true});const jefe=a.enemigos()[0];t.invulnerable(60);for(let i=0;i<1200&&jefe.jefe.etapa!=='contraataque';i++)t.avanzar(1/120,1/120);const hp=jefe.vida;const punto=JefesCondor.debilidad(jefe.jefe);a.danoEnemigo(jefe,100,{x:jefe.x+punto.x,z:jefe.z});const debil=hp-jefe.vida;jefe.vida=hp;a.danoEnemigo(jefe,100,{x:jefe.x+5,z:jefe.z});const blindaje=hp-jefe.vida;
             const posiciones=[30,60,144].map(fps=>{Motor3D.iniciarPartida3D({modalidad:'BatallaLibre',nivel:1,practicaAvion:true,entrenamiento:{objetivos:'estaticos',cantidad:1}});a.teclas.KeyD=true;for(let i=0;i<fps/2;i++)a.fisica(1/fps);a.teclas.KeyD=false;return a.jugador().x;});
             const ultimo=InterfazJuego.alTerminarPartida;let resultado;
             InterfazJuego.alTerminarPartida=r=>{resultado=r;};

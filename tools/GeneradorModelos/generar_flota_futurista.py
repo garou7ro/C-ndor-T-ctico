@@ -2,8 +2,9 @@
 
 Blender 4.3+: --background --python generar_flota_futurista.py -- [ID ...]
 Opciones: --retratos DIR (PNG transparentes), --solo-retratos, --muestras 48.
-Cada constructor define su topología: anillos, cascos múltiples, alas en X,
-crecientes, tridentes y planos adelantados. Los ID/archivos históricos se
+Cazas originales con fuselajes continuos, admisiones huecas, controles
+separados, cabinas ópticas y propulsión vectorial. Las familias aerodinámicas
+se distinguen por su planta alar, proporciones y configuración de cola. Los ID/archivos históricos se
 conservan exclusivamente por compatibilidad del progreso guardado.
 Modelado, mapas PBR y retratos se producen aquí, sin descargar modelos o imágenes.
 """
@@ -69,22 +70,43 @@ def imagen(nombre, valores, color=False):
 
 
 def mapas_pbr(cfg):
-    """Pintura neutra multiplicable: el color elegido conserva paneles y relieve."""
+    """Atlas aeronáutico neutro: juntas dirigidas, accesos, tornillería y rugosidad."""
     yy,xx=np.mgrid[0:1024,0:1024].astype(np.float32)
     x,y=xx/1024*10-5,yy/1024*10-5
     rng=np.random.default_rng(sum(map(ord,cfg['archivo'])))
-    grano=rng.normal(0,.003,(1024,1024)).astype(np.float32)
-    # Paneles desplazados y chaflanes: legibles de cerca, sin simular otra silueta.
-    filas=np.floor((y+5)/.64)
-    u=np.mod(x+filas*.29, .88);v=np.mod(y+5,.64)
-    junta=np.maximum(np.clip(1-u/.012,0,1),np.clip(1-v/.012,0,1))
-    borde=np.maximum(np.clip(1-np.abs(u-.025)/.010,0,1),np.clip(1-np.abs(v-.025)/.010,0,1))
-    tono=.83+grano-.17*junta+.04*borde+.018*np.sin(x*2+y)
+    grano=rng.normal(0,.0025,(1024,1024)).astype(np.float32)
+    juntas=np.zeros_like(x);remaches=np.zeros_like(x)
+    def linea(ax,ay,bx,by,g=.010):
+        dx,dy=bx-ax,by-ay;t=np.clip(((x-ax)*dx+(y-ay)*dy)/max(1e-8,dx*dx+dy*dy),0,1)
+        d=np.hypot(x-ax-t*dx,y-ay-t*dy)
+        np.maximum(juntas,np.clip(1-d/g,0,1),out=juntas)
+    for lado in (-1,1):
+        for k in range(7):
+            cy=1.1-k*.58;cx=lado*(.28+.10*math.sin(k))
+            linea(cx,cy,cx+lado*.29,cy-.10)
+            linea(cx+lado*.29,cy-.10,cx+lado*.26,cy-.37)
+            linea(cx+lado*.26,cy-.37,cx,cy-.32)
+            for px,py in ((cx+lado*.04,cy-.05),(cx+lado*.24,cy-.14)):
+                remaches=np.maximum(remaches,np.clip(1-np.hypot(x-px,y-py)/.014,0,1))
+        for cy in (2.8,1.65,.55,-.55,-1.6,-2.8):
+            linea(0,cy,lado*.7,cy-.13)
+        linea(lado*.17,2.1,lado*.54,.85)
+        linea(lado*.54,.85,lado*.55,-2.1)
+        # Paneles alares alineados con los bordes de ataque de cada diseño.
+        secciones=AERODINAMICA[cfg['forma']]['ala']
+        for (ax,le,te),(bx,bl,bt) in zip(secciones,secciones[1:]):
+            linea(lado*ax,le-.15,lado*bx,bl-.15)
+            linea(lado*ax,te+.26,lado*bx,bt+.26)
+        for px in np.arange(.9,secciones[-1][0],.55):
+            le,te=interpolar_ala(secciones,float(px))
+            linea(lado*px,le-.22,lado*px,te+.34)
+    tono=.84+grano-.23*juntas-.10*remaches+.018*np.sin(x*1.3+y*.8)
     color=imagen(cfg['archivo']+'_Pintura',np.repeat(tono[:,:,None],3,axis=2),True)
-    orm=np.ones((512,512,3),np.float32);orm[:,:,1]=(.43+grano*3+junta*.13)[::2,::2];orm[:,:,2]=.27
+    orm=np.ones((512,512,3),np.float32)
+    orm[:,:,1]=(.42+grano*3+juntas*.16+remaches*.08)[::2,::2];orm[:,:,2]=.29
     superficie=imagen(cfg['archivo']+'_MetalRough',orm)
-    gy,gx=np.gradient(junta*.08)
-    normal=np.dstack((-gx*5,-gy*5,np.ones_like(gx)))[::2,::2]
+    gy,gx=np.gradient(juntas*.10+remaches*.035)
+    normal=np.dstack((-gx*6,-gy*6,np.ones_like(gx)))[::2,::2]
     normal/=np.linalg.norm(normal,axis=2)[:,:,None]
     return color,superficie,imagen(cfg['archivo']+'_Normal',normal*.5+.5)
 
@@ -190,21 +212,6 @@ def placa(nombre,puntos,mat,grosor=.10):
     return o
 
 
-def par_placas(nombre,xy,mat,z=0,grosor=.12,dihedral=0):
-    for s in (-1,1):
-        placa(nombre,[(s*x,y,z+abs(x)*dihedral) for x,y in xy],mat,grosor)
-
-
-def casco(m,x=0,y=0,largo=7.8,ancho=.50,alto=.32,z=0,tipo='aguja'):
-    perfiles={
-        'aguja':[(.5,.015,.03),(.36,.25,.46),(.17,.78,.95),(-.06,1,1),(-.32,.78,.8),(-.5,.48,.58)],
-        'rombo':[(.5,.01,.02),(.28,.54,.58),(0,1,1),(-.30,.70,.8),(-.5,.08,.12)],
-        'tanque':[(.5,.27,.35),(.38,.79,.9),(.15,1,1),(-.28,.97,.95),(-.5,.76,.65)],
-        'aleta':[(.5,.02,.05),(.20,1,.75),(-.12,.80,1),(-.40,.48,.80),(-.5,.05,.1)],
-    }
-    return loft('Casco_'+tipo,[(y+t*largo,max(.008,w*ancho),max(.008,h*alto),z) for t,w,h in perfiles[tipo]],m['casco'],x,32,True,.6)
-
-
 def cabina(m,x=0,y=1.5,z=.27,largo=1.55,ancho=.25,facetas=False):
     estaciones=[]
     for i in range(17):
@@ -227,29 +234,6 @@ def motor(m,x=0,y=-3.4,z=0,r=.28):
         tubo('Panel_Petalo',[(x+math.cos(a)*r*k,yy,z+math.sin(a)*r*k*.9) for yy,k in ((y+.38,1.05),(y+.1,.99),(y-.15,.87))],.014,m['oscuro'])
 
 
-def gondola(m,x,y=0,largo=5,r=.30,z=0):
-    casco(m,x,y,largo,r,r*.8,z,'tanque');motor(m,x,y-largo*.5,z,r*.8)
-    for s in (-1,1):
-        tubo('Luz_Canal',[(x+s*r*.66,y+largo*.30,z+r*.65),(x+s*r*.82,y-largo*.30,z+r*.65)],.024,m['linea'])
-
-
-def anillo(m,cx,cy,rx,ry,z=0,ancho=.34,segmentos=64,inicio=0,fin=math.tau):
-    vs=[]
-    for i in range(segmentos+1):
-        a=inicio+(fin-inicio)*i/segmentos
-        for dz,k in ((-.10,-1),(-.10,1),(.10,-1),(.10,1)):
-            vs.append((cx+math.cos(a)*(rx+k*ancho/2),cy+math.sin(a)*(ry+k*ancho/2),z+dz))
-    fs=[]
-    for i in range(segmentos):
-        a=i*4;b=a+4
-        fs.extend([(a,a+1,b+1,b),(a+2,b+2,b+3,a+3),(a,b,b+2,a+2),(a+1,a+3,b+3,b+1)])
-    fs.extend([(0,2,3,1),(segmentos*4,segmentos*4+1,segmentos*4+3,segmentos*4+2)])
-    malla('Casco_Anillo',vs,fs,m['casco'])
-    tubo('Luz_Borde_Interior',[(cx+math.cos(a)*(rx-ancho*.37),cy+math.sin(a)*(ry-ancho*.37),z+.11) for a in np.linspace(inicio,fin,segmentos+1)],.024,m['linea'])
-    for a in np.linspace(inicio,fin,13)[1:-1]:
-        tubo('Panel_Junta_Anillo',[(cx+math.cos(a)*(rx+d),cy+math.sin(a)*(ry+d),z+.105) for d in (-ancho*.45,ancho*.45)],.014,m['panel'])
-
-
 def branquias(m,x,y,z,cantidad=6,ancho=.25):
     for i in range(cantidad):
         placa('Panel_Radiador',[(x-ancho,y-i*.12,z),(x+ancho,y-i*.12-.04,z),(x+ancho,y-i*.12-.085,z),(x-ancho,y-i*.12-.055,z)],m['oscuro'],.025)
@@ -259,185 +243,170 @@ def deriva(m,x,y,z=.12,altura=.95,cant=.4):
     poligono_solido('Trim_Deriva',[(x,y,z),(x,y-1.2,z),(x+cant,y-.86,z+altura),(x+cant,y-.38,z+altura)],m['trim'],.055)
 
 
-def condor(m):
-    casco(m,largo=8,ancho=.57);cabina(m,y=1.9)
-    # Creciente de cóndor, con plumas posteriores físicamente separadas.
-    par_placas('Casco_Creciente',[(.35,1.0),(1.4,.65),(3.0,-.3),(4.15,-2.2),(3.35,-1.55),(1.1,-1.5),(.4,-2.5)],m['casco'],.01,.20)
+# Secciones alares (semienvergadura, ataque, salida), independientes del color.
+# La diversidad procede de configuraciones aeronáuticas, no de figuras espaciales.
+AERODINAMICA={
+ 'condor':dict(ala=[(.42,1.15,-1.65),(1.3,.72,-1.85),(3.25,-.85,-2.30)],ancho=.67,motores=2,sep=.48,cola=2,canard=True,estabilizador=True,altura=.34),
+ 'prisma':dict(ala=[(.38,1.4,-2.35),(1.15,.86,-2.35),(2.50,-1.45,-2.43)],ancho=.65,motores=1,cola=2,estabilizador=False,altura=.36),
+ 'espectro':dict(ala=[(.48,1.6,-1.95),(1.35,.35,-2.18),(3.05,-1.70,-2.76)],ancho=.72,motores=2,sep=.54,cola=2,vector=True,estabilizador=True,altura=.30),
+ 'eclipse':dict(ala=[(.45,2.55,-3.0),(1.35,1.94,-2.65),(2.50,.70,-3.28),(4.25,-1.90,-2.96)],ancho=1.02,motores=2,sep=.85,cola=0,estabilizador=False,altura=.29,volante=True),
+ 'saeta':dict(ala=[(.32,-.4,-2.05),(1.3,.26,-1.75),(2.95,2.00,.9)],ancho=.48,motores=2,sep=.35,cola=2,canard=True,estabilizador=True,altura=.29),
+ 'ofidio':dict(ala=[(.30,1.1,-2.50),(1.18,.72,-2.53),(1.55,-.5,-2.45),(2.35,-1.95,-2.56)],ancho=.45,motores=1,cola=1,canard=False,estabilizador=False,altura=.30),
+ 'bastion':dict(ala=[(.55,1.05,-1.75),(1.7,.75,-1.62),(3.35,.14,-1.12)],ancho=.80,motores=2,sep=.59,cola=2,estabilizador=True,altura=.39,pesado=True),
+ 'serafin':dict(ala=[(.4,1.15,-2.50),(1.48,.35,-2.55),(3.22,-1.10,-2.0)],ancho=.56,motores=2,sep=.42,cola=2,canard=True,estabilizador=False,altura=.32),
+ 'martillo':dict(ala=[(.48,.2,-1.55),(1.6,.42,-1.65),(3.8,-.68,-1.28)],ancho=.69,motores=2,sep=.65,cola=2,estabilizador=True,altura=.34,variable=True),
+ 'aguijon':dict(ala=[(.28,.25,-2.3),(1.05,-.3,-2.5),(1.92,-1.8,-2.75)],ancho=.40,motores=1,cola=1,estabilizador=True,altura=.28,largo=8.5),
+ 'manta':dict(ala=[(.45,2.2,-2.9),(1.05,1.9,-2.85),(1.9,.82,-2.65),(3.1,-.72,-2.6),(4.10,-2.2,-2.95)],ancho=.92,motores=2,sep=.82,cola=0,estabilizador=False,altura=.34,volante=True,puntas=-.13),
+ 'quimera':dict(ala=[(.40,.72,-1.9),(1.3,.32,-2.08),(2.83,-1.16,-1.86)],ancho=.59,motores=2,sep=.44,cola=1,canard=True,estabilizador=True,altura=.31),
+ 'tempestad':dict(ala=[(.36,1.4,-2.42),(1.0,.88,-2.5),(1.55,-.1,-2.48),(2.15,-1.45,-2.56),(2.80,-2.15,-2.60)],ancho=.64,motores=2,sep=.60,cola=1,canard=True,estabilizador=False,altura=.31,ojiva=True),
+ 'libelula':dict(ala=[(.28,.18,-1.68),(1.05,-.32,-1.68),(2.30,-.50,-1.20)],ancho=.41,motores=1,cola=1,canard=True,estabilizador=False,altura=.29,ligero=True),
+ 'nemesis':dict(ala=[(.44,1.62,-1.45),(1.4,.44,-1.85),(3.30,-.72,-1.95)],ancho=.73,motores=2,sep=.73,cola=2,estabilizador=True,altura=.28,chines=True),
+ 'leviatan':dict(ala=[(.5,.5,-1.9),(1.45,.03,-2.10),(2.40,-1.45,-2.5),(3.15,-1.80,-2.65)],ancho=.66,motores=2,sep=.50,cola=2,estabilizador=True,altura=.33,largo=8.6,puntas=.24,pesado=True),
+}
+
+
+def interpolar_ala(secciones,x):
+    for (ax,al,at),(bx,bl,bt) in zip(secciones,secciones[1:]):
+        if x<=bx:
+            t=max(0,min(1,(x-ax)/(bx-ax)))
+            return al+(bl-al)*t,at+(bt-at)*t
+    return secciones[-1][1:]
+
+
+def fuselaje_integrado(m,c):
+    ancho=c['ancho'];alto=c['altura'];largo=c.get('largo',8.1)
+    # Chines y lomo de motores unidos en una superficie continua de 31 secciones.
+    nodos=[(.5,.008,.01,-.035),(.44,.15,.31,-.035),(.36,.36,.58,-.01),(.25,.55,.82,.01),(.12,.84,1,.015),(-.03,1.0,.96,0),(-.18,1.04,.90,-.01),(-.32,.91,.80,-.015),(-.43,.76,.65,-.015),(-.49,.60,.57,-.01)]
+    estaciones=[]
+    for i in range(len(nodos)-1):
+        for j in range(4):
+            t=j/4;p0,p1,p2,p3=nodos[max(0,i-1)],nodos[i],nodos[i+1],nodos[min(len(nodos)-1,i+2)]
+            valores=[(p1[0]*(1-t)+p2[0]*t)*largo]
+            for k in (1,2,3):
+                val=.5*(2*p1[k]+(-p0[k]+p2[k])*t+(2*p0[k]-5*p1[k]+4*p2[k]-p3[k])*t*t+(-p0[k]+3*p1[k]-3*p2[k]+p3[k])*t*t*t)
+                valores.append(val)
+            estaciones.append((valores[0],max(.005,valores[1]*ancho),max(.005,valores[2]*alto),valores[3]))
+    estaciones.append((nodos[-1][0]*largo,nodos[-1][1]*ancho,nodos[-1][2]*alto,nodos[-1][3]))
+    obj=loft('Casco_Fuselaje_Continuo',estaciones,m['casco'],lados=40,plano=.5)
+    # Radomo es región de material del mismo casco, nunca una segunda malla encima.
+    obj.data.materials.append(m['panel'])
+    for f in obj.data.polygons:
+        cy=sum(obj.data.vertices[v].co.y for v in f.vertices)/len(f.vertices)
+        if cy>largo*.425:f.material_index=1
+    return largo
+
+
+def ala_control(m,c,lado):
+    sec=c['ala'];span=sec[-1][0]
+    principal=[(x,le,te+min(.28,(le-te)*.18)) for x,le,te in sec]
+    ala=superficie('Casco_Ala_Perfilada',principal,m['casco'],lado,.11 if not c.get('volante') else .16)
+    # Bandas de identificación pertenecen a la misma superficie; sin solapamientos.
+    ala.data.materials.append(m['trim']);ala.data.materials.append(m['panel'])
+    for f in ala.data.polygons:
+        centro=sum((ala.data.vertices[v].co for v in f.vertices),Vector())/len(f.vertices)
+        t=abs(centro.x)/span
+        if .70<t<.82:f.material_index=1
+        if .43<t<.47:f.material_index=2
+    trasera=[(x,te+min(.28,(le-te)*.18)-.035,te) for x,le,te in sec]
+    superficie('Panel_Elevon_Separado',trasera,m['panel'],lado,.028)
+    # Mecánica vista sólo en articulaciones, nunca como un ala hecha de bloques.
+    for frac in (.55,.86):
+        x=span*frac;le,te=interpolar_ala(sec,x)
+        tubo('Metal_Bisagra',[(lado*(x-.055),te+.14,.045),(lado*(x+.055),te+.14,.045)],.024,m['metal'])
+    if c.get('puntas'):
+        x,le,te=sec[-1]
+        placa('Trim_Punta_Plegada',[(lado*(x-.25),le,.01),(lado*(x+.12),le-.18,c['puntas']),(lado*(x+.02),te+.04,c['puntas']),(lado*(x-.30),te,.01)],m['trim'],.045)
+    # Dos trazos de escuadrón originales en cada ala; no logotipos de fabricantes.
+    x=span*.55;le,te=interpolar_ala(sec,x);cy=(le+te)*.5
+    for dy in (0,-.14):
+        placa('Panel_Marca_Escuadron',[(lado*(x-.17),cy+.08+dy,.12),(lado*(x+.17),cy-.03+dy,.12),(lado*(x+.17),cy-.08+dy,.12),(lado*(x-.17),cy+.03+dy,.12)],m['blanco'],.010)
+
+
+def admision(m,x,y,z,w=.28,h=.22):
+    borde=[(-.85,1),(.72,1),(1,.58),(.84,-1),(-.62,-1),(-1,-.46)]
+    vs=[]
+    for avance,escala in ((.035,1),(.036,.82),(-.55,.65)):
+        vs.extend((x+u*w*escala,y+avance,z+v*h*escala) for u,v in borde)
+    n=len(borde)
+    malla('Casco_Labio_Admision',vs,[(i,(i+1)%n,(i+1)%n+n,i+n) for i in range(n)],m['casco'])
+    malla('Panel_Interior_Admision',vs,[(i+n,(i+1)%n+n,(i+1)%n+2*n,i+2*n) for i in range(n)]+[tuple(range(2*n,3*n))],m['oscuro'])
     for i in range(3):
-        x=2.3+i*.5;y=-1.55-i*.32
-        par_placas('Trim_Plumas',[(x-.25,y),(x+.20,y-.2),(x+.45,y-1.20),(x+.05,y-.85)],m['trim'],.06,.10)
-    par_placas('Panel_Raiz',[(.7,.4),(1.2,.05),(2.0,-.5),(1.1,-.8)],m['panel'],.14,.07)
-    for x in (-.43,.43):motor(m,x,-3.55,r=.27);branquias(m,x,-.3,.31,5,.15)
-    deriva(m,0,-1.8,.30,.65,0)
+        tubo('Metal_Separador_Admision',[(x-w*.43+i*w*.43,y-.44,z-h*.55),(x-w*.43+i*w*.43,y-.44,z+h*.55)],.013,m['metal'])
 
 
-def prisma(m):
-    casco(m,largo=7.8,ancho=.62,tipo='rombo');cabina(m,y=1.2,z=.32,facetas=True)
-    par_placas('Casco_Rombo',[(.27,2.7),(2.85,-.1),(1.90,-2.35),(.50,-3.4),(.38,-1.5)],m['casco'],0,.20)
-    par_placas('Trim_Prismas',[(1.2,1.3),(2.4,-.1),(1.7,-1.1),(.95,-.6)],m['trim'],.13,.07)
-    par_placas('Panel_Diamantes',[(1.8,-1.7),(2.6,-.4),(2.1,-1.8),(.8,-2.8)],m['panel'],.13,.055)
-    for x in (-.8,.8):motor(m,x,-2.8,r=.28)
-    branquias(m,0,-.4,.34,7,.29)
-
-
-def espectro(m):
-    # W tailless: nacelles externes y abertura posterior central.
-    casco(m,largo=7.8,ancho=.34,tipo='aguja');cabina(m,y=1.8,ancho=.21,facetas=True)
-    par_placas('Casco_W',[(.20,1.8),(1.8,-.8),(3.35,-1.4),(2.95,-3.6),(1.4,-2.2),(.4,-3.8)],m['casco'],.02,.17)
-    par_placas('Trim_Cuchillas',[(1.65,-.6),(3.35,-1.4),(3.0,-2.0),(1.4,-1.2)],m['trim'],.13,.08)
-    for x in (-2.7,2.7):gondola(m,x,-1.6,3.7,.27)
-    par_placas('Panel_Chines',[(.3,1.3),(.9,.2),(.65,-1.3),(.3,-.7)],m['panel'],.22,.045)
-
-
-def eclipse(m):
-    # Sin fuselaje central: anillo abierto visualmente en el centro.
-    anillo(m,0,0,3.5,3.45,ancho=.60)
-    casco(m,y=2.65,largo=2.7,ancho=.49,alto=.24,tipo='rombo');cabina(m,y=2.75,z=.23,largo=1.05)
-    for x in (-2.8,2.8):gondola(m,x,-.1,3.0,.40,z=-.02)
-    par_placas('Trim_Agujas_Anillo',[(2.9,.0),(3.75,-.8),(3.60,-2.6),(2.45,-2.3)],m['trim'],.13,.10)
-    par_placas('Panel_Puente_Anillo',[(.2,2.5),(2.8,1.9),(3,1.2),(.3,2.0)],m['panel'],-.04,.12)
-    for x in (-.6,.6):motor(m,x,-3.4,r=.27)
-
-
-def saeta(m):
-    casco(m,largo=8.1,ancho=.29,alto=.26);cabina(m,y=1.9,z=.22,ancho=.2)
-    # Alas adelantadas y dos largueros cortados a proa.
-    par_placas('Casco_Ala_Invertida',[(.25,-1.2),(3.35,1.8),(3.10,.0),(.35,-2.5)],m['casco'],0,.13)
-    par_placas('Trim_Flechas',[(.35,-1.15),(3.35,1.8),(3.35,1.3),(.35,-1.7)],m['trim'],.10,.06)
-    for x in (-2.1,2.1):gondola(m,x,.2,5.3,.25)
-    par_placas('Panel_Cola',[(.2,-2.6),(1.30,-3.6),(.8,-3.55),(.2,-3.0)],m['panel'],.12,.07)
-    motor(m,0,-3.8,r=.21)
-
-
-def ofidio(m):
-    casco(m,largo=8.0,ancho=.37,alto=.27);cabina(m,y=1.8,z=.24,ancho=.21)
-    # Dos carenas curvas en S, no otra ala trapezoidal.
+def motor_vectorial(m,x,y,r=.29):
+    # Geometría rectangular en bancos, cámara interior y placas de deflexión.
     for s in (-1,1):
-        pts=[(s*(1.45+.70*math.sin(t*math.pi*1.8)),3.35-6.7*t,.02+.1*math.sin(t*math.pi)) for t in np.linspace(0,1,30)]
-        tubo('Casco_Serpentina',pts,.21,m['casco'])
-        tubo('Luz_Serpentina',[(x,y,z+.21) for x,y,z in pts],.030,m['linea'])
-        motor(m,s*(1.45+.70*math.sin(math.pi*1.8)),-3.35,r=.20)
-    par_placas('Trim_Membrana',[(.20,1.2),(1.9,.5),(1.15,-1.35),(.25,-.2)],m['trim'],.02,.09)
-    par_placas('Panel_Conectores',[(.25,-1.6),(1.05,-2.6),(.95,-2.95),(.2,-2.3)],m['panel'],0,.13)
-    motor(m,0,-3.8,r=.24)
+        placa('Metal_Tobera_Vectorial',[(x-r,y+.35,s*r*.65),(x+r,y+.35,s*r*.65),(x+r*.85,y-.30,s*r*.42),(x-r*.85,y-.30,s*r*.42)],m['metal'],.04)
+    placa('Panel_Tobera_Interior',[(x-r*.8,y+.13,-r*.38),(x+r*.8,y+.13,-r*.38),(x+r*.8,y+.13,r*.38),(x-r*.8,y+.13,r*.38)],m['oscuro'],.02)
+    for a in np.linspace(-.75,.75,6):
+        tubo('Metal_Petalo_Vectorial',[(x+r*a,y+.3,r*.69),(x+r*a*.85,y-.28,r*.44)],.014,m['oscuro'])
+    loft('Emision_Motor',[(y+.10,r*.6,r*.24,0),(y+.09,.006,.006,0)],m['luz'],x,20)
 
 
-def bastion(m):
-    # Dos cascos blindados anchos, un puente corto y cañón central independiente.
-    for x in (-1.55,1.55):
-        casco(m,x,0,7.4,.70,.47,0,'tanque');motor(m,x,-3.65,r=.48)
-        branquias(m,x,-.5,.49,9,.36)
-        for y in (1.6,-.2,-2.3):
-            placa('Trim_Blindaje',[(x-.57,y+.55,.45),(x+.57,y+.4,.45),(x+.52,y-.2,.45),(x-.52,y-.1,.45)],m['trim'],.13)
-    placa('Panel_Puente', [(-1.5,1.5,0),(1.5,1.5,0),(1.5,-1.0,0),(-1.5,-1.0,0)],m['panel'],.34)
-    casco(m,0,.2,7.8,.23,.21,.1);cabina(m,y=.8,z=.30,largo=1.5,facetas=True)
-    par_placas('Casco_Arbotantes',[(2.0,.7),(3.5,-1.7),(3.25,-2.6),(2.0,-1.4)],m['casco'],-.12,.28)
-
-
-def serafin(m):
-    casco(m,largo=8,ancho=.43,alto=.35);cabina(m,y=1.6,z=.32,facetas=True)
-    # Cuatro planos a dos alturas. La X se ve de frente y en inspección.
-    for h in (-1,1):
-        par_placas('Casco_Alas_X',[(.3,.3),(3.5,-.75),(3.05,-2.4),(.35,-1.6)],m['casco'],h*.12,.14,h*.30)
-        par_placas('Trim_Extremos_X',[(2.8,-.54),(3.5,-.75),(3.05,-2.4),(2.5,-1.9)],m['trim'],h*.12+.025,.09,h*.30)
-        for x in (-2.7,2.7):motor(m,x,-2.50,z=h*.93,r=.20)
-    motor(m,0,-3.65,r=.32)
-    branquias(m,0,-.1,.37,8,.22)
-
-
-def martillo(m):
-    casco(m,largo=8.0,ancho=.52,alto=.38,tipo='tanque');cabina(m,y=1.35,z=.36,largo=1.7)
-    # Travesaño delantero macizo; morro ancho y popa estrecha.
-    par_placas('Casco_Martillo',[(.25,2.6),(3.55,2.25),(3.6,.65),(.25,.35)],m['casco'],0,.30)
-    par_placas('Trim_Protectores',[(2.55,2.3),(3.55,2.25),(3.6,.65),(2.75,.72)],m['trim'],.20,.15)
-    for x in (-2.8,2.8):
-        branquias(m,x,1.85,.22,6,.30)
-        tubo('Metal_Acelerador',[(x,2.5,-.02),(x,3.6,-.02)],.11,m['metal'])
-    par_placas('Panel_Cola',[(.35,-1.4),(1.55,-3.1),(1.1,-3.5),(.3,-2.5)],m['panel'],0,.18)
-    for x in (-.40,.40):motor(m,x,-3.8,r=.30)
-
-
-def aguijon(m):
-    casco(m,largo=8.4,ancho=.25,alto=.26);cabina(m,y=1.35,z=.24,ancho=.19,largo=1.25)
-    anillo(m,0,-1.1,1.9,1.55,ancho=.27)
-    par_placas('Trim_Agujas',[(.20,.3),(1.0,-.15),(1.05,-2.3),(.20,-1.6)],m['trim'],.10,.12)
-    par_placas('Casco_Canard',[(.12,2.8),(1.25,2.4),(.75,1.8),(.15,1.9)],m['casco'],0,.06)
-    motor(m,0,-3.95,r=.20)
-    deriva(m,0,-2.0,.23,.6,0)
-
-
-def manta(m):
-    # Ala orgánica en creciente con raíz continua: sin cola ni góndola larga.
-    casco(m,largo=7.7,ancho=.79,alto=.28,tipo='aleta');cabina(m,y=1.35,z=.26,largo=1.35,ancho=.29)
-    for s in (-1,1):
-        superficie('Casco_Manta',[(.35,2.9,-2.2),(1.25,2.2,-2.8),(2.4,.7,-2.5),(3.5,-1.0,-2.9),(4.1,-2.5,-3.3)],m['casco'],s,.23)
-        superficie('Trim_Manta',[(1.35,1.8,1.55),(2.45,.48,.14),(3.5,-1.26,-1.55)],m['trim'],s,.035,.13)
-        motor(m,s*.62,-3.3,r=.32)
-    branquias(m,0,-.2,.29,7,.45)
-
-
-def quimera(m):
-    # Tridente: tres proas, casco central corto, gran vacío entre puntas.
-    casco(m,y=-.5,largo=6.5,ancho=.50,alto=.3,tipo='rombo');cabina(m,y=.8,z=.28,largo=1.4,facetas=True)
-    for x in (-2.25,2.25):
-        casco(m,x,.3,7.1,.31,.25,.06);motor(m,x,-3.15,r=.24)
-    par_placas('Casco_Arco_Tridente',[(.3,.5),(2.25,-.4),(2.8,-2.35),(.4,-2.8)],m['casco'],.02,.17)
-    par_placas('Trim_Puntas',[(2.25,3.85),(2.9,1.75),(2.45,1.1),(2.1,2.0)],m['trim'],.05,.11)
-    par_placas('Panel_Vacias',[(.8,-.25),(1.7,-.9),(1.9,-1.8),(.7,-1.5)],m['panel'],.14,.06)
-    motor(m,0,-3.7,r=.28)
-
-
-def tempestad(m):
-    casco(m,largo=7.9,ancho=.36,alto=.29);cabina(m,y=1.7,z=.27,ancho=.22)
-    # Dos grandes aros hexagonales laterales y fuselaje en eje separado.
-    for x in (-2.05,2.05):
-        anillo(m,x,-.5,1.6,2.35,ancho=.28,segmentos=6,inicio=math.pi/6,fin=math.tau+math.pi/6)
-        motor(m,x,-2.75,r=.29)
-    par_placas('Trim_Tormenta',[(.25,1.25),(2.5,.75),(2.6,.18),(.30,.45)],m['trim'],0,.12)
-    par_placas('Panel_Puente_Trasero',[(.2,-1.3),(2.2,-1.8),(2.2,-2.2),(.2,-2.1)],m['panel'],0,.13)
-    deriva(m,0,-2.1,.29,.85,0)
-
-
-def libelula(m):
-    casco(m,largo=7.8,ancho=.29,alto=.23);cabina(m,y=2.0,z=.21,largo=1.5,ancho=.22)
-    # Cuatro alas finas separadas. Motores en las puntas posteriores.
-    for y,angulo in ((1.05,.9),(-1.3,-.65)):
-        par_placas('Casco_Alas_Libelula',[(.2,y+.4),(3.7,y+angulo),(3.35,y+angulo-.7),(.2,y-.25)],m['casco'],.01,.10)
-        par_placas('Trim_Membrana_Libelula',[(.6,y+.1),(3.45,y+angulo-.1),(3.1,y+angulo-.4),(.65,y-.1)],m['trim'],.08,.05)
-    for x in (-2.8,2.8):gondola(m,x,-1.8,2.1,.23)
-    motor(m,0,-3.7,r=.21)
-
-
-def nemesis(m):
-    # Delta inversa con proas externas; centro ancho y cola bífida.
-    casco(m,y=-.2,largo=7.4,ancho=.60,alto=.27,tipo='rombo');cabina(m,y=.9,z=.25,ancho=.27,facetas=True)
-    par_placas('Casco_Delta_Inversa',[(.30,1.4),(3.45,3.65),(2.8,-1.25),(.5,-2.6)],m['casco'],0,.16)
-    par_placas('Trim_Colmillos',[(2.6,2.9),(3.45,3.65),(3.1,1.05),(2.55,.0)],m['trim'],.12,.10)
-    par_placas('Panel_Canales',[(.6,.7),(2.3,1.9),(2.15,.45),(.65,-1.2)],m['panel'],.14,.05)
-    for x in (-.9,.9):
-        gondola(m,x,-2,4.0,.30)
-        deriva(m,x,-1.7,.20,.75,.4 if x>0 else -.4)
-
-
-def leviatan(m):
-    # Tres cascos longitudinales, proa central elevada y blindaje escalonado.
-    casco(m,largo=8.1,ancho=.63,alto=.48,z=.10,tipo='tanque');cabina(m,y=1.65,z=.57,largo=1.7,ancho=.31,facetas=True)
-    for x in (-2.1,2.1):
-        casco(m,x,-.3,6.8,.48,.32,-.18,'tanque');motor(m,x,-3.7,-.18,.36)
-        branquias(m,x,-.1,.16,8,.25)
-    par_placas('Casco_Pontones',[(.4,1.5),(2.6,.2),(3.3,-2.9),(.4,-2.2)],m['casco'],-.15,.30)
-    par_placas('Trim_Blindage',[(.9,.7),(2.3,.05),(2.7,-1.7),(1.2,-1.3)],m['trim'],.10,.12)
-    for x in (-.4,.4):motor(m,x,-3.95,.10,.30)
-    deriva(m,0,-.8,.53,1.0,0)
-
-
-CONSTRUCTORES={f.__name__:f for f in (condor,prisma,espectro,eclipse,saeta,ofidio,bastion,serafin,martillo,aguijon,manta,quimera,tempestad,libelula,nemesis,leviatan)}
+def construir_caza_moderno(m,cfg):
+    c=AERODINAMICA[cfg['forma']];largo=fuselaje_integrado(m,c);w=c['ancho'];h=c['altura']
+    # Centro sustentador discreto unido visualmente a los hombros del fuselaje.
+    if c.get('volante') or c.get('chines') or cfg['forma']=='espectro':
+        for lado in (-1,1):
+            superficie('Casco_Chine_Integrado',[(w*.38,2.3,-2.55),(w*1.55,.60,-2.88)],m['casco'],lado,.075,-.08)
+    cy=1.7 if not c.get('volante') else 1.85
+    cabina(m,y=cy,z=h*.91,largo=1.65 if c.get('pesado') else 1.48,ancho=.265 if c.get('pesado') else .235,facetas=False)
+    for lado in (-1,1):
+        ala_control(m,c,lado)
+        if c.get('canard'):
+            largo_canard=1.48 if c.get('ligero') else 1.27
+            superficie('Casco_Canard',[(w*.5,2.08,1.48),(largo_canard,1.52,1.17)],m['casco'],lado,.048,.02)
+        if c.get('estabilizador'):
+            span=1.75 if c.get('pesado') else 1.48
+            superficie('Casco_Estabilizador',[(w*.48,-2.6,-3.8),(span,-3.08,-3.97)],m['casco'],lado,.045,.04)
+        # Admisiones ventrolaterales hundidas, con caras interiores y separadores.
+        if not c.get('volante'):
+            admision(m,lado*w*.93,.98,-.14,.25 if c['motores']==2 else .22,.21)
+        else:admision(m,lado*.8,-.3,.26,.31,.10)
+        # Carenado de raíz del ala y sensores laterales del morro.
+        tubo('Panel_Sensor_Lateral',[(lado*.17,2.65,.15),(lado*.28,2.29,.21)],.018,m['panel'])
+        if c.get('variable'):
+            loft('Metal_Pivote_Alar',[(.6,.23,.07,.12),(.55,.23,.07,.12)],m['metal'],lado*1.22,24)
+        if c.get('pesado'):
+            # Pilones cortos de misiles integrados bajo el ala: escala de caza.
+            x=lado*1.60
+            loft('Metal_Pilon',[(.0,.055,.10,-.14),(-1.15,.055,.10,-.14)],m['metal'],x,12)
+            loft('Panel_Misil',[(.25,.01,.01,-.28),(.10,.085,.085,-.28),(-1.25,.085,.085,-.28),(-1.45,.06,.06,-.28)],m['panel'],x,16)
+    motores=[0] if c['motores']==1 else [-c['sep'],c['sep']]
+    for x in motores:
+        r=.34 if c['motores']==1 else .25
+        # Carcasa posterior de motor: no duplica la superficie superior del morro.
+        loft('Casco_Carena_Motor',[(-1.4,r*.82,.17,-.08),(-2.3,r,.24,-.04),(-3.5,r*.97,.23,0)],m['casco'],x,28)
+        if c.get('vector'):motor_vectorial(m,x,-3.62,r)
+        else:motor(m,x,-largo*.46,r=r)
+    if c['cola']:
+        for lado in ([0] if c['cola']==1 else [-1,1]):
+            x=0 if lado==0 else lado*(c.get('sep',.38)+.12)
+            alt=1.02 if lado==0 else .76;cant=0 if lado==0 else lado*.40
+            deriva(m,x,-2.0,h*.55,alt,cant)
+    for lado in (-1,1):
+        branquias(m,lado*w*.42,-.10,h+.018,6,.13)
+        tubo('Luz_Identificacion',[(lado*w*.75,-1.2,h*.70),(lado*w*.65,-2.0,h*.68)],.016,m['linea'])
+    poligono_solido('Panel_Antena_Dorsal',[(0,-.65,h),(0,-1.0,h),(0,-.89,h+.23)],m['panel'],.018)
+    # Escotilla de bodega ventral con volumen bajo; evita armas de tamaño de nave.
+    placa('Panel_Bodega_Ventral',[(-.23,-.2,-h-.018),(.23,-.2,-h-.018),(.23,-1.8,-h-.018),(-.23,-1.8,-h-.018)],m['panel'],.018)
 
 
 def fusionar_por_material():
-    # Convertir curvas y agrupar por material: ~8 draw calls por avión, no una por remache.
+    # Convertir curvas y agrupar por material: una llamada por acabado.
     bpy.context.view_layer.objects.active=next(o for o in bpy.context.scene.objects if o.type=='MESH')
     bpy.ops.object.select_all(action='SELECT');bpy.ops.object.convert(target='MESH')
+    # Separar las regiones pintadas de una misma superficie antes de agrupar.
+    for o in list(bpy.context.scene.objects):
+        if o.type!='MESH' or len(o.data.materials)<=1:continue
+        bpy.ops.object.select_all(action='DESELECT');o.select_set(True);bpy.context.view_layer.objects.active=o
+        bpy.ops.object.mode_set(mode='EDIT');bpy.ops.mesh.select_all(action='SELECT');bpy.ops.mesh.separate(type='MATERIAL');bpy.ops.object.mode_set(mode='OBJECT')
+    for o in list(bpy.context.scene.objects):
+        if o.type=='MESH' and o.data.polygons and len(o.data.materials)>1:
+            mat=o.data.materials[o.data.polygons[0].material_index]
+            o.data.materials.clear();o.data.materials.append(mat)
+            for f in o.data.polygons:f.material_index=0
     grupos={}
     for o in list(bpy.context.scene.objects):
         if o.type=='MESH':grupos.setdefault(o.data.materials[0].name,[]).append(o)
@@ -450,7 +419,7 @@ def fusionar_por_material():
 
 def construir(identificador,exportar=True):
     cfg=CAZAS[identificador];limpiar();mats=materiales(cfg)
-    CONSTRUCTORES[cfg['forma']](mats)
+    construir_caza_moderno(mats,cfg)
     # Aplicar chaflanes antes de agrupar, conservando materiales y ejes.
     for o in list(bpy.context.scene.objects):
         if o.type=='MESH' and o.modifiers:
@@ -520,41 +489,54 @@ def cargar(identificador):
 
 
 def exportar_showcase(destino,muestras=64):
-    """Una escena de estudio con los dieciséis GLB del juego, sin retoque ni modelos sustitutos."""
+    """Lámina de las tres identidades, importando exclusivamente los GLB del juego."""
     limpiar();escena=bpy.context.scene
-    suelo=material('Estudio_Obsidiana',(.008,.017,.024),.05,.85)
-    marco=material('Estudio_Panel',(.017,.029,.038),.1,.65)
+    suelo=material('Estudio_Obsidiana',(.007,.014,.024),.05,.85)
+    marco=material('Estudio_Panel',(.014,.025,.038),.10,.65)
     tinta=material('Estudio_Texto',(.70,.79,.82),0,.6,1)
     oro=material('Estudio_Oro',(.74,.52,.24),.2,.5,1)
+    rojo=material('Estudio_Carmesi',(.75,.14,.18),.1,.5,1)
     def texto(contenido,x,y,tamano,mat):
         c=bpy.data.curves.new('Rotulo','FONT');c.body=contenido;c.size=tamano;c.space_character=1.05
         o=bpy.data.objects.new(contenido,c);escena.collection.objects.link(o);o.location=(x,y,.03);o.data.materials.append(mat)
-    def plano(nombre,x,y,w,h,z,mat):
+    def plano(nombre,x,y,w,h,mat,z=-1.65):
         return malla(nombre,[(x-w/2,y-h/2,z),(x+w/2,y-h/2,z),(x+w/2,y+h/2,z),(x-w/2,y+h/2,z)],[(0,1,2,3)],mat)
-    plano('Fondo',0,0,72,62,-1.7,suelo)
-    for i,(identificador,cfg) in enumerate(CAZAS.items()):
-        antes=set(escena.objects)
-        bpy.ops.import_scene.gltf(filepath=os.path.join(SALIDA,cfg['archivo']+'.glb'))
-        nuevos=[o for o in escena.objects if o not in antes];pintar_estudio(nuevos,cfg)
-        pivote=bpy.data.objects.new('Soporte_'+identificador,None);escena.collection.objects.link(pivote)
+    def colocar(archivo,x,y,escala,cfg=None):
+        antes=set(escena.objects);bpy.ops.import_scene.gltf(filepath=os.path.join(SALIDA,archivo+'.glb'))
+        nuevos=[o for o in escena.objects if o not in antes]
+        if cfg:pintar_estudio(nuevos,cfg)
+        pivote=bpy.data.objects.new('Soporte_'+archivo,None);escena.collection.objects.link(pivote)
         for o in nuevos:
             if o.parent is None:o.parent=pivote
-        x=(i%4-1.5)*12.2;y=16.0-(i//4)*11.3
-        pivote.location=(x,y,.1);pivote.rotation_euler=(.1,-.08,math.radians(-18));pivote.scale=(.86,)*3
-        plano('Tarjeta',x,y-.7,11.6,11.2,-1.65,marco)
-        texto(cfg['nombre'],x-5.25,y-5.1,.49,tinta)
-        texto(f'{i+1:02d}',x-5.25,y+4.1,.34,oro)
-    texto('CÓNDOR TÁCTICO',-23.5,25.7,1.05,tinta)
-    texto('FLOTA DEL FUTURO  /  16 SILUETAS ORIGINALES',-23.5,24.2,.46,oro)
-    texto('Cascos pintables  ·  Geometría propia  ·  Explora cada nave en 360°',-23.5,-26.0,.40,tinta)
-    mundo=bpy.data.worlds.new('Estudio');mundo.use_nodes=True;mundo.node_tree.nodes['Background'].inputs['Color'].default_value=(.10,.14,.20,1);mundo.node_tree.nodes['Background'].inputs['Strength'].default_value=.45;escena.world=mundo
-    for pos,energia,color in [((-16,15,28),15000,(1,.88,.72)),((20,0,22),11000,(.65,.82,1)),((0,-20,28),15000,(.8,.9,1))]:
-        l=bpy.data.lights.new('Softbox','AREA');l.energy=energia;l.size=24;l.color=color
+        pivote.location=(x,y,.1);pivote.rotation_euler=(.12,-.10,math.radians(-18));pivote.scale=(escala,)*3
+    plano('Fondo',0,0,90,110,suelo,-2.2)
+    texto('CÓNDOR TÁCTICO',-31,42,1.50,tinta)
+    texto('CAZAS DEL JUGADOR  /  16 DISEÑOS AERONÁUTICOS ORIGINALES',-31,39.8,.60,oro)
+    for i,(identificador,cfg) in enumerate(CAZAS.items()):
+        x=(i%4-1.5)*16;y=32-(i//4)*11.3
+        plano('Tarjeta_Caza',x,y-.6,15.4,10.7,marco)
+        colocar(cfg['archivo'],x,y,.88,cfg)
+        texto(cfg['nombre'],x-6.8,y-4.9,.58,tinta)
+        texto(f'{i+1:02d}',x-6.8,y+3.9,.36,oro)
+    texto('FACCIÓN OBSIDIANA  /  DRONES DE COMBATE',-31,-10.2,.60,rojo)
+    for archivo,nombre,x in [('Enemigo_Ligero','Centinela',-24),('Enemigo_Ataque','Verdugo',-3),('Enemigo_Pesado','Ariete',19)]:
+        plano('Tarjeta_Dron',x,-17.8,20.4,11.2,marco);colocar(archivo,x,-17.5,.82)
+        texto(nombre,x-9.2,-22.1,.58,tinta)
+    texto('CAPITALES ENEMIGOS  /  TRES ARQUITECTURAS DE JEFE',-31,-25.6,.60,rojo)
+    for archivo,nombre,x,escala in [('Jefe_Interceptor','Interceptor capital',-24,.62),('Valkiria_Boss','Fortaleza aérea',-3,.56),('Jefe_Orbital','Acorazado orbital',19,.53)]:
+        plano('Tarjeta_Capital',x,-35.3,20.4,15.5,marco);colocar(archivo,x,-34,.62 if archivo=='Jefe_Interceptor' else escala)
+        texto(nombre,x-9.2,-41.5,.56,tinta)
+    texto('Modelos del juego  ·  Materiales PBR  ·  Pintura personalizable en la flota del jugador',-31,-45.2,.46,tinta)
+    mundo=bpy.data.worlds.new('Estudio');mundo.use_nodes=True
+    mundo.node_tree.nodes['Background'].inputs['Color'].default_value=(.10,.14,.20,1);mundo.node_tree.nodes['Background'].inputs['Strength'].default_value=.35;escena.world=mundo
+    for pos,energia,color in [((-20,28,32),21000,(1,.88,.72)),((24,0,28),18000,(.65,.82,1)),((0,-30,30),21000,(.8,.9,1))]:
+        l=bpy.data.lights.new('Softbox','AREA');l.energy=energia;l.size=30;l.color=color
         o=bpy.data.objects.new('Softbox',l);escena.collection.objects.link(o);o.location=pos;o.rotation_euler=(-o.location).to_track_quat('-Z','Y').to_euler()
     c=bpy.data.cameras.new('Camara_Flota');o=bpy.data.objects.new('Camara_Flota',c);escena.collection.objects.link(o)
-    o.location=(0,-6,70);o.rotation_euler=(Vector((0,0,0))-o.location).to_track_quat('-Z','Y').to_euler();c.type='ORTHO';c.ortho_scale=55;escena.camera=o
+    o.location=(0,-8,100);o.rotation_euler=(Vector((0,-1.5,0))-o.location).to_track_quat('-Z','Y').to_euler();c.type='ORTHO';c.ortho_scale=100;escena.camera=o
     escena.render.engine='CYCLES';escena.cycles.samples=muestras;escena.cycles.use_denoising=False;escena.cycles.device='CPU'
-    escena.render.threads_mode='FIXED';escena.render.threads=4;escena.render.resolution_x=2048;escena.render.resolution_y=2160;escena.render.resolution_percentage=100
+    escena.render.threads_mode='FIXED';escena.render.threads=4
+    escena.render.resolution_x=2048;escena.render.resolution_y=2560;escena.render.resolution_percentage=100
     escena.render.image_settings.file_format='PNG';escena.render.image_settings.color_mode='RGB';escena.view_settings.view_transform='AgX'
     os.makedirs(os.path.dirname(os.path.abspath(destino)),exist_ok=True);escena.render.filepath=os.path.abspath(destino)
     bpy.ops.render.render(write_still=True);print('FLOTA_EXPORTADA',destino,flush=True)
