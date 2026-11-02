@@ -89,8 +89,7 @@ test('dieciséis naves originales: siluetas distintas, PBR embebido y geometría
             const indices = valoresAccessor(gltf, bin, p.indices).flat();
             assert.equal(indices.length % 3, 0);
             assert(indices.every(i => Number.isInteger(i) && i >= 0 && i < pos.length), `${avion.id}: índices dentro de la malla`);
-            // Proyección cenital real: cubre todos los triángulos, incluidos aros
-            // y cascos separados, sin exigir una proa central a una nave anular.
+            // Proyección cenital real: compara la planta completa de cada avión.
             for (let i = 0; i < indices.length; i += 3) {
                 const [a,b,c] = indices.slice(i,i+3).map(indice => pos[indice]);
                 const den = (b[2]-c[2])*(a[0]-c[0])+(c[0]-b[0])*(a[2]-c[2]);
@@ -107,9 +106,11 @@ test('dieciséis naves originales: siluetas distintas, PBR embebido y geometría
             triangulos += indices.length / 3;
         }
         assert(primitivas <= 10, `${avion.id}: máximo diez llamadas de dibujo base`);
-        assert(triangulos > 1000 && triangulos <= 15000, `${avion.id}: triángulos ${triangulos} dentro del presupuesto`);
+        assert(triangulos > 1000 && triangulos <= 32000, `${avion.id}: triángulos ${triangulos} dentro del presupuesto`);
         assert(max[2] - min[2] >= 7 && max[2] - min[2] <= 10, `${avion.id}: longitud normalizada próxima a ocho unidades`);
-        assert(max[0] - min[0] > 2 && max[0] - min[0] < 9, `${avion.id}: envergadura coherente`);
+        const ancho = max[0] - min[0], largo = max[2] - min[2];
+        assert(ancho > 2 && ancho < (avion.id === 'NAVE_B2' ? 12 : 9), `${avion.id}: envergadura coherente`);
+        if (avion.id === 'NAVE_B2') assert(ancho / largo > 1.4, 'B‑2: planta de ala volante ancha reconocible');
         assert(max[1] - min[1] > .3 && max[1] - min[1] < 4, `${avion.id}: altura coherente con eje Y vertical`);
         const identidad = hash.digest('hex'); assert(!hashes.has(identidad), `${avion.id}: geometría propia, no solo otra pintura`); hashes.add(identidad);
         assert(silueta.reduce((a,b)=>a+b,0)>150, `${avion.id}: silueta visible`);

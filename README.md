@@ -3,7 +3,7 @@
 
   <h1>Cóndor Táctico 3D</h1>
   <p><strong>Del Lago Titicaca a la Trinchera Apu-Supay.</strong><br>Combate aéreo, identidad andina y una flota que evoluciona contigo.</p>
-  <p>Versión 5.3.8 · Windows · Campaña · Multijugador UDP · Cuentas locales SQLite</p>
+  <p>Versión 5.3.9 · Windows · Campaña · Multijugador UDP · Cuentas locales SQLite</p>
   <p>
     <a href="#primer-despegue">Primer despegue</a> ·
     <a href="#modos-de-juego">Modos de juego</a> ·
@@ -136,25 +136,25 @@ Los precios se expresan en monedas del juego. La fuente de los importes cobrados
 | **Cóndor Áureo** | Inicial | Flecha compuesta, canards y doble deriva; equilibrio y resistencia. |
 | **Prisma NX** | Inicial | Delta compacta monomotor; giro ágil y cadencia alta. |
 | **Espectro V** | 450 | Ala lambda y toberas vectoriales; velocidad. |
-| **Eclipse** | 600 | Ala volante de gran envergadura; triple láser y escudo. |
+| **Eclipse B‑2** | 600 | Ala volante continua de cuatro conductos; triple láser y escudo. |
 | **Saeta** | 350 | Flecha invertida y canards; tonel rápido y poco blindaje. |
 | **Ofidio** | 700 | Delta doble y monoderiva; carga del superpoder un 40 % más rápida. |
 | **Bastión** | 850 | Caza pesado de hombros anchos; triple cañón pesado. |
 | **Serafín** | 1.500 | Delta recortada, canards y cola en V; escudo regenerativo. |
-| **Martillo** | 900 | Alas de geometría variable; reserva de casco. |
+| **Martillo** | 900 | Góndolas separadas, alas trapezoidales y derivas altas; reserva de casco. |
 | **Aguijón** | 550 | Morro largo y planos de intercepción; giro ágil y recuperación rápida. |
-| **Manta** | 750 | Ala ondulada de gran envergadura; resistencia y control. |
-| **Quimera** | 1.050 | Canards, ala principal y estabilizadores; agilidad y cadencia. |
+| **Manta** | 750 | Célula naval integrada y colas inclinadas; resistencia y control. |
+| **Quimera** | 1.050 | Delta amplia, canards y deriva alta; agilidad y cadencia. |
 | **Tempestad** | 1.150 | Delta ojival y motores espaciados; aceleración e intercepción. |
 | **Libélula** | 650 | Caza ligero de canards largos; respuesta inmediata y tonel corto. |
 | **Némesis** | 1.300 | Flecha avanzada, chines y doble deriva; maniobrabilidad. |
-| **Leviatán** | 1.400 | Interceptor largo de puntas plegables; velocidad y escudo. |
+| **Leviatán** | 1.400 | Interceptor largo con canards altos y quillas ventrales; velocidad y escudo. |
 
-Los diseños toman de la aviación moderna sus proporciones y funciones: alas perfiladas, controles, admisiones y propulsión. Cada configuración es original y pertenece al universo del juego. Los IDs anteriores se conservan: las compras, mejoras, maestrías y equipos guardados siguen asociados a la misma plaza de la flota.
+Cada avión tiene una célula modelada para su identidad: el ala continua del Eclipse B‑2, las góndolas separadas del Martillo, la flecha invertida del Saeta y los hombros curvos del Cóndor Áureo. Once diseños reinterpretan aviones conocidos —B‑2, F‑22, F‑35, F‑15EX, F‑16, F/A‑18, Rafale, Eurofighter, Gripen, Su‑57 y J‑20— dentro del universo futurista del juego. La galería indica la inspiración; los perfiles de vuelo son arcade. Los IDs anteriores se conservan: las compras, mejoras, maestrías y equipos guardados siguen asociados a la misma plaza de la flota.
 
 El color elegido pinta el casco y sus bandas amplias; los paneles de grafito, el metal y las cabinas conservan su material. Los mapas PBR neutros mantienen las juntas y la rugosidad al cambiar de pintura. Las pruebas comparan las siluetas de los 120 pares de aeronaves y verifican el cambio visible de color en WebGL.
 
-**Explorar flota 360°** abre una galería desde el menú o desde las tarjetas de tienda, hangar y entrenamiento. Permite ver también aviones bloqueados, rotar horizontal y verticalmente, acercar, alejar y restablecer la vista; al salir se recupera el avión equipado. La vista previa conserva tu equipo hasta que pulses una acción explícita: equipar, aplicar pintura o comprar. Las pinturas se prueban directamente sobre el modelo. Arrastra para girar y utiliza la rueda para acercarte; cambiar de pintura conserva el encuadre.
+**Explorar flota 360°** abre una galería desde el menú o desde las tarjetas de tienda, hangar y entrenamiento. Permite ver también aviones bloqueados, rotar horizontal y verticalmente, acercar, alejar y restablecer la vista; el encuadre se adapta al tamaño del avión y el zoom desplaza realmente la cámara. Al salir se recupera el avión equipado. La vista previa conserva tu equipo hasta que pulses una acción explícita: equipar, aplicar pintura o comprar. Las pinturas se prueban directamente sobre el modelo. Arrastra para girar y utiliza la rueda para acercarte; cambiar de pintura conserva el encuadre.
 
 El hangar permite elegir aeronave y pintura. Las mejoras de blindaje, escudo, motor y cañón pertenecen a cada avión; la mejora de economía pertenece al piloto.
 
@@ -350,6 +350,7 @@ Los recursos necesarios para ejecutar el juego ya están incluidos. Se conservan
 
 | Versión | Hito conservado en el historial |
 | :--- | :--- |
+| **5.3.9** | Remodela los dieciséis aviones con células propias, destaca el ala volante Eclipse B‑2, renueva materiales y retratos y ajusta el encuadre y zoom del hangar. |
 | **5.3.8** | Cazas futuristas aeronáuticos, facción enemiga coherente, tres capitales de gran escala y diez encuentros con ataques anticipados y contraataques. |
 | **5.3.7** | Rediseña las dieciséis naves con siluetas de ciencia ficción, pintura de casco, menú simplificado y tutorial opcional según sesión. |
 | **5.3.6** | Dieciséis aeronaves, diez cazas reales con modelos PBR propios, retratos de estudio y galería 360° sin cambiar el equipamiento. |

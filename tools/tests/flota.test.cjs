@@ -36,11 +36,13 @@ test('dieciséis naves originales con identidad, GLB y retrato propios', () => {
     for (const a of reales) {
         assert.match(a.modelo, /\.glb$/); assert.match(a.retrato, /\.webp$/);
         assert.equal(w.auditFlota.rutas[a.id], a.modelo);
-        assert.equal(w.auditFlota.escalas[a.id], .70);
+        assert.equal(w.auditFlota.escalas[a.id], a.id === 'NAVE_B2' ? .62 : .70);
         assert.equal(a.real, false); assert.equal(a.pais, 'Universo Cóndor');
         assert(a.rol && a.generacion.startsWith('SF') && a.rasgo);
         assert(a.id.length <= 24, 'identidad cabe íntegra en el protocolo de juego');
     }
+    assert.equal(f.obtener('NAVE_B2').inspiracion, 'B‑2 Spirit');
+    assert.equal(f.aviones.filter(a => a.inspiracion).length, 11);
 });
 test('campaña y arena reconocen toda la flota y normalizan vida sin mejoras de pago', () => {
     const w = preparar();

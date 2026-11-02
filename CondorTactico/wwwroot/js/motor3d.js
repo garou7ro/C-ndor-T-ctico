@@ -17,6 +17,7 @@ window.Motor3D = (function () {
     // Grupo del Hangar 3D (Menú Principal / Tienda / Inventario)
     let grupoHangar = null;
     let naveHangarMesh = null;
+    let radioEncuadreHangar = 3.8;
     let anilloHangar1 = null;
     let anilloHangar2 = null;
     let anguloCamaraHangar = 0;
@@ -1971,6 +1972,11 @@ window.Motor3D = (function () {
         // Galería de materiales: el escudo jugable no debe teñir el fuselaje ni la cabina.
         naveHangarMesh.traverse(n => { if (n.name === 'burbujaEscudo') n.visible = false; });
         naveHangarMesh.scale.setScalar(1.08);
+        const original = cacheModelosGLTF[modeloId];
+        if (original) {
+            const dimensiones = new THREE.Box3().setFromObject(original).getSize(new THREE.Vector3());
+            radioEncuadreHangar = dimensiones.length() * .5 * (ESCALAS_MODELOS_GLB[modeloId] || .70) * 1.08;
+        } else radioEncuadreHangar = 3.8;
         naveHangarMesh.position.set(.05, .35, 0);
         naveHangarMesh.rotation.y = Math.PI * .78;
         grupoHangar.add(naveHangarMesh);
@@ -2044,6 +2050,8 @@ window.Motor3D = (function () {
             luzSol.color.setHex(0xfff6e8);
             luzSol.intensity = 1.35;
             luzSol.position.set(18, 36, 22);
+            luzSol.target.position.set(0, 0, 0);
+            configurarSombrasAeronaves(true);
         }
         if (luzRellenoAeronaves) {
             luzRellenoAeronaves.intensity = 0.60;
@@ -2057,6 +2065,18 @@ window.Motor3D = (function () {
     const POSICIONES_SECTORES = [0, -160, -320, -480, -640];
     const cacheEscenarios = {};
     let escenarioActivo = null;
+
+    function configurarSombrasAeronaves(enHangar) {
+        if (!luzSol) return;
+        // La inspección concentra los texeles sobre la plataforma. El frente de
+        // combate recupera su cobertura completa al salir del hangar.
+        const c = luzSol.shadow.camera;
+        c.left = enHangar ? -9 : -34; c.right = -c.left;
+        c.top = enHangar ? 9 : 46; c.bottom = -c.top;
+        luzSol.shadow.bias = enHangar ? -.0003 : -.0006;
+        luzSol.shadow.normalBias = enHangar ? .015 : .04;
+        c.updateProjectionMatrix();
+    }
 
     // Los escenarios se construyen una vez y se reutilizan: repetir un nivel no vuelve a generar nada
     function obtenerEscenario(nivel) {
@@ -2094,6 +2114,7 @@ window.Motor3D = (function () {
 
         // La sombra del avión cae por delante y a un lado (siempre legible); el objetivo sigue la zona de juego
         luzSol.target.position.set(0, 0, -16);
+        configurarSombrasAeronaves(false);
         if (!luzSol.target.parent) scene.add(luzSol.target);
         if (luzRellenoAeronaves) {
             luzRellenoAeronaves.intensity = 0.55;
@@ -4439,11 +4460,15 @@ window.Motor3D = (function () {
         // Vista de estudio 3/4 superior-frontal centrada entre los paneles de interfaz
         if (vistaHangar.manual) elapsed = 0;
         const anguloShowcase = Math.sin(elapsed * 0.38) * 0.22 + 0.08;
-        const distanciaVista = 8.4 + vistaHangar.zoom;
+        // El ala del bombardero y las colas altas caben al restablecer la vista.
+        // El zoom desplaza toda la cámara, incluso cuando la órbita está quieta.
+        const inspeccion = !!previsualizacionHangar;
+        const distanciaBase = inspeccion ? Math.max(9.0, radioEncuadreHangar * 2.35) : Math.max(10.75, radioEncuadreHangar * 2.7);
+        const distanciaVista = distanciaBase + vistaHangar.zoom;
         camera.position.set(
             Math.sin(anguloShowcase) * distanciaVista + 0.15,
-            3.40 + Math.sin(elapsed * 0.70) * 0.10,
-            Math.cos(anguloShowcase) * 9.8 + 0.95
+            .5 + distanciaVista * (inspeccion ? .68 : 2.90 / 10.75) + Math.sin(elapsed * 0.70) * 0.10,
+            Math.cos(anguloShowcase) * distanciaVista
         );
         camera.lookAt(0.05, 0.5, 0.0);
 

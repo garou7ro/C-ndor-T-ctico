@@ -6,21 +6,21 @@ window.FlotaCondor = (function () {
     // Identidades de ciencia ficción. Los ID históricos se conservan para el progreso.
     const modelos = [
         ['NAVE_CONDOR_X','Cóndor Áureo','Caza multirrol de flecha compuesta','SF · Multirrol','Equilibrio y resistencia','Condor_X.glb'],
-        ['NAVE_F35','Prisma NX','Caza compacto de ala delta','SF · Interceptor','Respuesta ágil y cadencia sostenida','F35_Lightning_II.glb'],
+        ['NAVE_F35','Prisma NX','Caza compacto de motor único','SF · Interceptor','Respuesta ágil y cadencia sostenida','F35_Lightning_II.glb'],
         ['NAVE_F22','Espectro V','Caza furtivo de ala lambda','SF · Superioridad','Velocidad punta y estabilidad','F22_Raptor.glb'],
-        ['NAVE_B2','Eclipse','Ala volante de gran envergadura','SF · Bombardero','Triple láser y escudo reforzado','B2_Spirit.glb'],
+        ['NAVE_B2','Eclipse B‑2','Ala volante de gran envergadura','SF · Bombardero','Triple láser y escudo reforzado','B2_Spirit.glb'],
         ['NAVE_HALCON','Saeta','Interceptor de flecha invertida','SF · Ligero','Tonel rápido y bajo blindaje','Saeta.glb'],
         ['NAVE_VIBORA','Ofidio','Caza de ataque de doble delta','SF · Asalto','Recarga acelerada de superpoder','Ofidio.glb'],
         ['NAVE_TITAN','Bastión','Caza pesado de alas trapezoidales','SF · Acorazado','Blindaje y triple cañón pesado','Bastion.glb'],
-        ['NAVE_VALKIRIA','Serafín','Escolta de delta recortada y canards','SF · Escolta','Escudo regenerativo','Serafin.glb'],
-        ['NAVE_F15EX','Martillo','Caza pesado de geometría variable','SF · Pesado','Reserva de casco y ataque sostenido','F15EX_Eagle_II.glb'],
+        ['NAVE_VALKIRIA','Serafín','Escolta de delta recortada y cola en V','SF · Escolta','Escudo regenerativo','Serafin.glb'],
+        ['NAVE_F15EX','Martillo','Caza pesado de doble propulsión','SF · Pesado','Reserva de casco y ataque sostenido','F15EX_Eagle_II.glb'],
         ['NAVE_F16V','Aguijón','Interceptor de alas cortas en flecha','SF · Interceptor','Giro ágil y recuperación rápida','F16V_Viper.glb'],
-        ['NAVE_FA18E','Manta','Caza de ala integrada ancha','SF · Defensor','Resistencia y control a baja velocidad','FA18E_Super_Hornet.glb'],
-        ['NAVE_RAFALE','Quimera','Caza polivalente de tres superficies','SF · Polivalente','Agilidad y cadencia equilibradas','Rafale_C.glb'],
+        ['NAVE_FA18E','Manta','Caza naval de hombros integrados','SF · Defensor','Resistencia y control a baja velocidad','FA18E_Super_Hornet.glb'],
+        ['NAVE_RAFALE','Quimera','Caza polivalente de delta y canards','SF · Polivalente','Agilidad y cadencia equilibradas','Rafale_C.glb'],
         ['NAVE_TYPHOON','Tempestad','Interceptor de delta ojival','SF · Interceptor','Aceleración y velocidad de intercepción','Eurofighter_Typhoon.glb'],
         ['NAVE_GRIPEN_E','Libélula','Caza ligero de canards largos','SF · Ligero','Respuesta inmediata y tonel corto','Gripen_E.glb'],
         ['NAVE_SU57','Némesis','Caza de flecha avanzada y doble deriva','SF · Superioridad','Maniobrabilidad con casco reforzado','Su57_Felon.glb'],
-        ['NAVE_J20','Leviatán','Interceptor pesado de puntas plegables','SF · Largo alcance','Velocidad y escudo; giro más amplio','J20_Mighty_Dragon.glb']
+        ['NAVE_J20','Leviatán','Interceptor pesado de canards altos','SF · Largo alcance','Velocidad y escudo; giro más amplio','J20_Mighty_Dragon.glb']
     ];
     const retratos = {
         NAVE_CONDOR_X:'assets/flota/NAVE_CONDOR_X.webp', NAVE_F35:'assets/flota/NAVE_F35.webp', NAVE_F22:'assets/flota/NAVE_F22.webp',
@@ -29,9 +29,16 @@ window.FlotaCondor = (function () {
         NAVE_F16V:'assets/flota/NAVE_F16V.webp', NAVE_FA18E:'assets/flota/NAVE_FA18E.webp', NAVE_RAFALE:'assets/flota/NAVE_RAFALE.webp',
         NAVE_TYPHOON:'assets/flota/NAVE_TYPHOON.webp', NAVE_GRIPEN_E:'assets/flota/NAVE_GRIPEN_E.webp', NAVE_SU57:'assets/flota/NAVE_SU57.webp', NAVE_J20:'assets/flota/NAVE_J20.webp'
     };
+    // Referencias de diseño, independientes de los perfiles arcade del juego.
+    const inspiraciones = Object.freeze({
+        NAVE_F35:'F‑35 Lightning II', NAVE_F22:'F‑22 Raptor', NAVE_B2:'B‑2 Spirit',
+        NAVE_F15EX:'F‑15EX Eagle II', NAVE_F16V:'F‑16 Viper', NAVE_FA18E:'F/A‑18 Super Hornet',
+        NAVE_RAFALE:'Rafale', NAVE_TYPHOON:'Eurofighter Typhoon', NAVE_GRIPEN_E:'Gripen E',
+        NAVE_SU57:'Su‑57', NAVE_J20:'J‑20'
+    });
     const aviones = Object.freeze(modelos.map(([id,nombre,rol,generacion,rasgo,modelo]) => Object.freeze({
         id,nombre,pais:'Universo Cóndor',rol,generacion,real:false,rasgo,caza:true,
-        retrato:retratos[id],modelo:`assets/modelos/${modelo}`
+        inspiracion:inspiraciones[id] || null,retrato:retratos[id],modelo:`assets/modelos/${modelo}`
     })));
     const bonos = {
         NAVE_CONDOR_X:[20,0], NAVE_F35:[0,0], NAVE_F22:[12,15], NAVE_B2:[0,25],
@@ -76,7 +83,7 @@ window.FlotaCondor = (function () {
         NAVE_J20:{crucero:113,max:182,min:58,giro:1.10,cabeceo:1.28,alabeo:2.6,cadencia:.16,laseres:2,cdTonel:2.1}
     };
     const rutas = {}, escalas = {};
-    aviones.forEach(a => { if(a.modelo) { rutas[a.id]=a.modelo; escalas[a.id]=.70; } });
+    aviones.forEach(a => { if(a.modelo) { rutas[a.id]=a.modelo; escalas[a.id]=a.id==='NAVE_B2' ? .62 : .70; } });
     const congelarTabla = tabla => { Object.values(tabla).forEach(Object.freeze); return Object.freeze(tabla); };
     return Object.freeze({ aviones,ids:Object.freeze(aviones.map(a=>a.id)),lista:()=>aviones.slice(),obtener:id=>aviones.find(a=>a.id===id)||null,
         bonos:congelarTabla(bonos),perfilesClasicos:congelarTabla(perfilesClasicos),perfilesArena:congelarTabla(perfilesArena),

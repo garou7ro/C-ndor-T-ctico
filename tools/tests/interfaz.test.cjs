@@ -217,7 +217,7 @@ test('galería muestra un avión no comprado y restaura hangar sin guardar ni ca
     r.ui.abrirGaleriaFlota('NAVE_J20');
     assert.equal(r.vistaPrevia(), 'NAVE_J20');
     assert.match(r.elementos.get('galeria-disponibilidad').textContent, /1.400|1400|1,400/);
-    assert.match(r.elementos.get('galeria-ficha').textContent, /Interceptor pesado de puntas plegables/);
+    assert.equal(r.elementos.get('galeria-ficha').textContent, 'Reinterpretación futurista del J‑20');
     r.ui.cerrarGaleriaFlota();
     assert.equal(r.restauraciones(), 1);
     assert.equal(JSON.stringify(r.a.estado()), original);

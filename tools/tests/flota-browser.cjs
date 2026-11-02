@@ -15,7 +15,7 @@ test('flota original: render de dieciséis naves, galería y vuelos de prueba si
             if (!ruta.startsWith(raiz + path.sep)) { res.writeHead(403).end(); return; }
             let body = await fs.readFile(ruta);
             if (ruta.endsWith(path.join('js', 'motor3d.js'))) body = body.toString().replace('return {\n        inicializar,', `return {
-                _flotaPrueba: { cache:()=>cacheModelosGLTF, renderer:()=>renderer, hangar:()=>naveHangarMesh,
+                _flotaPrueba: { cache:()=>cacheModelosGLTF, renderer:()=>renderer, hangar:()=>naveHangarMesh, camera:()=>camera,
                     jugador:()=>jugador, opciones:()=>opcionesPartida, vista:()=>({...vistaHangar}), estado:()=>estadoJuego,
                     pintura:()=>{renderer.setRenderTarget(null);renderer.render(scene,camera);
                         const gl=renderer.getContext(),size=renderer.getDrawingBufferSize(new THREE.Vector2()),pixels=new Uint8Array(size.x*size.y*4);
@@ -73,12 +73,54 @@ test('flota original: render de dieciséis naves, galería y vuelos de prueba si
             }
             await page.evaluate(()=>Motor3D.restaurarAvionHangar());assert.deepEqual(await progreso(),base);
         });
+        await t.test('inspección sin controles sobre las alas y zoom real en dos resoluciones',async()=>{
+            for(const viewport of [{width:1024,height:576},{width:1920,height:1080}]){
+                await page.setViewportSize(viewport);
+                for(const id of ['NAVE_B2','NAVE_F22','NAVE_F35','NAVE_J20']){
+                    await page.evaluate(id=>{InterfazJuego.abrirGaleriaFlota(id);Motor3D.reiniciarVistaHangar();},id);
+                    await cuadros(2);
+                    const proyeccion=await page.evaluate(()=>{
+                        const camera=Motor3D._flotaPrueba.camera(),root=Motor3D._flotaPrueba.hangar(),puntos=[];
+                        root.updateMatrixWorld(true);camera.updateMatrixWorld(true);
+                        root.traverse(n=>{
+                            const materiales=Array.isArray(n.material)?n.material:[n.material];
+                            if(!n.isMesh||!materiales.some(m=>/^(Casco_|Panel_|Metal_|Canopy_|Trim_|Emision_|Luz_)/.test(m?.name||'')))return;
+                            for(let ancestro=n;ancestro;ancestro=ancestro.parent)if(!ancestro.visible)return;
+                            n.geometry.computeBoundingBox();const b=n.geometry.boundingBox;
+                            for(const x of [b.min.x,b.max.x])for(const y of [b.min.y,b.max.y])for(const z of [b.min.z,b.max.z]){
+                                const p=new THREE.Vector3(x,y,z).applyMatrix4(n.matrixWorld).project(camera);puntos.push([p.x,p.y,p.z]);
+                            }
+                        });
+                        const xs=puntos.map(p=>(p[0]+1)*innerWidth/2),ys=puntos.map(p=>(1-p[1])*innerHeight/2);
+                        const avion={left:Math.min(...xs),right:Math.max(...xs),top:Math.min(...ys),bottom:Math.max(...ys)};
+                        const solapados=[...document.querySelectorAll('.galeria-selector button')].filter(b=>{
+                            const r=b.getBoundingClientRect();return r.left<avion.right&&r.right>avion.left&&r.top<avion.bottom&&r.bottom>avion.top;
+                        }).map(b=>b.id);
+                        return{puntos,solapados,distancia:camera.position.distanceTo(new THREE.Vector3(.05,.5,0))};
+                    });
+                    assert(proyeccion.puntos.length>0,id+': geometría real proyectada');
+                    assert(proyeccion.puntos.every(p=>p.every(Number.isFinite)&&Math.abs(p[0])<1&&Math.abs(p[1])<1&&p[2]>-1&&p[2]<1),`${id} completo a ${viewport.width} × ${viewport.height}`);
+                    assert.deepEqual(proyeccion.solapados,[],`${id}: navegación fuera del avión`);
+                    await page.evaluate(()=>Motor3D.zoomHangar(-1));await cuadros(2);
+                    const cerca=await page.evaluate(()=>Motor3D._flotaPrueba.camera().position.distanceTo(new THREE.Vector3(.05,.5,0)));
+                    assert(cerca<proyeccion.distancia-.5,'acercar reduce la distancia real de la cámara');
+                    await page.evaluate(()=>Motor3D.zoomHangar(1));await cuadros(2);
+                    const vuelta=await page.evaluate(()=>Motor3D._flotaPrueba.camera().position.distanceTo(new THREE.Vector3(.05,.5,0)));
+                    assert(Math.abs(vuelta-proyeccion.distancia)<.05,'alejar restaura la distancia de inspección');
+                    await page.locator('#galeria-volver').click();
+                }
+            }
+            await page.setViewportSize({width:1024,height:576});
+            await page.evaluate(()=>Motor3D.restaurarAvionHangar());assert.deepEqual(await progreso(),base);
+        });
         await t.test('galería antes de comprar, orbit y zoom no equipan la selección',async()=>{
             await page.evaluate(()=>InterfazJuego.abrirModal('tienda','Aeronave'));
-            for(const id of nuevos){
+            for(const id of ids){
                 await page.evaluate(id=>InterfazJuego.abrirGaleriaFlota(id,'tienda'),id);await cuadros(1);
                 assert.equal(await page.locator('#galeria-flota').isVisible(),true);
                 assert.equal(await page.locator('#galeria-indice').textContent(),`${ids.indexOf(id)+1} / 16`);
+                const ficha=await page.evaluate(id=>FlotaCondor.obtener(id),id);
+                assert.equal(await page.locator('#galeria-ficha').textContent(),ficha.inspiracion ? `Reinterpretación futurista del ${ficha.inspiracion}` : ficha.rol);
                 assert.equal(await page.evaluate(()=>Motor3D.obtenerAvionLocal().nave),base.nave);
                 assert.deepEqual(await progreso(),base);
             }

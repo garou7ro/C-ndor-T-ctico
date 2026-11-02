@@ -30,7 +30,7 @@ namespace CondorTactico.Datos
             new("NAVE_CONDOR_X", CategoriaArticulo.Aeronave, 0, Nombre: "Cóndor Áureo"),
             new("NAVE_F35", CategoriaArticulo.Aeronave, 0, Nombre: "Prisma NX"),
             new("NAVE_F22", CategoriaArticulo.Aeronave, 450, Nombre: "Espectro V"),
-            new("NAVE_B2", CategoriaArticulo.Aeronave, 600, Nombre: "Eclipse"),
+            new("NAVE_B2", CategoriaArticulo.Aeronave, 600, Nombre: "Eclipse B‑2"),
             // Identidades de ciencia ficción: los ID históricos preservan el progreso.
             new("NAVE_HALCON", CategoriaArticulo.Aeronave, 350, Nombre: "Saeta"),
             new("NAVE_VIBORA", CategoriaArticulo.Aeronave, 700, Nombre: "Ofidio"),

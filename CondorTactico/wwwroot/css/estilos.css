@@ -1821,7 +1821,7 @@ summary:focus-visible { outline: 2px solid var(--acento); outline-offset: 4px; }
 .equipo-herramientas { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; margin-bottom: 1rem; }
 .equipo-herramientas > span { margin-right: auto; color: var(--texto-2); }
 #galeria-flota { gap: 1rem; }
-.galeria-selector { position: absolute; left: 3vw; right: calc(20rem + 5vw); top: 48%; margin: 0; pointer-events: none; }
+.galeria-selector { position: absolute; left: 3vw; right: auto; top: clamp(8.8rem, 20vh, 12rem); margin: 0; gap: .75rem; justify-content: flex-start; pointer-events: none; }
 .galeria-selector > span { background: #06131be6; }
 .galeria-personalizar { position: absolute; top: 24%; right: 3vw; width: 18rem; padding: 1rem; border: 1px solid var(--borde-2); background: #081820ec; border-radius: 5px; pointer-events: auto; display: grid; gap: .8rem; }
 .pinturas-cabecera { display: grid; gap: .15rem; }
@@ -1859,7 +1859,7 @@ summary:focus-visible { outline: 2px solid var(--acento); outline-offset: 4px; }
 }
 @media (max-width: 760px) {
     .galeria-personalizar { width: 15rem; top: 25%; }
-    .galeria-selector { right: calc(16rem + 5vw); }
+    .galeria-selector { right: auto; }
     .galeria-selector .boton { padding: 0 .55rem; font-size: .8rem; }
     .galeria-acciones .boton { min-height: 2.2rem; }
     .galeria-camara { display: none; }

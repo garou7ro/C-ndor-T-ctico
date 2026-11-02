@@ -14,7 +14,7 @@ window.InterfazJuego = (function () {
         { id: 'NAVE_CONDOR_X', nombre: 'Cóndor Áureo', categoria: 'Aeronave', precio: 0, color: 0x00dcff, desc: 'El avión insignia: equilibrado, resistente y con doble cañón.' },
         { id: 'NAVE_F35', nombre: 'Prisma NX', categoria: 'Aeronave', precio: 0, color: 0x00e5ff, desc: 'Caza compacto de ala delta: manejo ágil y cadencia sostenida.' },
         { id: 'NAVE_F22', nombre: 'Espectro V', categoria: 'Aeronave', precio: 450, color: 0x90caf9, desc: 'Caza furtivo de ala lambda: velocidad y estabilidad.' },
-        { id: 'NAVE_B2', nombre: 'Eclipse', categoria: 'Aeronave', precio: 600, color: 0x00e676, desc: 'Ala volante pesada con triple láser y escudo reforzado.' },
+        { id: 'NAVE_B2', nombre: 'Eclipse B‑2', categoria: 'Aeronave', precio: 600, color: 0x00e676, desc: 'Ala volante pesada con triple láser y escudo reforzado.' },
         // v5.3
         { id: 'NAVE_HALCON', nombre: 'Saeta', categoria: 'Aeronave', precio: 350, color: 0xffd54f, desc: 'El más rápido de todos. Su tonel se recarga en menos de un segundo, pero aguanta poco.' },
         { id: 'NAVE_VIBORA', nombre: 'Ofidio', categoria: 'Aeronave', precio: 700, color: 0xff3d57, desc: 'Caza de ataque: su medidor de superpoder se llena un 40 % más rápido.' },
@@ -265,7 +265,7 @@ window.InterfazJuego = (function () {
         document.documentElement.classList.add('galeria-activa');
         const f = datosAvionMundo(id), art = articulo(id);
         document.getElementById('galeria-nombre').textContent = f ? f.nombre : art.nombre;
-        document.getElementById('galeria-ficha').textContent = f ? f.rol : 'Diseño original de Cóndor Táctico';
+        document.getElementById('galeria-ficha').textContent = f ? (f.inspiracion ? `Reinterpretación futurista del ${f.inspiracion}` : f.rol) : 'Diseño original de Cóndor Táctico';
         document.getElementById('galeria-descripcion').textContent = art.desc;
         document.getElementById('galeria-disponibilidad').textContent = estado.comprados.includes(id) ? 'En tu hangar' : `Disponible en la tienda · ${formatoNumero(art.precio)} monedas`;
         document.getElementById('galeria-indice').textContent = `${IDS_AVIONES.indexOf(id) + 1} / ${IDS_AVIONES.length}`;
