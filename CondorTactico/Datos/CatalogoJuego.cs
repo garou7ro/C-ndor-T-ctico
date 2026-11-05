@@ -11,7 +11,7 @@ using System.Linq;
 
 namespace CondorTactico.Datos
 {
-    public enum CategoriaArticulo { Aeronave, Apariencia, Mejora, Poder }
+    public enum CategoriaArticulo { Aeronave, Apariencia, Mejora, Poder, Esquema, Sticker }
 
     public sealed record ArticuloTienda(string Id, CategoriaArticulo Categoria, int Precio, int PrecioBase = 0, int NivelMaximo = 0, bool PorAvion = false, string? Nombre = null, int? Color = null, string? Descripcion = null, bool SoloRecompensa = false);
 
@@ -21,6 +21,8 @@ namespace CondorTactico.Datos
         public const string NaveInicial = "NAVE_CONDOR_X";
         public const string SkinInicial = "SKIN_ESTANDAR";
         public const string PoderInicial = "PODER_EMP";
+        public const string EsquemaInicial = "ESQUEMA_LISO";
+        public const string StickerInicial = "STICKER_NINGUNO";
 
         /// <summary>Las mejoras que no dependen del avión (economía del piloto) se guardan con esta clave.</summary>
         public const string ClavePiloto = "PILOTO";
@@ -51,6 +53,24 @@ namespace CondorTactico.Datos
             new("SKIN_CARMESI", CategoriaArticulo.Apariencia, 350),
             new("SKIN_ARTICO_ANDINO", CategoriaArticulo.Apariencia, 300),
             new("SKIN_FURTIVO_NOCTURNO", CategoriaArticulo.Apariencia, 400),
+            new("SKIN_GLACIAR", CategoriaArticulo.Apariencia, 180, Nombre: "Glaciar polar", Color: 0x94fcff),
+            new("SKIN_COBRE", CategoriaArticulo.Apariencia, 240, Nombre: "Cobre solar", Color: 0xc56c39),
+            new("SKIN_OCASO", CategoriaArticulo.Apariencia, 260, Nombre: "Ocaso andino", Color: 0xff764e),
+            new("SKIN_AMATISTA", CategoriaArticulo.Apariencia, 360, Nombre: "Amatista", Color: 0x9568f5),
+            new("SKIN_LAGUNA", CategoriaArticulo.Apariencia, 300, Nombre: "Laguna turquesa", Color: 0x23bbaa),
+            new("SKIN_OBSIDIANA", CategoriaArticulo.Apariencia, 320, Nombre: "Titanio nocturno", Color: 0x576579),
+
+            new("ESQUEMA_LISO", CategoriaArticulo.Esquema, 0, Nombre: "Pintura limpia"),
+            new("ESQUEMA_VECTOR", CategoriaArticulo.Esquema, 220, Nombre: "Vector"),
+            new("ESQUEMA_CAMUFLAJE", CategoriaArticulo.Esquema, 280, Nombre: "Quebrada"),
+            new("ESQUEMA_CIRCUITO", CategoriaArticulo.Esquema, 360, Nombre: "Circuito"),
+            new("ESQUEMA_AURORA", CategoriaArticulo.Esquema, 420, Nombre: "Aurora"),
+            new("STICKER_NINGUNO", CategoriaArticulo.Sticker, 0, Nombre: "Sin sticker"),
+            new("STICKER_CONDOR", CategoriaArticulo.Sticker, 180, Nombre: "Ala del Cóndor"),
+            new("STICKER_RAYO", CategoriaArticulo.Sticker, 160, Nombre: "Rayo"),
+            new("STICKER_INTI", CategoriaArticulo.Sticker, 220, Nombre: "Sol Inti"),
+            new("STICKER_ORBITA", CategoriaArticulo.Sticker, 240, Nombre: "Órbita"),
+            new("STICKER_GARRA", CategoriaArticulo.Sticker, 200, Nombre: "Garra"),
 
             // Mejoras del avión: cada avión tiene sus propios niveles
             new("MEJORA_BLINDAJE", CategoriaArticulo.Mejora, 0, 180, 5, PorAvion: true),
@@ -79,7 +99,7 @@ namespace CondorTactico.Datos
                     Descripcion: "Acabado cosmético obtenido al completar tres desafíos distintos con este avión.", SoloRecompensa: true))).ToList();
 
         /// <summary>Lo que todo piloto nuevo tiene desde el primer día.</summary>
-        public static readonly string[] InventarioInicial = { "NAVE_CONDOR_X", "NAVE_F35", "SKIN_ESTANDAR", "PODER_EMP" };
+        public static readonly string[] InventarioInicial = { "NAVE_CONDOR_X", "NAVE_F35", "SKIN_ESTANDAR", "PODER_EMP", EsquemaInicial, StickerInicial };
 
         public static ArticuloTienda? Buscar(string? id) =>
             string.IsNullOrEmpty(id) ? null : Articulos.FirstOrDefault(a => a.Id == id);

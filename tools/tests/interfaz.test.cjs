@@ -7,20 +7,22 @@ const { randomUUID } = require('node:crypto');
 
 // Ejecuta la interfaz completa; únicamente sustituye DOM, motor y transporte.
 function interfaz(nativo = false) {
-    const elementos = new Map(), mensajes = [];
+    const elementos = new Map(), mensajes = [], previsualizaciones = [], guardados = [], temporizadores = new Map();
+    let siguienteTemporizador = 0, ultimaRestauracion;
     const elemento = () => { const el = { classList: { contains: () => true, add() {}, remove() {}, toggle() {} }, style: { setProperty() {} }, dataset: {}, value: '', textContent: '', innerHTML: '', disabled: false, setAttribute() {}, appendChild() {}, insertAdjacentHTML() {}, focus() {}, querySelectorAll: () => [], querySelector: () => elemento() }; let html = ''; Object.defineProperty(el, 'innerHTML', { get: () => html, set: v => { html = v; el.escriturasHTML = (el.escriturasHTML || 0) + 1; } }); return el; };
-    const document = { documentElement: elemento(), createElement: elemento, getElementById: id => { if (!elementos.has(id)) elementos.set(id, elemento()); return elementos.get(id); }, querySelectorAll: () => [] };
+    const document = { documentElement: elemento(), createElement: elemento, getElementById: id => { if (!elementos.has(id)) elementos.set(id, elemento()); return elementos.get(id); }, querySelectorAll: () => [], querySelector: () => null };
     let volumen, inicio, vistaPrevia, restauraciones = 0;
     const eventos = new Map(), giros = [], zoom = [];
-    const window = { addEventListener(tipo, fn) { eventos.set(tipo, [...(eventos.get(tipo) || []), fn]); }, Motor3D: { previsualizarAvionHangar(id) { vistaPrevia = id; }, restaurarAvionHangar() { restauraciones++; }, rotarAvionHangar(...args) { giros.push(args); }, zoomHangar(delta) { zoom.push(delta); }, reiniciarVistaHangar() {}, actualizarNaveHangar3D() {}, configurarPreferencias: v => { volumen = v; }, iniciarPartida3D: c => { inicio = c; }, sonarEfecto() {} } };
+    const window = { addEventListener(tipo, fn) { eventos.set(tipo, [...(eventos.get(tipo) || []), fn]); }, Motor3D: { previsualizarAvionHangar(id, color, personalizacion) { vistaPrevia = id; previsualizaciones.push({ id, color, personalizacion: JSON.parse(JSON.stringify(personalizacion || {})) }); }, restaurarAvionHangar() { restauraciones++; }, rotarAvionHangar(...args) { giros.push(args); }, zoomHangar(delta) { zoom.push(delta); }, reiniciarVistaHangar() {}, actualizarNaveHangar3D(...args) { ultimaRestauracion = args; }, configurarPreferencias: v => { volumen = v; }, iniciarPartida3D: c => { inicio = c; }, sonarEfecto() {} } };
     if (nativo) window.chrome = { webview: { postMessage: s => mensajes.push(JSON.parse(s)), addEventListener() {} } };
-    const contexto = vm.createContext({ window, document, crypto: { randomUUID }, localStorage: { getItem: () => null, setItem() {} }, console, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {}, Date });
+    const contexto = vm.createContext({ window, document, crypto: { randomUUID }, localStorage: { getItem: () => null, setItem(k, v) { guardados.push(JSON.parse(v)); } }, console, setTimeout: fn => { const id = ++siguienteTemporizador; temporizadores.set(id, fn); return id; }, clearTimeout(id) { temporizadores.delete(id); }, setInterval: () => 0, clearInterval() {}, Date });
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../../CondorTactico/wwwroot/js/flota.js'), 'utf8'), contexto);
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../../CondorTactico/wwwroot/js/jefes.js'), 'utf8'), contexto);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../../CondorTactico/wwwroot/js/acabados.js'), 'utf8'), contexto);
     let fuente = fs.readFileSync(path.join(__dirname, '../../CondorTactico/wwwroot/js/interfaz.js'), 'utf8');
-    fuente = fuente.replace('    return {\n        empezarPrologo,', '    window.auditar = { estado: () => estado, sala: () => salaMultijugador, sesion, procesarPaquetesLobby, crearSala, jugadorLocalSala, comprarItem, articulo, refrescarMenuPrincipal, procesarMensajeNativo, misionesCampana, abrirVistaArticulo, lanzarPartidaMultijugador, accionProgreso, progresarOperacionesLocal, datosOperaciones, iniciarPartidaComoAnfitrion, presenciaLocal, fichaAvionHtml };\n    return {\n        empezarPrologo,');
+    fuente = fuente.replace('    return {\n        empezarPrologo,', '    window.auditar = { estado: () => estado, sala: () => salaMultijugador, sesion, procesarPaquetesLobby, crearSala, jugadorLocalSala, comprarItem, articulo, refrescarMenuPrincipal, procesarMensajeNativo, misionesCampana, abrirVistaArticulo, lanzarPartidaMultijugador, accionProgreso, progresarOperacionesLocal, datosOperaciones, iniciarPartidaComoAnfitrion, presenciaLocal, fichaAvionHtml, galeria: () => galeriaFlota, aplicarPersonalizacionGaleria, verificarNuevosLogros };\n    return {\n        empezarPrologo,');
     vm.runInContext(fuente, contexto);
-    return { ui: window.InterfazJuego, a: window.auditar, mensajes, elementos, eventos, giros, zoom, volumen: () => volumen, inicio: () => inicio, vistaPrevia: () => vistaPrevia, restauraciones: () => restauraciones };
+    return { ui: window.InterfazJuego, a: window.auditar, mensajes, elementos, eventos, giros, zoom, previsualizaciones, guardados, temporizadores, ultimaRestauracion: () => ultimaRestauracion, volumen: () => volumen, inicio: () => inicio, vistaPrevia: () => vistaPrevia, restauraciones: () => restauraciones };
 }
 
 test('cero volumen llega al motor y cambiar avión sincroniza sala e invalida listo', () => {
@@ -315,10 +317,130 @@ test('las diez misiones nombran los mismos jefes que el combate', () => {
     const r = interfaz();
     const contexto = vm.createContext({ window: {} });
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../../CondorTactico/wwwroot/js/jefes.js'), 'utf8'), contexto);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../../CondorTactico/wwwroot/js/acabados.js'), 'utf8'), contexto);
     assert.equal(r.a.misionesCampana.length, 10);
     for (const mision of r.a.misionesCampana) {
         assert.equal(mision.jefe, contexto.window.JefesCondor.encuentro(mision.nivel).nombre);
     }
     assert.equal(r.a.misionesCampana[3].jefe, 'Portador Eclipse');
     assert.equal(r.a.misionesCampana[5].jefe, 'Vigía de la Aurora');
+});
+
+
+test('el taller previsualiza un borrador y restaura la personalización guardada al cerrar', () => {
+    const r = interfaz();
+    const id = r.a.estado().aeronaveEquipada;
+    r.a.estado().personalizaciones[id] = { esquema: 'ESQUEMA_LISO', sticker: 'STICKER_NINGUNO', texto: 'KUNTUR' };
+    r.a.abrirVistaArticulo(r.a.articulo('ESQUEMA_VECTOR'));
+    assert.equal(r.previsualizaciones.at(-1).personalizacion.esquema, 'ESQUEMA_VECTOR');
+    assert.equal(r.ui.obtenerPersonalizacionAvion().esquema, 'ESQUEMA_LISO');
+    r.ui.cerrarGaleriaFlota(false);
+    assert.equal(r.ultimaRestauracion()[2].texto, 'KUNTUR');
+    assert.equal(r.ultimaRestauracion()[2].esquema, 'ESQUEMA_LISO');
+    assert.equal(r.guardados.length, 0);
+});
+
+test('comprar un esquema no lo equipa ni duplica el cobro; aplicar guarda por avión', () => {
+    const r = interfaz(), id = r.a.estado().aeronaveEquipada;
+    r.a.estado().logros.push('LOGRO_PRIMERA_COMPRA');
+    r.a.abrirVistaArticulo(r.a.articulo('ESQUEMA_VECTOR'));
+    r.a.aplicarPersonalizacionGaleria();
+    assert.equal(r.ui.obtenerPersonalizacionAvion().esquema, 'ESQUEMA_LISO');
+    r.elementos.get('galeria-comprar-esquema').onclick();
+    assert.equal(r.a.estado().monedas, 380);
+    assert.equal(r.ui.obtenerPersonalizacionAvion().esquema, 'ESQUEMA_LISO');
+    r.a.comprarItem(r.a.articulo('ESQUEMA_VECTOR'));
+    assert.equal(r.a.estado().monedas, 380);
+    r.a.aplicarPersonalizacionGaleria();
+    assert.equal(r.ui.obtenerPersonalizacionAvion(id).esquema, 'ESQUEMA_VECTOR');
+    assert.equal(r.ui.obtenerPersonalizacionAvion('NAVE_F35').esquema, 'ESQUEMA_LISO');
+    assert.equal(r.guardados.at(-1).personalizaciones[id].esquema, 'ESQUEMA_VECTOR');
+    r.ui.abrirGaleriaFlota('NAVE_J20');
+    r.a.galeria().personalizacion.texto = 'PRESTADO';
+    r.a.aplicarPersonalizacionGaleria();
+    assert.equal(r.a.estado().personalizaciones.NAVE_J20, undefined);
+});
+
+test('el texto se normaliza a 18 caracteres y cerrar cancela la previsualización demorada', () => {
+    const r = interfaz(); r.ui.abrirGaleriaFlota();
+    const input = r.elementos.get('galeria-texto-fuselaje');
+    input.value = '  Ｃóndor 🚀 <script> 123456789012345'; input.oninput();
+    assert.equal(r.a.galeria().personalizacion.texto, 'Cóndor script 1234');
+    assert.equal(r.elementos.get('galeria-texto-cuenta').textContent, '18 / 18');
+    const ultimoTimer = Math.max(...r.temporizadores.keys());
+    const callback = r.temporizadores.get(ultimoTimer), cantidad = r.previsualizaciones.length;
+    for (const code of ['ArrowLeft', 'Escape', 'Enter']) for (const fn of r.eventos.get('keydown')) fn({ code, target: { closest: () => input }, preventDefault() { assert.fail('No interceptar la edición'); } });
+    assert.equal(r.giros.length, 0);
+    r.ui.cerrarGaleriaFlota(false);
+    assert.equal(r.temporizadores.has(ultimoTimer), false);
+    callback();
+    assert.equal(r.previsualizaciones.length, cantidad);
+    assert.equal(r.guardados.length, 0);
+});
+
+test('la aplicación nativa espera al perfil, impide doble envío y nunca transmite saldo', () => {
+    const r = interfaz(true); r.a.sesion.iniciada = true;
+    r.a.estado().comprados.push('ESQUEMA_VECTOR');
+    r.a.abrirVistaArticulo(r.a.articulo('ESQUEMA_VECTOR'));
+    r.a.galeria().personalizacion.texto = 'INTI 01';
+    r.a.aplicarPersonalizacionGaleria(); r.a.aplicarPersonalizacionGaleria();
+    const comandos = r.mensajes.filter(m => m.accion === 'guardarPersonalizacion');
+    assert.deepEqual(comandos, [{ accion: 'guardarPersonalizacion', nave: 'NAVE_CONDOR_X', esquema: 'ESQUEMA_VECTOR', sticker: 'STICKER_NINGUNO', texto: 'INTI 01' }]);
+    assert.equal(r.ui.obtenerPersonalizacionAvion().esquema, 'ESQUEMA_LISO');
+    const perfil = JSON.parse(JSON.stringify(r.a.estado()));
+    perfil.personalizaciones.NAVE_CONDOR_X = { esquema: 'ESQUEMA_VECTOR', sticker: 'STICKER_NINGUNO', texto: 'INTI 01' };
+    r.a.procesarMensajeNativo({ tipo: 'resultadoAccionPerfil', accion: 'guardarPersonalizacion', ok: true, perfil });
+    assert.equal(r.ui.obtenerPersonalizacionAvion().texto, 'INTI 01');
+    assert.equal(r.elementos.get('galeria-aplicar-personalizacion').disabled, true);
+});
+
+test('probar en vuelo lleva pintura y acabado del borrador sin modificar equipo ni progreso', () => {
+    const r = interfaz();
+    r.a.abrirVistaArticulo(r.a.articulo('SKIN_AMATISTA'));
+    r.a.galeria().personalizacion = { esquema: 'ESQUEMA_AURORA', sticker: 'STICKER_INTI', texto: 'ENSAYO' };
+    const original = JSON.stringify(r.a.estado());
+    r.elementos.get('galeria-probar').onclick();
+    assert.equal(r.inicio().colorSkin, 0x9568f5);
+    assert.equal(r.inicio().personalizacion.esquema, 'ESQUEMA_AURORA');
+    assert.equal(r.inicio().personalizacion.texto, 'ENSAYO');
+    assert.equal(r.inicio().practicaAvion, true);
+    assert.equal(JSON.stringify(r.a.estado()), original);
+    assert.equal(r.guardados.length, 0);
+});
+
+test('APPEARANCE conserva la personalización en presencia, lobby y configuración de combate', () => {
+    const r = interfaz(); r.a.crearSala({ modalidad: 'Multijugador_1v1', esHost: true });
+    r.a.estado().personalizaciones.NAVE_CONDOR_X = { esquema: 'ESQUEMA_LISO', sticker: 'STICKER_NINGUNO', texto: 'LOCAL' };
+    assert.equal(r.a.presenciaLocal().personalizacion.texto, 'LOCAL');
+    const remoto = { tipo: 'LOBBY', piloto: 'Rival', nave: 'NAVE_F35', color: 123, equipo: 2 };
+    r.a.procesarPaquetesLobby([remoto, { ...remoto, tipo: 'APPEARANCE', contenido: JSON.stringify({ esquema: 'ESQUEMA_VECTOR', sticker: 'STICKER_CONDOR', texto: 'RIVAL' }) }, remoto]);
+    assert.equal(r.ui.obtenerJugadoresSala().find(j => j.nombre === 'Rival').personalizacion.texto, 'RIVAL');
+    r.a.lanzarPartidaMultijugador();
+    assert.equal(r.inicio().multijugador.pilotos.Rival.personalizacion.esquema, 'ESQUEMA_VECTOR');
+});
+
+test('APPEARANCE antes de JOIN conserva el acabado y su caché se limita a la sala', () => {
+    const r = interfaz(); r.a.crearSala({ modalidad: 'Multijugador_1v1', esHost: true });
+    const remoto = { piloto: 'Rival', nave: 'NAVE_F35', color: 0, equipo: 2 };
+    const acabado = { esquema: 'ESQUEMA_VECTOR', sticker: 'STICKER_RAYO', texto: 'LLEGANDO' };
+    r.a.procesarPaquetesLobby([{ ...remoto, tipo: 'APPEARANCE', contenido: JSON.stringify(acabado) }]);
+    assert.equal(r.ui.obtenerJugadoresSala().length, 1, 'un acabado aislado no ocupa una plaza');
+    r.a.procesarPaquetesLobby([{ ...remoto, tipo: 'JOIN' }, { ...remoto, tipo: 'LOBBY' }]);
+    const rival = r.ui.obtenerJugadoresSala().find(j => j.nombre === 'Rival');
+    assert.equal(rival.personalizacion.texto, 'LLEGANDO');assert.equal(rival.color, 0);
+    for (let i=0;i<32;i++) r.a.procesarPaquetesLobby([{ ...remoto, piloto:'Pendiente '+i, tipo:'APPEARANCE',contenido:JSON.stringify(acabado) }]);
+    assert.equal(r.a.sala().acabadosPendientes.size,16);
+    r.a.crearSala({ modalidad: 'Multijugador_1v1', esHost: true });
+    assert.equal(r.a.sala().acabadosPendientes.size,0);
+});
+
+
+test('los acabados iniciales gratuitos no conceden el logro ni monedas de una compra', () => {
+    const r = interfaz(), saldo = r.a.estado().monedas;
+    r.a.verificarNuevosLogros();
+    assert.equal(r.a.estado().logros.includes('LOGRO_PRIMERA_COMPRA'), false);
+    assert.equal(r.a.estado().monedas, saldo);
+    r.a.comprarItem(r.a.articulo('STICKER_RAYO'));
+    assert.equal(r.a.estado().logros.includes('LOGRO_PRIMERA_COMPRA'), true);
+    assert.equal(r.a.estado().monedas, saldo - 160 + 150);
 });

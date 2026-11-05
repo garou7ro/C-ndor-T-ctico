@@ -26,6 +26,7 @@ namespace CondorTactico
         private string _ipLocalCache = "127.0.0.1";
         private long _ticksIpLocal = long.MinValue / 2;
         private string _firmaRedEnviada = "";
+        private string _ultimaAparienciaEnviada = "";
         private long _ticksUltimoEnvioRed;
         private long _ticksUltimoPaqueteEnviado;
         private const int MsLatidoNativo = 1500;
@@ -50,6 +51,7 @@ namespace CondorTactico
             {
                 case "iniciarSalaRed":
                     {
+                        _ultimaAparienciaEnviada = "";
                         string ipLocal = CodificadorSalaTactica.ObtenerIpLocalActiva();
                         if (Enum.TryParse<ModalidadPartida>(LeerTexto(root, "modalidad"), out var mod)) _gestorRed.ModalidadMultijugador = mod;
                         _gestorRed.EquipoLocal = Math.Clamp(LeerEntero(root, "equipo", 1), 1, 2);
@@ -68,6 +70,7 @@ namespace CondorTactico
                         string pass = LeerTexto(root, "password");
                         if (CodificadorSalaTactica.IntentarDecodificarCodigo(codigo, out string ipHost, out int puertoHost, out ModalidadPartida mod))
                         {
+                            _ultimaAparienciaEnviada = "";
                             _gestorRed.ModalidadMultijugador = mod;
                             _gestorRed.EquipoLocal = Math.Clamp(LeerEntero(root, "equipo", 2), 1, 2);
                             _gestorRed.IdPilotoLocal = piloto;
@@ -99,7 +102,11 @@ namespace CondorTactico
                 case "presenciaRed":
                     if (root.TryGetProperty("equipo", out JsonElement eq) && eq.ValueKind == JsonValueKind.Number) _gestorRed.EquipoLocal = Math.Clamp(eq.GetInt32(), 1, 2);
                     EnviarControl("LOBBY", root);
+                    EnviarApariencia(root);
                     return true;
+
+                case "aparienciaRed":
+                    EnviarApariencia(root); return true;
 
                 // Latido del piloto derribado (espectador o esperando reaparecer). Sin él, el anfitrión
                 // lo daba por desconectado a los 8 s, dejaba de enviarle datos y su copia del juego
@@ -244,7 +251,7 @@ namespace CondorTactico
                     tipo = p.TipoMensaje == "COOPFIN" ? "COOP" : p.TipoMensaje,
                     esHost = p.EsHost,
                     ronda = p.Ronda,
-                    contenido = p.TipoMensaje is "COOP" or "COOPFIN" or "COOPREQ" or "TACTICAL" or "REVIVEREQ" or "REVIVE" or "SNAPSHOT" ? p.Objetivo : "",
+                    contenido = p.TipoMensaje is "COOP" or "COOPFIN" or "COOPREQ" or "TACTICAL" or "REVIVEREQ" or "REVIVE" or "SNAPSHOT" or "APPEARANCE" ? p.Objetivo : "",
                     id = p.IdAeronave,
                     piloto = p.NombrePiloto,
                     x = p.X,
@@ -312,6 +319,19 @@ namespace CondorTactico
         }
 
         // Mensaje de control con el avión, la pintura, el MMR y el estado del piloto local
+        private void EnviarApariencia(JsonElement root)
+        {
+            if (!_gestorRed.EstaActivo || !root.TryGetProperty("personalizacion", out var dato)) return;
+            string nave = LeerTexto(root, "nave", "NAVE_CONDOR_X");
+            int color = LeerEntero(root, "color", 0x00dcff) & 0xffffff;
+            if (!AparienciaRed.NaveValida(nave) || !AparienciaRed.IntentarNormalizar(dato.GetRawText(), out var contenido)) return;
+            string firma = nave + ":" + color + ":" + contenido;
+            if (firma == _ultimaAparienciaEnviada) return;
+            _ultimaAparienciaEnviada = firma;
+            string piloto = _nombrePiloto();
+            _gestorRed.EnviarMensajeControl("APPEARANCE", piloto, piloto, TipoAeronave.F35_Lightning_II, nave, color, objetivo: contenido);
+        }
+
         private void EnviarControl(string tipo, JsonElement root, string idEmisor = "")
         {
             string piloto = _nombrePiloto();

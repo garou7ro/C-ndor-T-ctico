@@ -49,6 +49,7 @@ namespace CondorTactico.Datos
                 case "solicitarEstadoInicial":
                 case "iniciarInvitado":
                 case "guardarLoadout":
+                case "guardarPersonalizacion":
                 case "equiparLoadout":
                 case "elegirContrato":
                 case "iniciarExpedicion":
@@ -106,6 +107,7 @@ namespace CondorTactico.Datos
                         break;
 
                     case "guardarLoadout":
+                    case "guardarPersonalizacion":
                     case "equiparLoadout":
                     case "elegirContrato":
                     case "iniciarExpedicion":
@@ -117,6 +119,7 @@ namespace CondorTactico.Datos
                         ResultadoOperacion operacion = accion switch
                         {
                             "guardarLoadout" => _servicio.GuardarLoadout(activo, ServicioJugadores.Entero(root, "slot", 0), ServicioJugadores.Texto(root, "nombre", ""), ServicioJugadores.Texto(root, "nave", ""), ServicioJugadores.Texto(root, "skin", ""), ServicioJugadores.Texto(root, "poder", "")),
+                            "guardarPersonalizacion" => _servicio.GuardarPersonalizacion(activo, ServicioJugadores.Texto(root, "nave", ""), ServicioJugadores.Texto(root, "esquema", ""), ServicioJugadores.Texto(root, "sticker", ""), ServicioJugadores.Texto(root, "texto", "")),
                             "equiparLoadout" => _servicio.EquiparLoadout(activo, ServicioJugadores.Entero(root, "slot", 0)),
                             "elegirContrato" => _servicio.ElegirContrato(activo, ServicioJugadores.Texto(root, "id", "")),
                             "iniciarExpedicion" => _servicio.IniciarExpedicion(activo, root),

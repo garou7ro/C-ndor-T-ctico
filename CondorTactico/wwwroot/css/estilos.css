@@ -1869,3 +1869,30 @@ summary:focus-visible { outline: 2px solid var(--acento); outline-offset: 4px; }
 /* Lectura táctica de los jefes: el aviso cambia con la maniobra, sin cubrir la mira. */
 .hud-patron-jefe { margin-top: .45rem; color: var(--texto-2); font-size: .76rem; line-height: 1.3; text-wrap: balance; }
 .hud-patron-jefe:empty { display: none; }
+
+/* Taller: la selección se proyecta sobre el avión sin llenar el hangar de controles. */
+.galeria-personalizar { width: 20rem; max-height: 56vh; gap: .65rem; }
+.galeria-personalizar [hidden] { display: none !important; }
+.taller-pestanas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .2rem; border-bottom: 1px solid var(--borde-2); }
+.taller-pestanas button { padding: .55rem .1rem; color: var(--texto-2); font-size: .73rem; border-bottom: 2px solid transparent; }
+.taller-pestanas button[aria-selected="true"] { color: var(--oro); border-color: var(--oro); }
+.taller-panel { display: flex; flex-direction: column; gap: .65rem; min-height: 0; overflow: auto; }
+.taller-seleccion { font-size: .9rem; color: var(--texto); }
+.taller-panel .selector-pinturas { max-height: 23vh; flex-shrink: 1; min-height: 4rem; }
+.taller-panel > .boton { flex-shrink: 0; width: 100%; }
+.taller-opciones { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .45rem; overflow-y: auto; max-height: 23vh; }
+.taller-opcion { display: grid; justify-items: center; gap: .2rem; padding: .6rem .3rem; border: 1px solid var(--borde); border-radius: 3px; color: var(--texto-2); font-size: .75rem; }
+.taller-opcion.seleccionada { border-color: var(--oro); background: #edc47a13; color: white; }
+.taller-opcion small { font-size: .63rem; color: var(--oro); }
+.taller-simbolo { font-size: 1.5rem; line-height: 1.3; color: var(--acento); }
+.taller-panel label { font-size: .85rem; color: var(--texto); }
+#galeria-texto-fuselaje { width: 100%; min-width: 0; padding: .65rem; border: 1px solid var(--borde-2); border-radius: 3px; color: var(--texto); background: #020c13; font: inherit; }
+.taller-texto-pie { display: flex; gap: .75rem; justify-content: space-between; }
+.taller-panel small { color: var(--texto-2); font-size: .7rem; }
+@media (max-height: 650px) {
+    .galeria-personalizar { top: 22%; max-height: 55vh; padding: .6rem; gap: .45rem; }
+    .taller-panel { gap: .4rem; }
+    .taller-panel .selector-pinturas, .taller-opciones { max-height: 20vh; }
+    .taller-opcion { padding: .4rem .2rem; }
+}
+@media (max-width: 760px) { .galeria-personalizar { width: 16.5rem; } }

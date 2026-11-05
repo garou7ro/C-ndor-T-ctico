@@ -247,6 +247,8 @@ namespace CondorTactico.Datos
             p["config"] = ParsearObjeto((string)p["_config"]!);
             var extras = ParsearObjeto((string)p["_extras"]!);
             foreach (var kv in extras) if (!p.ContainsKey(kv.Key)) p[kv.Key] = kv.Value; // redPermitida, jugoMultijugador...
+            extras.TryGetValue("personalizaciones", out var personalizaciones);
+            p["personalizaciones"] = LeerPersonalizaciones(personalizaciones, (List<string>)p["comprados"]!);
 
             p["competitivo"] = DescribirCompetitivo((int)p["_mmr"]!, (int)p["_mmrMax"]!, (int)p["_pc"]!, (int)p["_vc"]!, (int)p["_dpvp"]!, (int)p["_mpvp"]!, (long)p["_seg"]!);
             p["historial"] = Historial(id, 12);
@@ -264,6 +266,9 @@ namespace CondorTactico.Datos
                 var equipo = _bd.ConsultarUno("SELECT nave_equipada,skin_equipada,poder_equipado FROM perfiles WHERE usuario_id=$p0;",
                     r => new[] { r.GetString(0), r.GetString(1), r.GetString(2) }, id);
                 if (equipo == null) return;
+                // Cosméticos gratuitos añadidos en versiones posteriores; no reinician equipo ni progreso.
+                AnadirInventario(id, CatalogoJuego.EsquemaInicial);
+                AnadirInventario(id, CatalogoJuego.StickerInicial);
                 var categorias = new[] { CategoriaArticulo.Aeronave, CategoriaArticulo.Apariencia, CategoriaArticulo.Poder };
                 var iniciales = new[] { CatalogoJuego.NaveInicial, CatalogoJuego.SkinInicial, CatalogoJuego.PoderInicial };
                 bool cambio = false;
@@ -383,21 +388,22 @@ namespace CondorTactico.Datos
             int monedas = _bd.Escalar<int>("SELECT monedas FROM perfiles WHERE usuario_id = $p0;", id);
             if (monedas < art.Precio) return ResultadoOperacion.Error($"Te faltan {art.Precio - monedas} monedas.");
 
-            string columna = art.Categoria switch
+            string? columna = art.Categoria switch
             {
                 CategoriaArticulo.Aeronave => "nave_equipada",
                 CategoriaArticulo.Apariencia => "skin_equipada",
-                _ => "poder_equipado"
+                CategoriaArticulo.Poder => "poder_equipado",
+                _ => null
             };
             _bd.Transaccion(() =>
             {
                 _bd.Ejecutar("UPDATE perfiles SET monedas = monedas - $p0 WHERE usuario_id = $p1;", art.Precio, id);
                 AnadirInventario(id, art.Id);
-                _bd.Ejecutar($"UPDATE perfiles SET {columna} = $p0 WHERE usuario_id = $p1;", art.Id, id);
+                if (columna != null) _bd.Ejecutar($"UPDATE perfiles SET {columna} = $p0 WHERE usuario_id = $p1;", art.Id, id);
                 _bd.Ejecutar("INSERT INTO compras (usuario_id, articulo_id, nave_id, nivel_resultante, precio, fecha) VALUES ($p0, $p1, NULL, NULL, $p2, $p3);", id, art.Id, art.Precio, BaseDatosJuego.Ahora());
             });
             EvaluarLogros(id);
-            return new ResultadoOperacion(true, "Comprado y equipado", "", id);
+            return new ResultadoOperacion(true, columna == null ? "Comprado. Puedes aplicarlo a tus aviones." : "Comprado y equipado", "", id);
         }
 
         public ResultadoOperacion ComprarMejora(long id, string? mejoraId, string? naveId) => EnTransaccion(() => ComprarMejoraDentro(id, mejoraId, naveId));
@@ -631,7 +637,7 @@ namespace CondorTactico.Datos
             Dar("LOGRO_COMBO_5", "Puntería perfecta", 300, p.Combo >= 5);
             Dar("LOGRO_PRIMER_JEFE", "Cazador de gigantes", 350, p.Jefes >= 1);
             Dar("LOGRO_CAMPANA_COMPLETA", "Héroe del Cóndor", 2500, _bd.Escalar<int>("SELECT estrellas FROM progreso_campana WHERE usuario_id=$p0 AND nivel=10;", id) >= 1);
-            Dar("LOGRO_PRIMERA_COMPRA", "Avión mejorado", 150, _bd.Escalar<int>("SELECT COUNT(*) FROM compras WHERE usuario_id=$p0;", id) > 0);
+            Dar("LOGRO_PRIMERA_COMPRA", "Avión mejorado", 150, _bd.Escalar<int>("SELECT COUNT(*) FROM compras WHERE usuario_id=$p0 AND precio>0;", id) > 0);
             Dar("LOGRO_MEJORA_MAX", "Potencia máxima", 700, maxMejora >= 5);
             Dar("LOGRO_MILLONARIO", "Tesoro dorado", 400, _bd.Escalar<int>("SELECT monedas FROM perfiles WHERE usuario_id=$p0;", id) >= 2000);
             Dar("LOGRO_MULTIJUGADOR", "Vuelo con amigos", 300, Bool(extras.RootElement, "jugoMultijugador"));
@@ -668,6 +674,15 @@ namespace CondorTactico.Datos
                     if (int.TryParse(kv.Name, out int nivel) && nivel >= 1 && nivel <= 10 && kv.Value.ValueKind == JsonValueKind.Number && kv.Value.TryGetInt32(out int valor))
                         _bd.Ejecutar("INSERT OR REPLACE INTO progreso_campana(usuario_id,nivel,estrellas) VALUES($p0,$p1,$p2);", id, nivel, Math.Clamp(valor, 0, 3));
             GuardarEstado(id, e);
+            // La importación inicial puede conservar el acabado del navegador;
+            // los snapshots normales nunca reciben este permiso.
+            if (e.TryGetProperty("personalizaciones", out var personalizaciones) && personalizaciones.ValueKind == JsonValueKind.Object)
+            {
+                var inventario = _bd.Consultar("SELECT articulo_id FROM inventario WHERE usuario_id=$p0;", r => r.GetString(0), id);
+                var extras = ParsearObjeto(_bd.Escalar<string>("SELECT extras_json FROM perfiles WHERE usuario_id=$p0;", id) ?? "{}");
+                extras["personalizaciones"] = LeerPersonalizaciones(personalizaciones, inventario);
+                _bd.Ejecutar("UPDATE perfiles SET extras_json=$p0 WHERE usuario_id=$p1;", JsonSerializer.Serialize(extras), id);
+            }
 
             // Antes las mejoras eran globales: se asignan al avión que estaba equipado
             string nave = Texto(e, "aeronaveEquipada", CatalogoJuego.NaveInicial);

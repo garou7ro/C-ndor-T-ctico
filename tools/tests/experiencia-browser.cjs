@@ -9,7 +9,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const raiz = path.resolve(__dirname, '../..');
 
-test('experiencia nativa: invitado, registro con progreso y configuraciones persistentes', { timeout: 240000 }, async () => {
+test('experiencia nativa: invitado, taller por avión y registro con progreso persistente', { timeout: 300000 }, async () => {
     const temporal = await fs.mkdtemp(path.join(os.tmpdir(), 'condor-experiencia-'));
     let servidor, browser;
     try {
@@ -79,6 +79,52 @@ test('experiencia nativa: invitado, registro con progreso y configuraciones pers
         await page.locator('[data-contrato="CONTRATO_EXPLORADOR"]').click();
         await page.evaluate(() => window.__puentePendiente);
         assert((await perfil()).contratos.some(c => c.id === 'CONTRATO_EXPLORADOR' && c.elegido));
+
+        const saldoInicial = (await perfil()).monedas;
+        const acabado = { esquema:'ESQUEMA_VECTOR', sticker:'STICKER_CONDOR', texto:'KUNTUR 07' };
+        const otroAcabado = { esquema:'ESQUEMA_LISO', sticker:'STICKER_NINGUNO', texto:'PRISMA 02' };
+        await page.evaluate(() => { InterfazJuego.cerrarModal(); InterfazJuego.abrirGaleriaFlota('NAVE_CONDOR_X'); });
+        await page.locator('#tab-taller-esquema').click();
+        await page.locator('[data-esquema="ESQUEMA_VECTOR"]').click();
+        assert.equal(await page.locator('#galeria-aplicar-personalizacion').isDisabled(),true);
+        await page.locator('#galeria-comprar-esquema').click();
+        await page.evaluate(() => window.__puentePendiente);
+        let comprado = await perfil();
+        assert(comprado.comprados.includes('ESQUEMA_VECTOR'));
+        assert.equal(comprado.monedas,saldoInicial-220+150,'primera compra nativa cobra el catálogo y concede su logro una vez');
+        assert.equal(comprado.personalizaciones.NAVE_CONDOR_X.esquema,'ESQUEMA_LISO','comprar no aplica el borrador');
+        await page.locator('#tab-taller-sticker').click();
+        await page.locator('[data-sticker="STICKER_CONDOR"]').click();
+        await page.locator('#galeria-comprar-sticker').click();
+        await page.evaluate(() => window.__puentePendiente);
+        comprado = await perfil();
+        assert(comprado.comprados.includes('STICKER_CONDOR'));
+        assert.equal(comprado.monedas,saldoInicial-400+150,'segunda compra no repite el premio');
+        await page.locator('#tab-taller-texto').click();
+        await page.locator('#galeria-texto-fuselaje').fill(acabado.texto);
+        await page.locator('#galeria-aplicar-personalizacion').click();
+        await page.evaluate(() => window.__puentePendiente);
+        assert.deepEqual((await perfil()).personalizaciones.NAVE_CONDOR_X,acabado,'el controlador real guarda los tres campos');
+        assert.deepEqual(await page.evaluate(() => InterfazJuego.obtenerPersonalizacionAvion()),acabado,'la UI recibe el perfil confirmado');
+        assert.equal((await perfil()).monedas,comprado.monedas,'aplicar un acabado propio es gratuito');
+        await page.evaluate(() => InterfazJuego.abrirGaleriaFlota('NAVE_F35'));
+        assert.equal(await page.locator('#galeria-texto-fuselaje').inputValue(),'','el otro avión no hereda la inscripción');
+        await page.locator('#galeria-texto-fuselaje').fill(otroAcabado.texto);
+        await page.locator('#galeria-aplicar-personalizacion').click();
+        await page.evaluate(() => window.__puentePendiente);
+        const personalizados = await perfil();
+        assert.deepEqual(personalizados.personalizaciones.NAVE_CONDOR_X,acabado);
+        assert.deepEqual(personalizados.personalizaciones.NAVE_F35,otroAcabado);
+        assert.equal(personalizados.aeronaveEquipada,comprado.aeronaveEquipada,'personalizar no cambia el avión equipado');
+        await page.locator('#galeria-volver').click();
+        await page.reload();
+        await page.waitForFunction(() => window.InterfazJuego && document.querySelector('#pantalla-carga')?.classList.contains('oculta'),null,{timeout:90000});
+        await page.evaluate(() => window.__puentePendiente);
+        const restaurado = await perfil();
+        assert.deepEqual(restaurado.personalizaciones,personalizados.personalizaciones,'SQLite conserva ambos aviones tras recargar');
+        assert.deepEqual(await page.evaluate(() => InterfazJuego.obtenerPersonalizacionAvion('NAVE_F35')),otroAcabado);
+        assert.equal(restaurado.monedas,comprado.monedas);
+        assert.equal(restaurado.invitado,true);
         const antes = await perfil();
         await page.evaluate(() => { InterfazJuego.cerrarModal(); InterfazJuego.abrirModal('cuenta'); });
         await page.locator('#cta-usuario').fill('piloto_prueba');
@@ -90,8 +136,18 @@ test('experiencia nativa: invitado, registro con progreso y configuraciones pers
         const despues = await perfil();
         assert.equal(despues.invitado, false);
         assert.equal(despues.monedas, antes.monedas);
+        assert.deepEqual(despues.comprados,antes.comprados,'registrar conserva las compras del taller');
+        assert.deepEqual(despues.personalizaciones,antes.personalizaciones,'registrar conserva los acabados de cada avión');
         assert.equal(despues.loadouts[0].nombre, 'Escuadrón Titicaca');
         assert(despues.contratos.some(c => c.id === 'CONTRATO_EXPLORADOR' && c.elegido));
+        await page.reload();
+        await page.waitForFunction(() => window.InterfazJuego && document.querySelector('#pantalla-carga')?.classList.contains('oculta'),null,{timeout:90000});
+        await page.evaluate(() => window.__puentePendiente);
+        const registradoRestaurado = await perfil();
+        assert.equal(registradoRestaurado.invitado,false);
+        assert.deepEqual(registradoRestaurado.personalizaciones,antes.personalizaciones,'la cuenta restaurada conserva el taller');
+        assert.deepEqual(await page.evaluate(() => InterfazJuego.obtenerPersonalizacionAvion('NAVE_CONDOR_X')),acabado);
+        assert.equal(await page.locator('#hud-combate').isVisible(),false,'la cuenta restaurada no reinicia el tutorial');
         assert.deepEqual(errores, []);
         if (process.env.CONDOR_TEST_SCREENSHOT) {
             await page.evaluate(() => InterfazJuego.abrirOperaciones('entrenamiento'));

@@ -49,6 +49,22 @@ Los talleres de modelado construyen fuselajes y cuerpos sustentadores de múltip
 
 La vista inicial de inspección eleva la cámara para mostrar el fuselaje, las alas y las admisiones. La navegación queda bajo el título, fuera de la silueta, y el encuadre se adapta a las dimensiones de la célula. La galería permite probar pinturas propias y de la tienda sin cambiar el equipo. Aplicar, equipar o comprar requiere pulsar el botón correspondiente. Cerrar restaura la selección actual del piloto. El modo de prueba permite volar una nave prestada sin recompensas.
 
+## Arsenal y personalización · 5.3.10
+
+`arsenal.js` define dieciséis perfiles visuales, de disparo y de motor. Sus proyectiles usan un shader de distancia con antialias adaptado al píxel, tres planos cruzados y seis triángulos por disparo. La geometría es compartida; se conservan hasta 96 mallas inactivas para reutilizarlas. El color del núcleo procede de la pintura y el contorno identifica al rival sin sustituirlo.
+
+La síntesis Web Audio combina barridos de tono, armónicos, modulación de frecuencia y transitorios originales. Almacena hasta 32 buffers (normal y sobrecarga de cada avión), limita las voces a 24 y desconecta las fuentes terminadas. Un contexto suspendido descarta disparos de combate; la escucha explícita del hangar puede esperar al gesto que habilita el audio.
+
+`particulas.js` mantiene 420 chispas y 180 partículas de humo en buffers de tamaño fijo. Son dos mallas instanciadas: como máximo dos llamadas de dibujo para las partículas. El humo se ordena respecto a la cámara; las texturas siguen perteneciendo al motor. Esta cifra no incluye terreno, aviones, armas ni posprocesado.
+
+`acabados.js` añade patrones al material PBR y proyecta un atlas Canvas de 512 × 512 con emblemas originales y texto. Respeta cabinas, metal, normales y rugosidad; el grafito solo recibe marcas. No añade geometría de calcomanía. Cada instancia libera su referencia al atlas al retirarse y la última referencia elimina la textura.
+
+Los seis colores nuevos se añaden a las pinturas existentes. Los esquemas Vector, Quebrada, Circuito y Aurora, y los stickers Cóndor, Rayo, Inti, Órbita y Garra se compran con monedas del juego. El esquema liso y la ausencia de sticker son gratuitos para perfiles nuevos y antiguos. La combinación se guarda por avión en `personalizaciones`, dentro de `extras_json`; las compras y la propiedad se validan en el servicio nativo. Una vista previa no modifica saldo ni equipo.
+
+La red transmite `APPEARANCE` como evento fiable cuando cambia el acabado y lo repone al incorporarse o reconectar. No amplía los paquetes de posición y disparo. El receptor conserva posición y salud al cambiar la malla. La inscripción normaliza Unicode, elimina controles y símbolos no admitidos, y limita a 18 puntos de código.
+
+`arsenal-browser.cjs`, `cosmeticos-browser.cjs` y `combate-acabados-browser.cjs` comprueban píxeles reales, compra y persistencia, color con sobrecarga, renderizado de modelos y liberación de recursos. Las cifras de draw calls se verifican en Chromium; no constituyen una promesa de FPS en una GPU concreta.
+
 ## Regenerar el arte
 
 Se ha probado con Blender 4.3.2 y NumPy. No hace falta Blender para jugar: los GLB y los dieciséis retratos WebP están incluidos. El generador no descarga modelos ni imágenes.

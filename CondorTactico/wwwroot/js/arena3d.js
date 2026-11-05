@@ -160,7 +160,7 @@ window.Arena3D = (function () {
     const cacheMundos = {};
     let cfg = null;                   // configuración de la partida (desde interfaz.js)
     let yo = null;                    // avión local
-    let remotos = {};                 // pilotos humanos remotos por id
+    let remotos = Object.create(null);                 // pilotos humanos remotos por id
     let bots = [];                    // pilotos IA (solo práctica)
     let proyectiles = [];
     let marcador = {};                // nombre -> { derribos, muertes, equipo, mmr, esBot, salio }
@@ -597,14 +597,14 @@ window.Arena3D = (function () {
     // ========================================================================
     // AVIONES (LOCAL, REMOTOS E IA)
     // ========================================================================
-    function crearMeshAvion(nave, color) {
+    function crearMeshAvion(nave, color, personalizacion) {
         const raiz = new THREE.Group();
-        const modelo = S.crearModelo(PERFILES[nave] ? nave : 'NAVE_CONDOR_X', color || 0x00dcff);
+        const modelo = S.crearModelo(PERFILES[nave] ? nave : 'NAVE_CONDOR_X', Number.isInteger(color) ? color : 0x00dcff, personalizacion);
         modelo.scale.multiplyScalar(ESCALA_AVION);
         raiz.add(modelo);
         raiz.userData.modelo = modelo;
         // Luz de navegación del color del piloto (se distingue de lejos)
-        const luz = new THREE.Mesh(new THREE.SphereGeometry(0.6, 8, 6), new THREE.MeshBasicMaterial({ color: color || 0x00dcff, fog: false, toneMapped: false }));
+        const luz = new THREE.Mesh(new THREE.SphereGeometry(0.6, 8, 6), new THREE.MeshBasicMaterial({ color: Number.isInteger(color) ? color : 0x00dcff, fog: false, toneMapped: false }));
         luz.position.set(0, 1.2, 3.5);
         raiz.add(luz);
         return raiz;
@@ -674,7 +674,8 @@ window.Arena3D = (function () {
         const p = {
             nombre: datos.nombre,
             nave: PERFILES[datos.nave] ? datos.nave : 'NAVE_CONDOR_X',
-            color: datos.color || 0x00dcff,
+            color: Number.isInteger(datos.color) ? datos.color : 0x00dcff,
+            personalizacion: normalizarAcabado(datos.personalizacion),
             equipo: datos.equipo || 1,
             perfil,
             factorVel: datos.factorVel || 1,
@@ -686,7 +687,7 @@ window.Arena3D = (function () {
             turbo: 1, cooldownDisparo: 0, cooldownTonel: 0, tonel: 0, dirTonel: 1,
             muerto: false, tiempoMuerto: 0, invulnerable: SEG_INVULNERABLE,
             ultimoAtacante: '', tiempoAtacante: 0,
-            mesh: crearMeshAvion(datos.nave, datos.color)
+            mesh: crearMeshAvion(datos.nave, datos.color, normalizarAcabado(datos.personalizacion))
         };
         p.vida = p.vidaMax;
         p.escudo = p.escudoMax;
@@ -698,6 +699,27 @@ window.Arena3D = (function () {
     }
 
     const colorDisparo = (c) => (S.colorDisparo ? S.colorDisparo(c) : c);
+
+    const normalizarAcabado = p => window.AcabadosCondor ? window.AcabadosCondor.normalizar(p) : { esquema: 'ESQUEMA_LISO', sticker: 'STICKER_NINGUNO', texto: '' };
+
+    function actualizarAcabadoRemoto(r, nave, color, personalizacion) {
+        const acabado = normalizarAcabado(personalizacion);
+        const firma = JSON.stringify([nave, color, acabado]);
+        if (r.firmaAcabado === firma) return;
+        r.nave = PERFILES[nave] ? nave : r.nave; r.color = Number.isInteger(color) ? color & 0xffffff : r.color;
+        r.personalizacion = acabado; r.firmaAcabado = firma; r.perfil = PERFILES[r.nave];
+        const anterior = r.mesh;
+        r.mesh = crearMeshAvion(r.nave, r.color, acabado);
+        r.mesh.position.copy(r.pos); r.mesh.quaternion.copy(r.quat); r.mesh.visible = !r.muerto;
+        mundo.grupo.add(r.mesh);
+        if (anterior) {
+            if (anterior.parent) anterior.parent.remove(anterior);
+            if (S.liberarRecursosTemporales) S.liberarRecursosTemporales(anterior);
+            anterior.children.filter(c => c !== anterior.userData.modelo).forEach(c => liberarObjetoPropio(c));
+        }
+        (r.estelas || []).forEach(liberarEstela);
+        r.estelas = [crearEstelaArena(r.color), crearEstelaArena(r.color)];
+    }
 
     function eliminarPiloto(p) {
         if (!p) return;
@@ -847,18 +869,21 @@ window.Arena3D = (function () {
     }
 
     function liberarProyectil(pr) {
-        if (pr.mesh) { pr.mesh.visible = false; if (pr.mesh.parent) pr.mesh.parent.remove(pr.mesh); poolLaser.push(pr.mesh); }
+        if (pr.mesh && pr.mesh.userData.firmaProyectil && S.liberarProyectilFirma) { S.liberarProyectilFirma(pr.mesh); return; }
+        if (pr.mesh) { pr.mesh.visible = false; if (pr.mesh.parent) pr.mesh.parent.remove(pr.mesh); if (poolLaser.length < 128) poolLaser.push(pr.mesh); }
     }
 
     // Origen, dirección y ráfaga (2 láseres, 3 de Eclipse o abanico del fuego triple)
     const COLOR_AMENAZA = 0xff2b6a;
+    let siguienteSonidoFirmaRemota = 0;
 
     function lanzarRafaga(piloto, cantidad, abanico, dueno, propio, esVisual, objetivoAsistido) {
         const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(piloto.quat);
         const der = new THREE.Vector3(1, 0, 0).applyQuaternion(piloto.quat);
-        // Disparo rival = siempre el mismo color de amenaza (se aprende a reconocerlo); propio/aliado = su pintura
+        // La pintura identifica al piloto; el contorno del shader distingue la amenaza.
         const esAmenaza = !propio && (piloto.esBot ? esRivalDe(piloto.equipo, yo ? yo.equipo : 1) : piloto.esRival);
-        const color = esAmenaza ? COLOR_AMENAZA : colorDisparo(piloto.color);
+        const color = Number.isInteger(piloto.color) ? piloto.color & 0xffffff : 0x00dcff;
+        const visuales = preferencias();
         const offsets = cantidad === 3 ? [-2.6, 0, 2.6] : [-2.0, 2.0];
         let dirBase = fwd.clone();
         if (objetivoAsistido) dirBase = objetivoAsistido.clone().sub(piloto.pos).normalize();
@@ -867,12 +892,23 @@ window.Arena3D = (function () {
             if (abanico && cantidad === 3) dir.applyAxisAngle(new THREE.Vector3(0, 1, 0).applyQuaternion(piloto.quat), (i - 1) * 0.05);
             const origen = piloto.pos.clone().addScaledVector(fwd, 7).addScaledVector(der, ox);
             const vel = dir.multiplyScalar(VEL_LASER + piloto.vel);
-            const mesh = obtenerMallaLaser(color);
+            const mesh = S.crearProyectilFirma ? S.crearProyectilFirma(piloto.nave, color, { longitud: 12, ancho: 1.25, amenaza: esAmenaza, sobrecarga: !!abanico, reducirDestellos: !!visuales.reducirDestellos }) : obtenerMallaLaser(esAmenaza ? COLOR_AMENAZA : color);
+            if (!mesh.parent) mundo.grupo.add(mesh);
             mesh.position.copy(origen);
             mesh.lookAt(V.tmp.copy(origen).add(vel));
             const danoBase = cantidad === 3 ? DANO_LASER * 0.8 : DANO_LASER;
-            proyectiles.push({ mesh, pos: origen, prev: origen.clone(), vel, vida: VIDA_LASER, dueno, propio, visual: esVisual, dano: Math.round(danoBase * factorDano(piloto)), equipo: piloto.equipo });
+            proyectiles.push({ mesh, color, pos: origen, prev: origen.clone(), vel, vida: VIDA_LASER, dueno, propio, visual: esVisual, dano: Math.round(danoBase * factorDano(piloto)), equipo: piloto.equipo });
+            if (!visuales.reducirDestellos && S.emitirParticula && (propio || (yo && origen.distanceToSquared(yo.pos) < 250000))) {
+                S.emitirParticula(false, origen.x, origen.y, origen.z, 0, 0, 0, .07, propio ? 2.0 : 1.2, .15, color, .55, 0, 0);
+            }
         });
+        // Una voz por ráfaga, limitada y atenuada por distancia para otros pilotos.
+        const distancia = yo ? piloto.pos.distanceTo(yo.pos) : 0;
+        if (S.sonarDisparoFirma && (propio || (distancia < 900 && relojRed >= siguienteSonidoFirmaRemota))) {
+            if (!propio) siguienteSonidoFirmaRemota = relojRed + .06;
+            S.sonarDisparoFirma(piloto.nave, { volumen: propio ? 1 : .30 / (1 + distancia / 180),
+                pan: propio || !yo ? 0 : limitar((piloto.pos.x - yo.pos.x) / 300, -.8, .8), sobrecarga: !!abanico });
+        } else if (propio && !S.sonarDisparoFirma) S.sonar(abanico ? 'disparo_overdrive' : 'disparo');
     }
 
     function poderActivo(nombre) { return yo && yo.poder && yo.poder.id === nombre && yo.poder.tiempo > 0; }
@@ -888,7 +924,6 @@ window.Arena3D = (function () {
         estadisticas.disparos += cantidad;
         disparoPendiente = 1;
         rafagaPendiente = cantidad + (triple ? 10 : 0);
-        S.sonar(triple ? 'disparo_overdrive' : 'disparo');
     }
 
     function actualizarProyectiles(dt) {
@@ -901,7 +936,7 @@ window.Arena3D = (function () {
             let fin = pr.vida <= 0;
             if (!fin && !mundo.bioma.espacio && pr.pos.y < alturaSuelo(pr.pos.x, pr.pos.z)) {
                 fin = true;
-                chispas(pr.pos, 0xffc070, 4, 1.4);
+                chispas(pr.pos, pr.color, preferencias().reducirDestellos ? 1 : 4, 1.4);
             }
             if (!fin && !pr.visual) fin = comprobarImpacto(pr);
             if (fin) { liberarProyectil(pr); proyectiles.splice(i, 1); }
@@ -926,14 +961,14 @@ window.Arena3D = (function () {
                 if (r.muerto || !r.esRival || r.tonel > 0) continue;
                 if (distSegmento(pr.prev, pr.pos, r.pos) < RADIO_IMPACTO) {
                     enviarRed('impactoRed', { objetivo: r.nombre, dano: pr.dano });
-                    marcarImpacto(r, pr.dano);
+                    marcarImpacto(r, pr.dano, pr.color);
                     return true;
                 }
             }
             for (const b of bots) {
                 if (b.muerto || !esRivalDe(b.equipo, yo.equipo, b.nombre) || b.tonel > 0) continue;
                 if (distSegmento(pr.prev, pr.pos, b.pos) < RADIO_IMPACTO) {
-                    marcarImpacto(b, pr.dano);
+                    marcarImpacto(b, pr.dano, pr.color);
                     danarPiloto(b, pr.dano, cfg.nombreLocal);
                     return true;
                 }
@@ -959,13 +994,13 @@ window.Arena3D = (function () {
         return equipoA !== equipoB;
     }
 
-    function marcarImpacto(objetivo, dano) {
+    function marcarImpacto(objetivo, dano, color = yo ? yo.color : 0x9be8ff) {
         estadisticas.impactos++;
         registrarContribucion(objetivo.nombre, cfg.nombreLocal);
         yo.cargaPoder = Math.min(100, (yo.cargaPoder || 0) + 4 * (yo.perfil.factorCarga || 1));
         objetivo.destello = 0.12;
         S.sonar('impacto');
-        chispas(objetivo.pos, 0x9be8ff, 5, 2);
+        chispas(objetivo.pos, color, preferencias().reducirDestellos ? 1 : 5, 2);
         mostrarMarcaImpacto(dano);
     }
 
@@ -1203,7 +1238,17 @@ window.Arena3D = (function () {
         for (let i = 0; i < paquetes.length; i++) {
             const p = paquetes[i];
             if (!p || !p.piloto || p.piloto === cfg.nombreLocal) continue;
-            const datosSala = cfg.pilotos[p.piloto] || {};
+            const datosSala = Object.prototype.hasOwnProperty.call(cfg.pilotos, p.piloto) ? cfg.pilotos[p.piloto] : {};
+            if (p.tipo === 'APPEARANCE') {
+                if (!PERFILES[p.nave] || typeof p.contenido !== 'string' || p.contenido.length > 512) continue;
+                try {
+                    const acabado = normalizarAcabado(JSON.parse(p.contenido));
+                    Object.defineProperty(cfg.pilotos, p.piloto, { value: { ...datosSala, nave: p.nave, color: p.color, personalizacion: acabado }, configurable: true, writable: true, enumerable: true });
+                    const remoto = remotos[p.id];
+                    if (remoto) actualizarAcabadoRemoto(remoto, p.nave, p.color, acabado);
+                } catch (_) { }
+                continue;
+            }
 
             if (['TACTICAL', 'REVIVEREQ', 'REVIVE', 'RESUMED', 'SNAPSHOT'].includes(p.tipo)) {
                 procesarTactica(p); continue;
@@ -1251,7 +1296,8 @@ window.Arena3D = (function () {
             if (!r) {
                 const equipo = p.equipo || datosSala.equipo || 2;
                 r = remotos[p.id] = {
-                    id: p.id, nombre: p.piloto, nave: p.nave || datosSala.nave || 'NAVE_CONDOR_X', color: p.color || datosSala.color || 0x00dcff,
+                    id: p.id, nombre: p.piloto, nave: p.nave || datosSala.nave || 'NAVE_CONDOR_X', color: Number.isInteger(p.color) ? p.color : (datosSala.color ?? 0x00dcff),
+                    personalizacion: normalizarAcabado(datosSala.personalizacion),
                     equipo, esRival: cfg.modalidad === 'Multijugador_Deathmatch' || equipo !== yo.equipo,
                     perfil: PERFILES[p.nave] || PERFILES.NAVE_CONDOR_X,
                     pos: new THREE.Vector3(p.x, p.y, p.z), quat: new THREE.Quaternion(p.qx || 0, p.qy || 0, p.qz || 0, p.qw || 1).normalize(),
@@ -1259,7 +1305,8 @@ window.Arena3D = (function () {
                     vel: p.vel || 90, vida: p.vida || 100, muerto: false, tonel: 0, destello: 0,
                     mmr: p.mmr || datosSala.mmr || 1000, ultimoPaquete: relojRed, tiempoPaquete: ahora
                 };
-                r.mesh = crearMeshAvion(r.nave, r.color);
+                r.mesh = crearMeshAvion(r.nave, r.color, r.personalizacion);
+                r.firmaAcabado = JSON.stringify([r.nave, r.color, r.personalizacion]);
                 r.mesh.position.copy(r.pos);
                 r.mesh.quaternion.copy(r.quat);
                 mundo.grupo.add(r.mesh);
@@ -1740,7 +1787,7 @@ window.Arena3D = (function () {
 
     // --- Salto Cuántico ------------------------------------------------------------------------
     function crearHolograma(piloto, color) {
-        const holo = S.crearModelo(piloto.nave, color);
+        const holo = S.crearModelo(piloto.nave, color, piloto.personalizacion);
         const anteriores = new Set();
         holo.traverse(o => {
             if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => {
@@ -2743,6 +2790,7 @@ window.Arena3D = (function () {
         tiempoEnvioRed = 0;
         tiempoEnvioMarcador = 0;
         relojRed = 0;
+        siguienteSonidoFirmaRemota = 0;
         ultimoMarcadorRecibido = 0;
         marcador = {};
         bajasVistas = new Set();
@@ -2776,7 +2824,7 @@ window.Arena3D = (function () {
         const competitivo = cfg.clasificatoria && !cfg.practica;
         const baseRank = baseCompetitiva(config.modeloId);
         yo = crearPiloto({
-            nombre: cfg.nombreLocal, nave: config.modeloId, color: config.colorSkin, equipo: equipoLocal, indice: 0,
+            nombre: cfg.nombreLocal, nave: config.modeloId, color: config.colorSkin, personalizacion: config.personalizacion, equipo: equipoLocal, indice: 0,
             vidaMax: competitivo ? baseRank.vidaMax : Math.round((config.vidaMax || 120) * 1.6), escudoMax: competitivo ? baseRank.escudoMax : Math.round((config.escudoMax || 50) * 1.6),
             factorVel: competitivo ? 1 : (config.velocidad || 21) / 21, factorCadencia: competitivo ? 1 : config.cadenciaFactor || 1
         });
@@ -2862,7 +2910,7 @@ window.Arena3D = (function () {
         actualizarHud(dt);
         if (mundo.agua && mundo.bioma.agua && mundo.bioma.agua.lava) mundo.agua.material.emissiveIntensity = 0.8 + (preferencias().reducirDestellos ? 0 : Math.sin(elapsed * 0.6) * 0.035);
         if (mundo.cielo) mundo.cielo.position.copy(S.camera.position);
-        S.motorAudio(!terminado && yo && !yo.muerto, yo ? Math.min(1.4, yo.vel / (yo.perfil.crucero * yo.factorVel)) : 0, yo && yo.tonel > 0);
+        S.motorAudio(!terminado && yo && !yo.muerto, yo ? Math.min(1.4, yo.vel / (yo.perfil.crucero * yo.factorVel)) : 0, yo && yo.tonel > 0, yo && yo.nave);
     }
 
     function simularPaso(dt, elapsed) {
@@ -3009,7 +3057,7 @@ window.Arena3D = (function () {
         proyectiles.forEach(liberarProyectil);
         proyectiles = [];
         Object.keys(remotos).forEach(k => eliminarPiloto(remotos[k]));
-        remotos = {};
+        remotos = Object.create(null);
         bots.forEach(eliminarPiloto);
         bots = [];
         if (yo) { eliminarPiloto(yo); yo = null; }

@@ -263,25 +263,14 @@ window.Motor3D = (function () {
     }
 
     const COLOR_AMENAZA_DEFECTO = 0xff2bd6;
-    const COLOR_DISPARO_SEGURO = 0x00e5ff;
 
     function colorAmenazaActual() {
         return (escenarioActivo && escenarioActivo.colorAmenaza) || COLOR_AMENAZA_DEFECTO;
     }
 
-    function tonoGrados(colorHex) {
-        const hsl = { h: 0, s: 0, l: 0 };
-        new THREE.Color(colorHex).getHSL(hsl);
-        return { h: hsl.h * 360, s: hsl.s };
-    }
-
-    // Color de un disparo amistoso: el de la pintura, salvo que se parezca a la amenaza del mapa
+    // El núcleo conserva siempre la pintura; los rivales añaden un contorno de amenaza.
     function colorDisparoAmistoso(colorHex) {
-        const a = tonoGrados(colorAmenazaActual());
-        const b = tonoGrados(colorHex);
-        const dif = Math.abs(a.h - b.h);
-        const distancia = Math.min(dif, 360 - dif);
-        return (b.s > 0.25 && distancia < 55) ? COLOR_DISPARO_SEGURO : colorHex;
+        return Number.isInteger(colorHex) ? colorHex & 0xffffff : 0x00dcff;
     }
 
     // Solo liberar recursos de propiedad exclusiva; los modelos GLTF y cachés se comparten.
@@ -293,8 +282,12 @@ window.Motor3D = (function () {
 
     function liberarRecursosTemporales(obj) {
         if (!obj) return;
-        const liberados = new Set();
+        const liberados = new Set(), firmas = [];
         obj.traverse(n => {
+            if (n.userData && n.userData.liberarPersonalizacion) {
+                n.userData.liberarPersonalizacion(); delete n.userData.liberarPersonalizacion;
+            }
+            if (n.userData && n.userData.firmaProyectil) { firmas.push(n); return; }
             const recursos = [n.geometry, ...(Array.isArray(n.material) ? n.material : [n.material])];
             recursos.forEach(r => {
                 if (r && r.userData && r.userData.temporalCondor && !liberados.has(r)) {
@@ -302,6 +295,7 @@ window.Motor3D = (function () {
                 }
             });
         });
+        firmas.forEach(liberarProyectilFirma);
     }
 
     function retirarTemporal(obj) {
@@ -371,6 +365,7 @@ window.Motor3D = (function () {
         cooldownDisparo: 0,
         modeloId: 'NAVE_CONDOR_X',
         colorSkin: 0x00dcff,
+        personalizacion: null,
         velocidadBase: 20,
         cadenciaFactor: 1.0,
         // Maniobra evasiva (tonel / barrel roll) con fotogramas de invulnerabilidad
@@ -495,6 +490,10 @@ window.Motor3D = (function () {
     let busMaestro = null;
     let bufferRuido = null;
     let motorAudio = null;
+    let audioFirmas = null;
+    let arsenalVisual = null;
+    let audioFueraDeFoco = false;
+    let secuenciaEscucha = 0;
     let temporizadorAlarma = 0;
 
     function inicializarAudio() {
@@ -512,6 +511,7 @@ window.Motor3D = (function () {
                 busMaestro.gain.value = 1.0;
                 busMaestro.connect(compresor);
                 compresor.connect(audioCtx.destination);
+                if (window.ArsenalCondor) audioFirmas = window.ArsenalCondor.crearAudio(audioCtx, busMaestro);
 
                 // Ruido blanco precalculado (1 s) para explosiones, impactos y viento
                 bufferRuido = audioCtx.createBuffer(1, audioCtx.sampleRate, audioCtx.sampleRate);
@@ -520,8 +520,53 @@ window.Motor3D = (function () {
             }
         }
         if (audioCtx && audioCtx.state === 'suspended') {
-            audioCtx.resume();
+            const reanudacion = audioCtx.resume();
+            if (reanudacion && reanudacion.catch) reanudacion.catch(() => {});
         }
+    }
+
+    function sonarDisparoFirma(modeloId, opciones = {}) {
+        if (audioSilenciado || audioFueraDeFoco || contextoGraficoPerdido || volumenEfectos <= .01) return;
+        try {
+            inicializarAudio();
+            if (audioFirmas) audioFirmas.disparar(modeloId, { ...opciones,
+                volumen: Math.min(.3, volumenEfectos * .22 * (opciones.volumen ?? 1)) });
+            else sonarEfecto(opciones.sobrecarga ? 'disparo_overdrive' : 'disparo');
+        } catch (_) { /* El combate sigue disponible si el dispositivo de audio no responde. */ }
+    }
+
+    async function escucharFirmaAvion(modeloId) {
+        const secuencia = ++secuenciaEscucha;
+        if (modoEscena !== 'HANGAR' || audioSilenciado || volumenEfectos <= .01) return;
+        try {
+            inicializarAudio();
+            // Esta escucha responde a un clic. Los disparos de combate nunca esperan ni se encolan.
+            if (audioCtx && audioCtx.state === 'suspended') await audioCtx.resume();
+            if (secuencia === secuenciaEscucha && modoEscena === 'HANGAR') sonarDisparoFirma(modeloId, { volumen: .8 });
+        } catch (_) { /* Puede no haber un dispositivo de salida disponible. */ }
+    }
+
+    function crearProyectilFirma(modeloId, color, opciones = {}) {
+        if (!arsenalVisual && window.ArsenalCondor) arsenalVisual = window.ArsenalCondor.crear(THREE);
+        if (arsenalVisual) return arsenalVisual.obtener(modeloId, color, {
+            ...opciones, reducirDestellos: accesibilidadJuego.reducirDestellos || calidadGrafica === 'baja'
+        });
+        return crearMallaRayoPlasma(color, opciones.longitud || 2, .08, .24, true, opciones.amenaza);
+    }
+
+    function liberarProyectilFirma(mesh) {
+        if (arsenalVisual && mesh && mesh.userData.firmaProyectil) arsenalVisual.liberar(mesh);
+        else if (mesh && mesh.parent) mesh.parent.remove(mesh);
+    }
+
+    function normalizarPersonalizacion(datos) {
+        return window.AcabadosCondor ? window.AcabadosCondor.normalizar(datos) : { esquema: 'ESQUEMA_LISO', sticker: 'STICKER_NINGUNO', texto: '' };
+    }
+
+    function aplicarPersonalizacionInstancia(instancia, modeloId, color, personalizacion) {
+        if (!window.AcabadosCondor) return;
+        const acabado = window.AcabadosCondor.aplicar(THREE, instancia, modeloId, color, normalizarPersonalizacion(personalizacion));
+        if (acabado && acabado.liberar) instancia.userData.liberarPersonalizacion = () => acabado.liberar();
     }
 
     // Ráfaga de ruido filtrado con barrido de frecuencia (cuerpo de explosiones e impactos)
@@ -582,25 +627,31 @@ window.Motor3D = (function () {
         motorAudio = { salida, filtro, osc1, osc2, filtroViento };
     }
 
-    function actualizarMotorAudio(activo, factorVelocidad, enManiobra) {
+    function actualizarMotorAudio(activo, factorVelocidad, enManiobra, modeloId = jugador.modeloId) {
         if (!audioCtx) return;
+        activo = activo && !audioFueraDeFoco && !contextoGraficoPerdido;
         if (activo && !audioSilenciado && volumenEfectos > 0.01) asegurarMotorAudio();
         if (!motorAudio) return;
         const now = audioCtx.currentTime;
         const objetivo = (activo && !audioSilenciado) ? Math.min(0.11, volumenEfectos * 0.075) * (0.75 + factorVelocidad * 0.35) : 0;
         motorAudio.salida.gain.setTargetAtTime(objetivo, now, 0.12);
-        const tono = 58 + factorVelocidad * 22 + (enManiobra ? 18 : 0);
+        const firma = window.ArsenalCondor && window.ArsenalCondor.obtenerPerfil(modeloId).motor;
+        const tono = (firma ? firma.frecuencia : 58) + factorVelocidad * 22 + (enManiobra ? 18 : 0);
+        if (firma && motorAudio.modeloId !== modeloId) {
+            motorAudio.osc1.type = firma.tipo; motorAudio.osc2.type = firma.tipo;
+            motorAudio.modeloId = modeloId;
+        }
         motorAudio.osc1.frequency.setTargetAtTime(tono, now, 0.08);
-        motorAudio.osc2.frequency.setTargetAtTime(tono * 1.013, now, 0.08);
-        motorAudio.filtro.frequency.setTargetAtTime(380 + factorVelocidad * 520 + (enManiobra ? 600 : 0), now, 0.1);
+        motorAudio.osc2.frequency.setTargetAtTime(tono * (firma ? firma.relacion : 1.013), now, 0.08);
+        motorAudio.filtro.frequency.setTargetAtTime((firma ? firma.filtro : 380) + factorVelocidad * 520 + (enManiobra ? 600 : 0), now, 0.1);
         motorAudio.filtroViento.frequency.setTargetAtTime(700 + factorVelocidad * 900, now, 0.15);
     }
 
     function sonarEfecto(tipo) {
-        if (audioSilenciado || volumenEfectos <= 0.01) return;
+        if (audioSilenciado || audioFueraDeFoco || contextoGraficoPerdido || volumenEfectos <= 0.01) return;
         try {
             inicializarAudio();
-            if (!audioCtx || !busMaestro) return;
+            if (!audioCtx || audioCtx.state !== 'running' || !busMaestro) return;
             const now = audioCtx.currentTime;
             const vol = Math.min(0.35, volumenEfectos * 0.3);
 
@@ -961,95 +1012,22 @@ window.Motor3D = (function () {
     // POOL DE PARTÍCULAS REUTILIZABLES (CERO ALOCACIONES NI COMPILACIÓN DE
     // MATERIALES DURANTE EL COMBATE: CHISPAS ADITIVAS + HUMO VOLUMÉTRICO)
     // ========================================================================
-    let grupoParticulas = null;
-    const poolChispas = { items: [], cursor: 0 };
-    const poolHumo = { items: [], cursor: 0 };
-    const TAM_POOL_CHISPAS = 420;
-    const TAM_POOL_HUMO = 180;
-
+    let sistemaParticulas = null;
     function crearPoolParticulas() {
-        grupoParticulas = new THREE.Group();
-        grupoParticulas.name = 'poolParticulas';
-        const llenar = (pool, cantidad, esHumo) => {
-            for (let i = 0; i < cantidad; i++) {
-                const mat = new THREE.SpriteMaterial({
-                    map: esHumo ? texturasJuego.particulaHumo : texturasJuego.particulaChispa,
-                    color: 0xffffff,
-                    transparent: true,
-                    opacity: 0,
-                    blending: esHumo ? THREE.NormalBlending : THREE.AdditiveBlending,
-                    depthWrite: false
-                });
-                const sprite = new THREE.Sprite(mat);
-                sprite.visible = false;
-                sprite.renderOrder = esHumo ? 4 : 5;
-                grupoParticulas.add(sprite);
-                pool.items.push({ sprite, activo: false, vx: 0, vy: 0, vz: 0, vida: 0, vidaMax: 1, tamIni: 1, tamFin: 1, opacidad: 1, arrastre: 0, gravedad: 0, rotVel: 0 });
-            }
-        };
-        llenar(poolChispas, TAM_POOL_CHISPAS, false);
-        llenar(poolHumo, TAM_POOL_HUMO, true);
-        scene.add(grupoParticulas);
+        if (sistemaParticulas) sistemaParticulas.destruir();
+        if (!window.ParticulasCondor) return;
+        sistemaParticulas = window.ParticulasCondor.crear(THREE, { cantidadChispas: 420, cantidadHumo: 180,
+            texturaChispa: texturasJuego.particulaChispa, texturaHumo: texturasJuego.particulaHumo, camara: camera });
+        scene.add(sistemaParticulas.grupo);
     }
-
-    function emitirParticula(esHumo, x, y, z, vx, vy, vz, vida, tamIni, tamFin, colorHex, opacidad = 0.95, arrastre = 1.5, gravedad = 0) {
-        const pool = esHumo ? poolHumo : poolChispas;
-        if (!pool.items.length) return;
-        const p = pool.items[pool.cursor];
-        pool.cursor = (pool.cursor + 1) % pool.items.length;
-        p.activo = true;
-        p.vx = vx; p.vy = vy; p.vz = vz;
-        p.vida = vida; p.vidaMax = vida;
-        p.tamIni = tamIni; p.tamFin = tamFin;
-        p.opacidad = opacidad;
-        p.arrastre = arrastre;
-        p.gravedad = gravedad;
-        p.sprite.visible = true;
-        p.sprite.position.set(x, y, z);
-        p.sprite.scale.set(tamIni, tamIni, 1);
-        p.sprite.material.color.setHex(colorHex);
-        p.sprite.material.opacity = opacidad;
-        p.sprite.material.rotation = Math.random() * Math.PI * 2;
-        p.rotVel = (Math.random() - 0.5) * 2.0;
+    function emitirParticula(esHumo, x, y, z, vx, vy, vz, vida, tamIni, tamFin, colorHex, opacidad = .95, arrastre = 1.5, gravedad = 0) {
+        if (sistemaParticulas) sistemaParticulas.emitir(esHumo, x, y, z, vx, vy, vz, vida, tamIni, tamFin, colorHex, opacidad, arrastre, gravedad);
     }
-
     function actualizarPoolParticulas(dt, desplazamientoMundoZ) {
-        const procesar = (pool, esHumo) => {
-            for (let i = 0; i < pool.items.length; i++) {
-                const p = pool.items[i];
-                if (!p.activo) continue;
-                p.vida -= dt;
-                if (p.vida <= 0) {
-                    p.activo = false;
-                    p.sprite.visible = false;
-                    continue;
-                }
-                const amort = Math.exp(-p.arrastre * dt);
-                p.vx *= amort; p.vy = p.vy * amort - p.gravedad * dt; p.vz *= amort;
-                const pos = p.sprite.position;
-                pos.x += p.vx * dt;
-                pos.y += p.vy * dt;
-                // El humo queda anclado al mundo y se desplaza con el terreno (sensación de avance)
-                pos.z += p.vz * dt + (esHumo ? desplazamientoMundoZ * 0.55 : 0);
-                const t = 1 - p.vida / p.vidaMax;
-                const tam = p.tamIni + (p.tamFin - p.tamIni) * t;
-                p.sprite.scale.set(tam, tam, 1);
-                p.sprite.material.rotation += p.rotVel * dt;
-                // Chispas: apagado rápido; humo: aparición suave y desvanecido largo
-                p.sprite.material.opacity = esHumo
-                    ? p.opacidad * Math.min(1, t * 6) * (1 - t)
-                    : p.opacidad * (1 - t * t);
-            }
-        };
-        procesar(poolChispas, false);
-        procesar(poolHumo, true);
+        if (sistemaParticulas) sistemaParticulas.actualizar(dt, desplazamientoMundoZ);
     }
-
     function vaciarPoolParticulas() {
-        [poolChispas, poolHumo].forEach(pool => pool.items.forEach(p => {
-            p.activo = false;
-            p.sprite.visible = false;
-        }));
+        if (sistemaParticulas) sistemaParticulas.vaciar();
     }
 
     // ========================================================================
@@ -1393,7 +1371,7 @@ window.Motor3D = (function () {
     // ========================================================================
     // INSTANCIAS PBR DE LA FLOTA, ENEMIGOS Y JEFES
     // ========================================================================
-    function crearModeloAeronave3D(modeloIdPedido, colorHex, esEnemigo = false, esJefe = false, esElite = false) {
+    function crearModeloAeronave3D(modeloIdPedido, colorHex, esEnemigo = false, esJefe = false, esElite = false, personalizacion = null) {
         const root = new THREE.Group();
         const modeloId = modeloIdPedido;
         const escalaModelo = ESCALAS_MODELOS_GLB[modeloId] || 0.78;
@@ -1412,6 +1390,7 @@ window.Motor3D = (function () {
             const s = escalaModelo;
             instancia.scale.set(s, s, s);
             calibrarMaterialesInstanciaGLB(instancia, modeloId, colorHex, esEnemigo, esElite);
+            if (!esEnemigo) aplicarPersonalizacionInstancia(instancia, modeloId, colorHex, personalizacion);
 
             if (esEnemigo) {
                 instancia.rotation.y = Math.PI;
@@ -1436,6 +1415,7 @@ window.Motor3D = (function () {
                     const sc = escalaModelo;
                     nuevaInst.scale.set(sc, sc, sc);
                     calibrarMaterialesInstanciaGLB(nuevaInst, modeloId, colorHex, esEnemigo, esElite);
+                    if (!esEnemigo) aplicarPersonalizacionInstancia(nuevaInst, modeloId, colorHex, personalizacion);
                     if (esEnemigo) {
                         nuevaInst.rotation.y = Math.PI;
                     }
@@ -1655,6 +1635,8 @@ window.Motor3D = (function () {
         });
         canvasElement.addEventListener('webglcontextlost', evento => {
             evento.preventDefault(); contextoGraficoPerdido = true; acumuladorFisica = 0;
+            if (audioFirmas) audioFirmas.detener();
+            actualizarMotorAudio(false, 0, false);
             enemigos.filter(e => e.esJefe).forEach(en => {
                 limpiarAmenazasJefe(en); limpiarProyectilesJefe(en);
                 if (!esClienteCooperativo() && en.jefe) Object.assign(en.jefe, { etapa: 'transicion', restante: 1.5, duracion: 1.5, plan: null });
@@ -1776,6 +1758,7 @@ window.Motor3D = (function () {
         fabricas.push(() => crearModeloAeronave3D('NAVE_ENEMIGO_PESADO', 0xffb800, true, false, true));
         Object.values(window.JefesCondor.familias).forEach(f => fabricas.push(() => crearModeloAeronave3D(f.modelo, 0xff1744, true, true, false)));
         fabricas.push(() => crearMallaMeteoro3D(1.6));
+        if (window.ArsenalCondor) fabricas.push(() => crearProyectilFirma('NAVE_CONDOR_X', 0x00dcff));
         fabricas.push(() => {
             const g = new THREE.Group();
             g.add(crearMallaRayoPlasma(0x00e5ff, 2.0, 0.088, 0.24, true));
@@ -1812,6 +1795,7 @@ window.Motor3D = (function () {
         // partículas del pool y líneas de velocidad entran en la misma pasada
         emitirParticula(false, 0, 0.5, -8, 0, 0, 0, 30, 1, 1, 0xffffff, 0.9, 0, 0);
         emitirParticula(true, 2, 0.5, -8, 0, 0, 0, 30, 1, 1, 0x555555, 0.5, 0, 0);
+        actualizarPoolParticulas(0, 0);
         const lineasVisiblesAntes = lineasVelocidad ? lineasVelocidad.visible : false;
         if (lineasVelocidad) lineasVelocidad.visible = true;
         const hangarVisible = grupoHangar ? grupoHangar.visible : false;
@@ -1842,6 +1826,7 @@ window.Motor3D = (function () {
             renderer.setRenderTarget(null);
             destino.dispose();
             scene.remove(grupo);
+            liberarRecursosTemporales(grupo);
             estela.mesh.geometry.dispose();
             estela.mesh.material.dispose();
             vaciarPoolParticulas();
@@ -1882,7 +1867,7 @@ window.Motor3D = (function () {
         reportar(0.72, 'Preparando el hangar y los escenarios…');
         await esperarFotograma();
         const tEscenas = performance.now();
-        actualizarNaveHangar3D(jugador.modeloId, jugador.colorSkin);
+        actualizarNaveHangar3D(jugador.modeloId, jugador.colorSkin, jugador.personalizacion);
         tiempos.escenasMs = Math.round(performance.now() - tEscenas);
 
         // 3. Compilación de shaders y subida de geometría/texturas a la GPU
@@ -1965,10 +1950,10 @@ window.Motor3D = (function () {
         scene.add(grupoHangar);
     }
 
-    function mostrarAvionHangar(modeloId, colorSkinHex) {
+    function mostrarAvionHangar(modeloId, colorSkinHex, personalizacion) {
         if (!grupoHangar) return false;
         if (naveHangarMesh) retirarTemporal(naveHangarMesh);
-        naveHangarMesh = crearModeloAeronave3D(modeloId, colorSkinHex, false, false, false);
+        naveHangarMesh = crearModeloAeronave3D(modeloId, colorSkinHex, false, false, false, personalizacion);
         // Galería de materiales: el escudo jugable no debe teñir el fuselaje ni la cabina.
         naveHangarMesh.traverse(n => { if (n.name === 'burbujaEscudo') n.visible = false; });
         naveHangarMesh.scale.setScalar(1.08);
@@ -1983,26 +1968,27 @@ window.Motor3D = (function () {
         return true;
     }
 
-    function actualizarNaveHangar3D(modeloId, colorSkinHex) {
+    function actualizarNaveHangar3D(modeloId, colorSkinHex, personalizacion) {
         if (!PERFILES_VUELO[modeloId]) modeloId = 'NAVE_CONDOR_X';
         jugador.modeloId = modeloId;
         jugador.colorSkin = Number.isInteger(colorSkinHex) ? colorSkinHex & 0xffffff : 0x00dcff;
-        if (!previsualizacionHangar) mostrarAvionHangar(jugador.modeloId, jugador.colorSkin);
+        jugador.personalizacion = normalizarPersonalizacion(personalizacion);
+        if (!previsualizacionHangar) mostrarAvionHangar(jugador.modeloId, jugador.colorSkin, jugador.personalizacion);
     }
     function reiniciarVistaHangar() {
         vistaHangar.yaw = vistaHangar.pitch = vistaHangar.zoom = 0; vistaHangar.manual = false;
     }
-    function previsualizarAvionHangar(modeloId, colorSkinHex = 0x00dcff) {
+    function previsualizarAvionHangar(modeloId, colorSkinHex = 0x00dcff, personalizacion) {
         if (modoEscena !== 'HANGAR' || !PERFILES_VUELO[modeloId] || !grupoHangar) return false;
         const mismoModelo = previsualizacionHangar && previsualizacionHangar.modeloId === modeloId;
-        previsualizacionHangar = { modeloId, color: Number.isInteger(colorSkinHex) ? colorSkinHex & 0xffffff : 0x00dcff };
+        previsualizacionHangar = { modeloId, personalizacion: normalizarPersonalizacion(personalizacion), color: Number.isInteger(colorSkinHex) ? colorSkinHex & 0xffffff : 0x00dcff };
         // Comparar pinturas desde el mismo ángulo y distancia de inspección.
         if (!mismoModelo) reiniciarVistaHangar();
-        return mostrarAvionHangar(modeloId, previsualizacionHangar.color);
+        return mostrarAvionHangar(modeloId, previsualizacionHangar.color, previsualizacionHangar.personalizacion);
     }
     function restaurarAvionHangar() {
         previsualizacionHangar = null; reiniciarVistaHangar();
-        return mostrarAvionHangar(jugador.modeloId, jugador.colorSkin);
+        return mostrarAvionHangar(jugador.modeloId, jugador.colorSkin, jugador.personalizacion);
     }
     function rotarAvionHangar(yaw, pitch = 0) {
         if (!Number.isFinite(yaw) || !Number.isFinite(pitch)) return;
@@ -2022,6 +2008,8 @@ window.Motor3D = (function () {
         if (hudCombate) hudCombate.classList.remove('modo-arena');
         enemigos.filter(e => e.esJefe).forEach(limpiarAmenazasJefe);
         modoEscena = 'HANGAR';
+        if (audioFirmas) audioFirmas.detener();
+        proyectiles.forEach(p => retirarTemporal(p.mesh)); proyectiles = [];
         estadoJuego.enCurso = false;
         limpiarBarrasSaludEnemigosDOM();
         actualizarChipsPotenciadoresDOM();
@@ -2394,7 +2382,8 @@ window.Motor3D = (function () {
         return {
             THREE, scene, camera, renderer,
             luces: { sol: luzSol, ambiente: luzAmbiente, relleno: luzRellenoAeronaves, puntoJugador: luzPuntoJugador },
-            crearModelo: (nave, color) => crearModeloAeronave3D(nave, color, false, false, false),
+            crearModelo: (nave, color, personalizacion) => crearModeloAeronave3D(nave, color, false, false, false, personalizacion),
+            crearProyectilFirma, liberarProyectilFirma, sonarDisparoFirma,
             crearCondorDorado: crearCondorDorado3D,
             aletearCondor,
             crearMallaMisil,
@@ -2741,7 +2730,8 @@ window.Motor3D = (function () {
             estadoJuego.vidasReserva = 0; // igualdad: nadie tiene una vida extra que el rival no ve
         }
         jugador.modeloId = config.modeloId || 'NAVE_CONDOR_X';
-        jugador.colorSkin = config.colorSkin || 0x00dcff;
+        jugador.colorSkin = Number.isInteger(config.colorSkin) ? config.colorSkin & 0xffffff : 0x00dcff;
+        jugador.personalizacion = normalizarPersonalizacion(config.personalizacion);
         jugador.perfil = PERFILES_VUELO[jugador.modeloId] || PERFILES_VUELO.NAVE_CONDOR_X;
         jugador.velocidadBase = (config.velocidad || 21) * jugador.perfil.factorVelocidad;
         jugador.cadenciaFactor = (config.cadenciaFactor || 1.0) * jugador.perfil.factorCadencia;
@@ -2749,7 +2739,7 @@ window.Motor3D = (function () {
         jugador.cooldownManiobra = 0;
         jugador.rollVisual = 0;
 
-        jugador.mesh = crearModeloAeronave3D(jugador.modeloId, jugador.colorSkin, false, false, false);
+        jugador.mesh = crearModeloAeronave3D(jugador.modeloId, jugador.colorSkin, false, false, false, jugador.personalizacion);
         jugador.mesh.position.set(jugador.x, 0, jugador.z);
         jugador.mesh.renderOrder = 10;
         grupoMundoCombate.add(jugador.mesh);
@@ -2791,9 +2781,9 @@ window.Motor3D = (function () {
     }
 
     // Avión de otro piloto con su modelo y pintura; el anillo inferior indica el bando (verde aliado, rojo rival)
-    function crearAeronaveDePiloto(naveId, colorHex, esRival) {
+    function crearAeronaveDePiloto(naveId, colorHex, esRival, personalizacion) {
         const raiz = new THREE.Group();
-        const modelo = crearModeloAeronave3D(PERFILES_VUELO[naveId] ? naveId : 'NAVE_CONDOR_X', colorHex || 0x00dcff, false, false, false);
+        const modelo = crearModeloAeronave3D(PERFILES_VUELO[naveId] ? naveId : 'NAVE_CONDOR_X', colorHex ?? 0x00dcff, false, false, false, personalizacion);
         if (esRival) modelo.rotation.y = Math.PI;
         raiz.add(modelo);
         asegurarRecursosCompartidos3D();
@@ -2817,7 +2807,7 @@ window.Motor3D = (function () {
         for (let i = 0; i < cantidadRivales; i++) {
             const bot = rivalesIA[i];
             const modelo = PERFILES_VUELO[bot.nave] ? bot.nave : 'NAVE_F35';
-            const meshRival = crearAeronaveDePiloto(modelo, bot.color, true);
+            const meshRival = crearAeronaveDePiloto(modelo, bot.color, true, bot.personalizacion);
             const posX = (i - (cantidadRivales - 1) / 2) * 7.5;
             const posZ = -98 - i * 5.5;
             meshRival.position.set(posX, 0.4, posZ);
@@ -2827,6 +2817,7 @@ window.Motor3D = (function () {
                 id: contadorIdEnemigo++,
                 mesh: meshRival,
                 modeloId: modelo,
+                color: colorDisparoAmistoso(bot.color),
                 x: posX,
                 z: posZ,
                 prevX: posX,
@@ -2859,11 +2850,12 @@ window.Motor3D = (function () {
         const aliados = (configMultijugador && configMultijugador.aliadosIA) || [];
         if (!aliados.length) return;
         const bot = aliados[0];
-        const meshAliado = crearAeronaveDePiloto(bot.nave, bot.color, false);
+        const meshAliado = crearAeronaveDePiloto(bot.nave, bot.color, false, bot.personalizacion);
         meshAliado.position.set(3.8, 0, 2.0);
         grupoMundoCombate.add(meshAliado);
         remotosRed['aliado_coop'] = {
             mesh: meshAliado,
+            modeloId: bot.nave, color: colorDisparoAmistoso(bot.color),
             x: 3.8,
             z: 2.0,
             vida: 120,
@@ -3550,7 +3542,7 @@ window.Motor3D = (function () {
 
         const sobrecarga = estadoJuego.tiempoPoderActivo > 0;
         jugador.cooldownDisparo = (0.16 / jugador.cadenciaFactor) * (sobrecarga ? 0.55 : 1.0);
-        sonarEfecto(sobrecarga ? 'disparo_overdrive' : 'disparo');
+        sonarDisparoFirma(jugador.modeloId, { sobrecarga });
 
         if (estadoJuego.modalidad === 'TutorialInteractivo' && estadoJuego.pasoTutorial === 2) {
             estadoJuego.progresoTutorial++;
@@ -3561,7 +3553,7 @@ window.Motor3D = (function () {
             }
         }
 
-        const colorLaser = colorDisparoAmistoso(sobrecarga ? 0xffd54f : jugador.colorSkin);
+        const colorLaser = colorDisparoAmistoso(jugador.colorSkin);
         const offsets = ((jugador.perfil && jugador.perfil.laseres === 3) || sobrecarga)
             ? [-1.1, 0, 1.1]
             : [-0.85, 0.85];
@@ -3576,13 +3568,14 @@ window.Motor3D = (function () {
             const spawnX = jugador.x + ox;
             const spawnZ = jugador.z - 1.45;
 
-            const laser = crearMallaRayoPlasma(colorLaser, sobrecarga ? 2.25 : 2.0, 0.088, sobrecarga ? 0.28 : 0.24, true);
+            const laser = crearProyectilFirma(jugador.modeloId, colorLaser, { longitud: sobrecarga ? 2.35 : 2.15, ancho: .65, sobrecarga });
+            crearDestelloBoquilla3D(spawnX, spawnZ, colorLaser);
             laser.position.set(spawnX, 0.50, spawnZ);
             laser.rotation.y = Math.atan2(vx, vz);
             grupoMundoCombate.add(laser);
 
             proyectiles.push({
-                mesh: laser,
+                mesh: laser, color: colorLaser, modeloId: jugador.modeloId,
                 x: spawnX,
                 z: spawnZ,
                 prevX: spawnX,
@@ -3628,7 +3621,7 @@ window.Motor3D = (function () {
             for (let i = proyectiles.length - 1; i >= 0; i--) {
                 if (proyectiles[i].esEnemigo) {
                     crearExplosion3D(proyectiles[i].x, proyectiles[i].z, 0x00e5ff, 4);
-                    grupoMundoCombate.remove(proyectiles[i].mesh);
+                    retirarTemporal(proyectiles[i].mesh);
                     proyectiles.splice(i, 1);
                 }
             }
@@ -4447,6 +4440,7 @@ window.Motor3D = (function () {
             ajustarResolucionDinamica(dtCrudo);
         }
 
+        if (arsenalVisual) arsenalVisual.actualizar(modoEscena === 'COMBATE' ? tiempoFisica : elapsed);
         if (!enCalentamiento) {
             if (cinematica) cinematica.renderizar(scene, camera, { modo: modoEscena, nivel: modoEscena === 'ARENA' ? opcionesPartida.nivel : nivelActivoCombate });
             else renderer.render(scene, camera);
@@ -5196,7 +5190,7 @@ window.Motor3D = (function () {
         for (let i = proyectiles.length - 1; i >= 0; i--) {
             const p = proyectiles[i];
             if (!p.activo) {
-                grupoMundoCombate.remove(p.mesh);
+                retirarTemporal(p.mesh);
                 proyectiles.splice(i, 1);
                 continue;
             }
@@ -5213,7 +5207,7 @@ window.Motor3D = (function () {
             // Ciclo de vida estricto y límites espaciales
             if (p.tiempoVida >= (p.tiempoVidaMax || 4.8) || p.z < -85 || p.z > 24 || Math.abs(p.x) > 26) {
                 p.activo = false;
-                grupoMundoCombate.remove(p.mesh);
+                retirarTemporal(p.mesh);
                 proyectiles.splice(i, 1);
                 continue;
             }
@@ -5240,7 +5234,7 @@ window.Motor3D = (function () {
                         }
                         sumarCargaPoder(5);
                         estadoJuego.puntos += 25 * estadoJuego.combo;
-                        crearExplosion3D(p.x, p.z, 0x00e5ff, 6);
+                        crearExplosion3D(p.x, p.z, p.color ?? jugador.colorSkin, accesibilidadJuego.reducirDestellos ? 3 : 6);
                         impacto = true;
                         actualizarHudDOM();
                         break;
@@ -5248,7 +5242,7 @@ window.Motor3D = (function () {
                 }
                 if (impacto) {
                     p.activo = false;
-                    grupoMundoCombate.remove(p.mesh);
+                    retirarTemporal(p.mesh);
                     proyectiles.splice(i, 1);
                     continue;
                 }
@@ -5267,7 +5261,7 @@ window.Motor3D = (function () {
                 }
                 if (impacto) {
                     p.activo = false;
-                    grupoMundoCombate.remove(p.mesh);
+                    retirarTemporal(p.mesh);
                     proyectiles.splice(i, 1);
                 }
             } else {
@@ -5284,7 +5278,7 @@ window.Motor3D = (function () {
                 }
                 if (bloqueadoPorRoca) {
                     p.activo = false;
-                    grupoMundoCombate.remove(p.mesh);
+                    retirarTemporal(p.mesh);
                     proyectiles.splice(i, 1);
                     continue;
                 }
@@ -5310,7 +5304,7 @@ window.Motor3D = (function () {
                     }
                     if (esClienteCooperativo()) consumidosCoop.add('P' + p.idCoop);
                     p.activo = false;
-                    grupoMundoCombate.remove(p.mesh);
+                    retirarTemporal(p.mesh);
                     proyectiles.splice(i, 1);
                 }
             }
@@ -5401,12 +5395,14 @@ window.Motor3D = (function () {
                     al.cooldownDisparo -= dt;
                     if (al.cooldownDisparo <= 0 && enemigos.length > 0) {
                         al.cooldownDisparo = 0.32;
-                        const laser = crearMallaRayoPlasma(colorDisparoAmistoso(0x00e676), 1.5, 0.07, 0.18, true);
+                        const laser = crearProyectilFirma(al.modeloId, al.color, { longitud: 1.8, ancho: .55 });
+                        sonarDisparoFirma(al.modeloId, { volumen: .3, pan: .35 });
                         laser.position.set(al.x, 0.45, al.z - 1.2);
                         laser.rotation.y = Math.PI;
                         grupoMundoCombate.add(laser);
                         proyectiles.push({
                             mesh: laser,
+                            color: al.color, modeloId: al.modeloId,
                             x: al.x,
                             z: al.z - 1.2,
                             prevX: al.x,
@@ -5507,6 +5503,7 @@ window.Motor3D = (function () {
         const multDano = cfgNivel.escalaDanoEnemigo || 1.0;
 
         if (en.esJefe) return; // Los jefes solo disparan mediante su encuentro anticipado.
+        if (en.esRivalMultijugador) sonarDisparoFirma(en.modeloId, { volumen: .3 / (1 + Math.abs(en.z - jugador.z) / 25), pan: Math.max(-.8, Math.min(.8, en.x / 20)) });
         {
             if (en.modeloId === 'NAVE_ENEMIGO_PESADO') {
                 // Crucero Blindado Gólem: Cañones pesados frontales o abanico triple dirigido (si es Élite)
@@ -5540,20 +5537,20 @@ window.Motor3D = (function () {
                 [-0.65, 0.65].forEach(ox => {
                     const posAla = transformarOffsetBoquilla(en, ox, 1.35);
                     const vec = calcularVectorDisparoNormalizado(posAla.x, posAla.z, jugador.x + ox * 0.8, jugador.z, velAtaque, 0);
-                    crearDestelloBoquilla3D(posAla.x, posAla.z, 0xff6d00);
-                    crearProyectilEnemigo3D(posAla.x, posAla.z, vec.vx, vec.vz, Math.round(9 * multDano), 'laser_estandar');
+                    crearDestelloBoquilla3D(posAla.x, posAla.z, en.esRivalMultijugador ? en.color : 0xff6d00);
+                    crearProyectilEnemigo3D(posAla.x, posAla.z, vec.vx, vec.vz, Math.round(9 * multDano), 'laser_estandar', en.esRivalMultijugador ? en : null);
                 });
             }
         }
     }
 
-    function crearProyectilEnemigo3D(x, z, vx, vz, dano, tipo = 'laser') {
+    function crearProyectilEnemigo3D(x, z, vx, vz, dano, tipo = 'laser', firmaPiloto = null) {
         const esOrbe = tipo === 'orbe_plasma';
         // Un único tono de amenaza por mapa; los tipos se distinguen por forma y tamaño
-        const colorProy = colorAmenazaActual();
+        const colorProy = firmaPiloto ? colorDisparoAmistoso(firmaPiloto.color) : colorAmenazaActual();
         const esPesado = tipo === 'haz_pesado' || tipo === 'laser_pesado';
 
-        const mesh = esOrbe
+        const mesh = firmaPiloto ? crearProyectilFirma(firmaPiloto.modeloId, colorProy, { longitud: 2.15, ancho: .65, amenaza: true }) : esOrbe
             ? crearMallaOrbePlasma(colorProy, 0.42)
             : crearMallaRayoPlasma(colorProy, tipo === 'haz_pesado' ? 2.4 : 1.75, esPesado ? 0.1 : 0.08, esPesado ? 0.27 : 0.24, true, true);
 
@@ -5564,6 +5561,7 @@ window.Motor3D = (function () {
         proyectiles.push({
             idCoop: contadorEntidadCoop++, tipoCoop: tipo,
             mesh: mesh,
+            color: colorProy, modeloId: firmaPiloto && firmaPiloto.modeloId,
             x: x,
             z: z,
             prevX: x,
@@ -5823,7 +5821,7 @@ window.Motor3D = (function () {
             for (let i = proyectiles.length - 1; i >= 0; i--) {
                 if (!proyectiles[i].esEnemigo) continue;
                 emitirParticula(false, proyectiles[i].x, 0.5, proyectiles[i].z, 0, 0, 0, 0.2, 0.6, 0.1, 0xff5252, 0.8, 0, 0);
-                grupoMundoCombate.remove(proyectiles[i].mesh);
+                retirarTemporal(proyectiles[i].mesh);
                 proyectiles.splice(i, 1);
             }
             meteoros3D.forEach(m => grupoMundoCombate.remove(m.mesh));
@@ -5977,6 +5975,7 @@ window.Motor3D = (function () {
 
     function configurarEventosEntrada() {
         window.addEventListener('keydown', e => {
+            if (e.target && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))) return;
             const acciones = window.EntradaJuego ? window.EntradaJuego.teclado(e.code, true) : [];
             if (!window.EntradaJuego) teclas[e.code] = true;
             if (modoEscena === 'ARENA') {
@@ -6016,6 +6015,9 @@ window.Motor3D = (function () {
 
         // Pausa automática al perder el foco (Alt+Tab, minimizar): estándar de juegos comerciales
         const pausarPorFoco = () => {
+            audioFueraDeFoco = true;
+            if (audioFirmas) audioFirmas.detener();
+            actualizarMotorAudio(false, 0, false);
             if (window.EntradaJuego) window.EntradaJuego.limpiar(); else Object.keys(teclas).forEach(k => { teclas[k] = false; });
             ratonDisparando = false;
             // Una carga a medias se lanza al perder el foco (no queda "pegada")
@@ -6026,6 +6028,7 @@ window.Motor3D = (function () {
             }
         };
         window.addEventListener('blur', pausarPorFoco);
+        window.addEventListener('focus', () => { audioFueraDeFoco = false; });
         document.addEventListener('visibilitychange', () => { if (document.hidden) pausarPorFoco(); });
 
         window.addEventListener('mousemove', e => {
@@ -6111,6 +6114,7 @@ window.Motor3D = (function () {
             return;
         }
         estadoJuego.pausado = !estadoJuego.pausado;
+        if (estadoJuego.pausado && audioFirmas) audioFirmas.detener();
         if (window.InterfazJuego && window.InterfazJuego.mostrarOverlayPausa) {
             window.InterfazJuego.mostrarOverlayPausa(estadoJuego.pausado, estadoJuego.checkpointJefe);
         }
@@ -6118,6 +6122,20 @@ window.Motor3D = (function () {
 
     function enviarRed(accion, datos) {
         if (window.InterfazJuego && window.InterfazJuego.enviarAccionRed) window.InterfazJuego.enviarAccionRed(accion, datos);
+    }
+
+    function actualizarAcabadoPilotoRemoto(rem, nave, color, personalizacion) {
+        const acabado = normalizarPersonalizacion(personalizacion);
+        const firma = JSON.stringify([nave, color, acabado]);
+        if (rem.firmaAcabado === firma) return;
+        const anterior = rem.mesh;
+        const nuevo = crearAeronaveDePiloto(nave, color, rem.esRival, acabado);
+        nuevo.position.copy(anterior.position); nuevo.quaternion.copy(anterior.quaternion);
+        nuevo.visible = anterior.visible;
+        if (anterior.parent) anterior.parent.add(nuevo);
+        rem.mesh = nuevo; rem.modeloId = nave; rem.color = color;
+        rem.personalizacion = acabado; rem.firmaAcabado = firma;
+        retirarTemporal(anterior);
     }
 
     function sincronizarRed(paquetes, modalidad) {
@@ -6130,11 +6148,23 @@ window.Motor3D = (function () {
         const modActual = modalidad || estadoJuego.modalidad || 'Multijugador_1v1';
         const esCooperativo = modActual === 'Multijugador_Cooperativo';
         const equipoLocal = (configMultijugador && configMultijugador.equipoLocal) || 1;
-        const pilotos = (configMultijugador && configMultijugador.pilotos) || {};
+        const pilotos = configMultijugador ? (configMultijugador.pilotos || (configMultijugador.pilotos = {})) : {};
 
         for (let i = 0; i < paquetes.length; i++) {
             const p = paquetes[i];
             if (!p || !p.id || p.piloto === nombreLocal) continue;
+
+            if (p.tipo === 'APPEARANCE') {
+                if (!PERFILES_VUELO[p.nave] || !Number.isInteger(p.color) || typeof p.contenido !== 'string' || p.contenido.length > 512) continue;
+                try {
+                    const personalizacion = normalizarPersonalizacion(JSON.parse(p.contenido));
+                    const anterior = Object.prototype.hasOwnProperty.call(pilotos, p.piloto) ? pilotos[p.piloto] : {};
+                    const color = p.color & 0xffffff;
+                    Object.defineProperty(pilotos, p.piloto, { value: { ...anterior, nave: p.nave, color, personalizacion }, writable: true, configurable: true, enumerable: true });
+                    if (remotosRed[p.id]) actualizarAcabadoPilotoRemoto(remotosRed[p.id], p.nave, color, personalizacion);
+                } catch (_) { /* Un acabado inválido no interrumpe la partida. */ }
+                continue;
+            }
 
             if (p.tipo === 'TACTICAL') {
                 if (p.equipo && p.equipo !== ((configMultijugador && configMultijugador.equipoLocal) || 1)) continue;
@@ -6204,7 +6234,7 @@ window.Motor3D = (function () {
             }
             if (p.tipo === 'LOBBY' || p.tipo === 'READY' || p.tipo === 'UNREADY' || p.tipo === 'JOIN' || p.tipo === 'START' || p.tipo === 'REMATCH' || p.tipo === 'NOREMATCH') continue;
 
-            const datosPiloto = pilotos[p.piloto] || {};
+            const datosPiloto = Object.prototype.hasOwnProperty.call(pilotos, p.piloto) ? pilotos[p.piloto] : {};
             const equipoRemoto = p.equipo || datosPiloto.equipo || 2;
             const esRival = !esCooperativo && equipoRemoto !== equipoLocal;
             // Los rivales se reflejan: cada jugador ve su propio avión abajo y al rival de frente
@@ -6247,7 +6277,7 @@ window.Motor3D = (function () {
                         crearExplosion3D(rem.x, rem.z, 0xff9100, 18);
                         grupoMundoCombate.remove(rem.mesh);
                         if (!abandono && esCooperativo) { rem.derribadoEn = relojRed; rem.mesh.visible = false; }
-                        else delete remotosRed[p.id];
+                        else { retirarTemporal(rem.mesh); delete remotosRed[p.id]; }
                         avisoCombate(abandono ? `${rem.nombre} se desconectó` : (esCooperativo ? `${rem.nombre} derribado · acércate y pulsa ${window.EntradaJuego ? window.EntradaJuego.etiqueta('rescatar') : 'V'} · rescate 3 s` : `${rem.nombre} fue derribado`), 'peligro', 5);
                         comprobarDerrotaEquipo();
                     }
@@ -6256,9 +6286,10 @@ window.Motor3D = (function () {
             }
 
             if (!rem) {
-                const nave = p.nave || datosPiloto.nave || 'NAVE_CONDOR_X';
-                const color = p.color || datosPiloto.color || 0x00dcff;
-                const mesh = crearAeronaveDePiloto(nave, color, esRival);
+                const nave = PERFILES_VUELO[p.nave] ? p.nave : (datosPiloto.nave || 'NAVE_CONDOR_X');
+                const color = colorDisparoAmistoso(p.color ?? datosPiloto.color);
+                const personalizacion = normalizarPersonalizacion(datosPiloto.personalizacion);
+                const mesh = crearAeronaveDePiloto(nave, color, esRival, personalizacion);
                 mesh.position.set(posX, esRival ? 0.4 : 0.0, posZ);
                 grupoMundoCombate.add(mesh);
                 rem = {
@@ -6267,6 +6298,7 @@ window.Motor3D = (function () {
                     nombre: p.piloto || (esRival ? 'Rival' : 'Aliado'),
                     mesh,
                     modeloId: nave,
+                    color, personalizacion, firmaAcabado: JSON.stringify([nave, color, personalizacion]),
                     x: posX, z: posZ, prevX: posX, prevZ: posZ, xMeta: posX, zMeta: posZ,
                     yaw: 0,
                     vida: p.vida || 100,
@@ -6310,14 +6342,18 @@ window.Motor3D = (function () {
                 const cantidad = (rafaga % 10) || ((PERFILES_VUELO[rem.modeloId] || {}).laseres === 3 ? 3 : 2);
                 const separaciones = cantidad === 3 ? [-1.1, 0, 1.1] : [-0.85, 0.85];
                 const sentido = esRival ? 1 : -1;
-                const color = esRival ? colorAmenazaActual() : colorDisparoAmistoso(p.color || 0x3ddc97);
+                const color = colorDisparoAmistoso(p.color ?? rem.color);
                 const z0 = rem.z + 1.45 * sentido;
+                if (relojRed >= (rem.siguienteSonidoFirma || 0)) {
+                    sonarDisparoFirma(rem.modeloId, { sobrecarga: abanico, volumen: .3 / (1 + Math.abs(rem.z - jugador.z) / 25), pan: Math.max(-.8, Math.min(.8, rem.x / 20)) });
+                    rem.siguienteSonidoFirma = relojRed + .07;
+                }
                 separaciones.forEach((ox, idx) => {
                     const ang = (abanico && cantidad === 3) ? (idx - 1) * 0.065 : 0;
                     const vx = Math.sin(ang) * 60 * (esRival ? -1 : 1);
                     const vz = Math.cos(ang) * 60 * sentido;
                     const x0 = rem.x + ox;
-                    const laser = crearMallaRayoPlasma(color, abanico ? 2.25 : 2.0, 0.08, abanico ? 0.27 : 0.22, true, esRival);
+                    const laser = crearProyectilFirma(rem.modeloId, color, { longitud: abanico ? 2.35 : 2.15, ancho: .65, amenaza: esRival, sobrecarga: abanico });
                     laser.position.set(x0, 0.5, z0);
                     laser.rotation.y = Math.atan2(vx, vz);
                     grupoMundoCombate.add(laser);
@@ -6325,7 +6361,7 @@ window.Motor3D = (function () {
                     proyectiles.push({
                         mesh: laser, x: x0, z: z0, prevX: x0, prevZ: z0, vx, vz,
                         radioColision: 0.22, tiempoVida: 0, tiempoVidaMax: 2.2, activo: true,
-                        esEnemigo: false, esVisual: true, dano: 0
+                        esEnemigo: false, esVisual: true, dano: 0, color, modeloId: rem.modeloId
                     });
                 });
             }
@@ -6343,6 +6379,7 @@ window.Motor3D = (function () {
         activarSuperpoderJugador: () => (modoEscena === 'ARENA' ? window.Arena3D.activarSuperpoder() : activarSuperpoderJugador()),
         alternarPausa,
         sonarEfecto,
+        escucharFirmaAvion,
         configurarPreferencias: function (volEfectos, silenciado, controlRaton, extras) {
             volumenEfectos = volEfectos;
             audioSilenciado = silenciado;
@@ -6360,7 +6397,7 @@ window.Motor3D = (function () {
                 }
             }
             configurarCinematica();
-            if (audioSilenciado) actualizarMotorAudio(false, 0, false);
+            if (audioSilenciado || volumenEfectos <= .01) { actualizarMotorAudio(false, 0, false); if (audioFirmas) audioFirmas.detener(); }
         },
         ejecutarManiobraEvasiva: () => (modoEscena === 'ARENA' ? window.Arena3D.tonel() : ejecutarManiobraEvasiva()),
         modoEscena: () => modoEscena,

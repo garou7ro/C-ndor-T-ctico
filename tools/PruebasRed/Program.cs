@@ -4,7 +4,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 
-static class Pruebas
+static partial class Pruebas
 {
     static int total;
     static void Exigir(bool ok, string nombre) { if (!ok) throw new Exception(nombre); Console.WriteLine("OK " + nombre); total++; }
@@ -104,6 +104,7 @@ static class Pruebas
         host.EnviarMensajeControl("LOBBY", "HOST", "HOST", TipoAeronave.F35_Lightning_II);
         await Task.Delay(100); cliente.Detener();
         Exigir(Extraer(cliente).Count == 0, "cierre vacía cola de sesión");
+        await ProbarApariencias();
         Console.WriteLine($"{total} comprobaciones de red aprobadas");
     }
     sealed class Proxy : IDisposable
@@ -113,8 +114,12 @@ static class Pruebas
         IPEndPoint? cliente;
         readonly CancellationTokenSource cts = new();
         readonly Task bucle;
-        byte[]? end;
+        byte[]? end, aparienciaRetenida;
+        IPEndPoint? destinoApariencia;
         public bool PerderStart, StartPerdido, DuplicarHit, PerderWelcome, WelcomePerdido, Bloqueado, PerderResumed, ResumedPerdido;
+        public bool PerderApariencia, AparienciaPerdida, RetenerApariencia, AparienciaRetenida;
+        public bool AparienciaAdelantoStart;
+        bool startPendiente;
         public int Puerto => ((IPEndPoint)socket.Client.LocalEndPoint!).Port;
         public Proxy(int puerto) { servidor = new(IPAddress.Loopback, puerto); bucle = Bucle(); }
         async Task Bucle()
@@ -131,11 +136,23 @@ static class Pruebas
                 if (desdeHost && PerderWelcome && doc.RootElement.GetProperty("Tipo").GetString() == "WELCOME") { PerderWelcome = false; WelcomePerdido = true; continue; }
                 string dato = doc.RootElement.TryGetProperty("Dato", out var d) ? d.GetString() ?? "" : "";
                 if (desdeHost && dato.StartsWith("END|")) end = r.Buffer;
-                if (desdeHost && PerderStart && dato.StartsWith("START|")) { PerderStart = false; StartPerdido = true; continue; }
+                if (desdeHost && PerderStart && dato.StartsWith("START|")) { PerderStart = false; StartPerdido = true; startPendiente = true; continue; }
+                if (desdeHost && dato.StartsWith("APPEARANCE|") && startPendiente) AparienciaAdelantoStart = true;
+                if (desdeHost && dato.StartsWith("START|")) startPendiente = false;
                 var destino = desdeHost ? cliente : servidor;
+                if (dato.StartsWith("APPEARANCE|") && PerderApariencia) { PerderApariencia = false; AparienciaPerdida = true; continue; }
+                if (dato.StartsWith("APPEARANCE|") && RetenerApariencia) { RetenerApariencia = false; AparienciaRetenida = true; aparienciaRetenida = r.Buffer; destinoApariencia = destino; continue; }
+                // Retiene también los reintentos del mismo sobre hasta que la prueba lo libere.
+                if (aparienciaRetenida != null && r.Buffer.AsSpan().SequenceEqual(aparienciaRetenida)) continue;
                 await socket.SendAsync(r.Buffer, destino);
                 if (!desdeHost && DuplicarHit && dato.StartsWith("HIT|")) await socket.SendAsync(r.Buffer, destino);
             }} catch (OperationCanceledException) { } catch (ObjectDisposedException) { }
+        }
+        public async Task LiberarApariencia()
+        {
+            var contenido = aparienciaRetenida; var destino = destinoApariencia;
+            aparienciaRetenida = null; destinoApariencia = null;
+            if (contenido != null && destino != null) await socket.SendAsync(contenido, destino);
         }
         public async Task RepetirEnd() { if (end != null && cliente != null) await socket.SendAsync(end, cliente); }
         public void Dispose() { cts.Cancel(); socket.Dispose(); try { bucle.Wait(1000); } catch { } cts.Dispose(); }

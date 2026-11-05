@@ -9,8 +9,8 @@ function arena(debug = false) {
     const timers = new Map();
     let next = 0;
     const context = {
-        window: { __CONDOR_DEBUG__: debug, InterfazJuego: {} },
-        performance: { now: () => 1000 }, externalTHREE: THREE,
+        window: { __CONDOR_DEBUG__: debug, InterfazJuego: {}, AcabadosCondor: require('../../CondorTactico/wwwroot/js/acabados.js') },
+        performance: { now: () => 1000 }, externalTHREE: THREE, externalArsenal: require('../../CondorTactico/wwwroot/js/arsenal.js'),
         setTimeout: callback => { const id = ++next; timers.set(id, callback); return id; },
         clearTimeout: id => timers.delete(id)
     };
@@ -59,11 +59,40 @@ function arena(debug = false) {
             reloj: t => { tiempoPartida = t; },
             autorizarRecuperacion,
             aliado: () => remotos.aliado,
-            eventos: () => eventosCombate
+            eventos: () => eventosCombate,
+            prepararCosmeticos: () => {
+                THREE=externalTHREE;
+                V={tmp:new THREE.Vector3(),fwd:new THREE.Vector3(),der:new THREE.Vector3(),obj:new THREE.Vector3()};
+                const registro=window.registro={modelos:[],sonidos:[],particulas:[],liberados:0,flota:externalArsenal.crear(THREE)};
+                S={scene:new THREE.Scene(),sonar:()=>{},
+                    crearModelo:(nave,color,personalizacion)=>{registro.modelos.push({nave,color,personalizacion});return new THREE.Group();},
+                    liberarRecursosTemporales:()=>registro.liberados++,
+                    crearProyectilFirma:(...a)=>registro.flota.obtener(...a),
+                    liberarProyectilFirma:m=>registro.flota.liberar(m),
+                    sonarDisparoFirma:(nave,opciones)=>registro.sonidos.push({nave,opciones}),
+                    emitirParticula:(...p)=>registro.particulas.push(p)};
+                mundo={grupo:new THREE.Group(),bioma:{espacio:true}};S.scene.add(mundo.grupo);
+                yo={nombre:'Local',equipo:1,nave:'NAVE_B2',color:0,cargaPoder:0,perfil:PERFILES.NAVE_B2,pos:new THREE.Vector3(0,120,0),quat:new THREE.Quaternion(),vel:90};
+                cfg={nombreLocal:'Local',modalidad:'Multijugador_Deathmatch',esHost:false,pilotos:{}};
+                activo=true;remotos=Object.create(null);marcador={};relojRed=10;siguienteSonidoFirmaRemota=0;
+                opcionesArena={};proyectiles=[];auraDorada=0;
+                return registro;
+            },
+            remoto: id => remotos[id],
+            sala: () => cfg.pilotos,
+            disparoFirma: (nave,color,propio,sobrecarga,reducirDestellos) => {
+                opcionesArena={reducirDestellos};
+                const piloto=propio?yo:{nombre:'Remoto',pos:new THREE.Vector3(10,120,0),quat:new THREE.Quaternion(),vel:90,esRival:true,equipo:2};
+                piloto.nave=nave;piloto.color=color;piloto.perfil=PERFILES[nave];
+                lanzarRafaga(piloto,piloto.perfil.laseres,sobrecarga,piloto.nombre,propio,!propio,null);
+                return proyectiles;
+            },
+            vaciarProyectiles: () => {proyectiles.forEach(liberarProyectil);proyectiles=[];}
 
         };
     return {\n        iniciar,`);
     vm.createContext(context);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../../CondorTactico/wwwroot/js/flota.js'), 'utf8'), context);
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../../CondorTactico/wwwroot/js/poderes.js'), 'utf8'), context);
     vm.runInContext(source, context);
     return { api: context.window.Arena3D, audit: context.window.audit, timers };
@@ -199,4 +228,61 @@ test('variantes de arena compensan carga y daño sin mutar las definiciones comp
     assert(Math.abs(potente.cargaSegundos - 1.4 * 1.3) < 1e-9);
     assert(rapido.nivel > equilibrado.nivel && equilibrado.nivel > potente.nivel);
     [rapido, potente, equilibrado].forEach(caso => assert.equal(caso.base, 1.4));
+});
+
+
+test('APPEARANCE se conserva antes de STATE y actualiza el modelo sin mover ni resucitar al piloto', () => {
+    const {api,audit}=arena(), registro=audit.prepararCosmeticos();
+    const personalizacion={esquema:'ESQUEMA_VECTOR',sticker:'STICKER_CONDOR',texto:'ALA 01'};
+    const apariencia={tipo:'APPEARANCE',id:'Remoto',piloto:'Remoto',nave:'NAVE_B2',color:0,contenido:JSON.stringify(personalizacion)};
+    api.sincronizarRed([apariencia]);
+    assert.equal(registro.modelos.length,0,'un acabado no crea un piloto en el origen');
+    assert.deepEqual(JSON.parse(JSON.stringify(audit.sala().Remoto.personalizacion)),personalizacion);
+    api.sincronizarRed([{tipo:'STATE',id:'Remoto',piloto:'Remoto',nave:'NAVE_B2',color:0,x:47,y:120,z:-83,qw:1,vida:72,equipo:2}]);
+    const r=audit.remoto('Remoto'), viejo=r.mesh;
+    assert.deepEqual(registro.modelos.at(-1).personalizacion, audit.sala().Remoto.personalizacion);
+    assert.equal(r.color,0);
+    let luzLiberada=0;
+    viejo.children[1].geometry.addEventListener('dispose',()=>luzLiberada++);
+    r.muerto=true;r.mesh.visible=false;
+    api.sincronizarRed([{...apariencia,color:0xc56c39,contenido:JSON.stringify({...personalizacion,texto:'ALA 02'})}]);
+    assert.deepEqual(r.pos.toArray(),[47,120,-83]);
+    assert.deepEqual(r.objPos.toArray(),[47,120,-83]);
+    assert.equal(r.vida,72);assert.equal(r.muerto,true);assert.equal(r.mesh.visible,false);
+    assert.equal(r.mesh.position.distanceTo(r.pos),0);
+    assert.notEqual(r.mesh,viejo);assert.equal(viejo.parent,null);
+    assert.equal(registro.liberados,1);assert.equal(luzLiberada,1,'libera también la geometría de navegación');
+    assert.equal(r.personalizacion.texto,'ALA 02');
+    api.sincronizarRed([{...apariencia,color:0xc56c39,contenido:JSON.stringify({...personalizacion,texto:'ALA 02'})}]);
+    assert.equal(registro.liberados,1,'la misma apariencia no reconstruye el avión');
+});
+
+test('las dieciséis ráfagas de arena conservan pintura, forma, daño y una voz por ráfaga al reciclarse', () => {
+    const {audit}=arena(), registro=audit.prepararCosmeticos();
+    const perfiles=require('../../CondorTactico/wwwroot/js/arsenal.js').perfiles;
+    const formas=new Set();
+    for(const perfil of Object.values(perfiles)) {
+        const antes=registro.sonidos.length;
+        const disparos=audit.disparoFirma(perfil.id,0xc56c39,true,true,false);
+        assert(disparos.length>=2 && disparos.length<=3);
+        assert.equal(registro.sonidos.length,antes+1);
+        assert.equal(registro.sonidos.at(-1).nave,perfil.id);
+        assert.equal(registro.sonidos.at(-1).opciones.sobrecarga,true);
+        for(const p of disparos){
+            assert.equal(p.mesh.userData.modeloFirma,perfil.id);
+            assert.equal(p.mesh.material.uniforms.uColor.value.getHex(),0xc56c39);
+            assert.equal(p.mesh.material.uniforms.uAmenaza.value,0);
+            assert.equal(p.dano,Math.round((disparos.length===3?9*.8:9)*(audit.baseCompetitiva(perfil.id).perfil.factorDano||1)));
+            formas.add(p.mesh.material.uniforms.uForma.value);
+        }
+        audit.vaciarProyectiles();
+        assert.equal(registro.flota.metricas().activas,0);
+    }
+    assert.equal(formas.size,16);
+    assert(registro.flota.metricas().creadas<=3,'las ráfagas reutilizan los mismos recursos');
+    const destellos=registro.particulas.length;
+    const rivales=audit.disparoFirma('NAVE_F35',0,false,false,true);
+    assert.equal(registro.particulas.length,destellos,'reducir destellos elimina el fogonazo');
+    assert(rivales.every(p=>p.mesh.material.uniforms.uColor.value.getHex()===0 && p.mesh.material.uniforms.uAmenaza.value===1));
+    audit.vaciarProyectiles();registro.flota.destruir();
 });

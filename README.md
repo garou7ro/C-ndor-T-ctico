@@ -3,7 +3,7 @@
 
   <h1>Cóndor Táctico 3D</h1>
   <p><strong>Del Lago Titicaca a la Trinchera Apu-Supay.</strong><br>Combate aéreo, identidad andina y una flota que evoluciona contigo.</p>
-  <p>Versión 5.3.9 · Windows · Campaña · Multijugador UDP · Cuentas locales SQLite</p>
+  <p>Versión 5.3.10 · Windows · Campaña · Multijugador UDP · Cuentas locales SQLite</p>
   <p>
     <a href="#primer-despegue">Primer despegue</a> ·
     <a href="#modos-de-juego">Modos de juego</a> ·
@@ -25,6 +25,8 @@ Su identidad visual nace del emblema del Cóndor Dorado, las aeronaves del proye
 
 - **Dos formas de volar.** Combate de campaña con cámara de persecución y arenas 3D abiertas con altura, alabeo y vuelo en cualquier dirección.
 - **Dieciséis cazas futuristas.** Proporciones aeronáuticas, cabinas, admisiones huecas, superficies de control y motores detallados. Pinturas visibles sobre el fuselaje y galería 360°.
+- **Arsenal propio por avión.** Dieciséis siluetas de proyectil y sonidos sintetizados exclusivos; el disparo conserva el color de la pintura equipada.
+- **Taller de personalización.** Seis pinturas nuevas, cuatro esquemas decorados, cinco stickers originales y una inscripción de hasta 18 caracteres sobre el fuselaje.
 - **Poderes con carga.** Mantén la tecla, elige el momento y suelta plasma, misiles o una singularidad; también puedes usar el salto con señuelo.
 - **Progreso por piloto.** Monedas, experiencia, inventario, mejoras por avión, logros, historial y clasificación MMR guardados en SQLite.
 - **Salas multijugador.** Descubrimiento en LAN, invitaciones por código, equipos, selección de mapa y estado de preparación.
@@ -127,6 +129,10 @@ En **Ajustes → Gráficos** puedes elegir:
 
 La composición conserva antialias mediante MSAA cuando está disponible y reutiliza sus buffers; redimensionar o cambiar de calidad libera los anteriores. Las pruebas de navegador recorren los diez escenarios, perfiles gráficos, tamaños de ventana y pérdida y recuperación del contexto WebGL.
 
+Cada avión tiene una firma de disparo propia, desde la **Corona Eclipse** del B‑2 hasta el **Tridente Quimera** y la **Pluma solar** del Cóndor. Los shaders dibujan sus perfiles y el color equipado se conserva incluso con sobrecarga; los disparos de pilotos rivales añaden un borde de amenaza. Web Audio sintetiza el timbre de cada arma y motor. Los controles de cámara de la galería incluyen una escucha de la firma.
+
+Las chispas y el humo se agrupan en dos mallas instanciadas, con capacidad de 600 partículas. El arsenal reutiliza geometría y materiales; el audio limita las voces simultáneas y reutiliza sus muestras sintetizadas. Estos cambios conservan el daño, la cadencia y las colisiones de las armas.
+
 ## La flota
 
 Los precios se expresan en monedas del juego. La fuente de los importes cobrados es [CatalogoJuego.cs](CondorTactico/Datos/CatalogoJuego.cs).
@@ -155,6 +161,8 @@ Cada avión tiene una célula modelada para su identidad: el ala continua del Ec
 El color elegido pinta el casco y sus bandas amplias; los paneles de grafito, el metal y las cabinas conservan su material. Los mapas PBR neutros mantienen las juntas y la rugosidad al cambiar de pintura. Las pruebas comparan las siluetas de los 120 pares de aeronaves y verifican el cambio visible de color en WebGL.
 
 **Explorar flota 360°** abre una galería desde el menú o desde las tarjetas de tienda, hangar y entrenamiento. Permite ver también aviones bloqueados, rotar horizontal y verticalmente, acercar, alejar y restablecer la vista; el encuadre se adapta al tamaño del avión y el zoom desplaza realmente la cámara. Al salir se recupera el avión equipado. La vista previa conserva tu equipo hasta que pulses una acción explícita: equipar, aplicar pintura o comprar. Las pinturas se prueban directamente sobre el modelo. Arrastra para girar y utiliza la rueda para acercarte; cambiar de pintura conserva el encuadre.
+
+El taller de la galería organiza **Pintura, Esquema, Stickers y Texto** en cuatro pestañas. Puedes previsualizar artículos antes de comprarlos y probar el acabado en vuelo. Comprar un esquema o sticker lo añade al inventario; **Aplicar al avión** guarda la combinación elegida. Cada avión conserva su esquema, sticker e inscripción, también al recuperar un equipo guardado. El texto admite letras, números, espacios, punto, guion y guion bajo; se dibuja sobre la superficie del fuselaje. Los acabados viajan con el piloto en multijugador.
 
 El hangar permite elegir aeronave y pintura. Las mejoras de blindaje, escudo, motor y cañón pertenecen a cada avión; la mejora de economía pertenece al piloto.
 
@@ -308,7 +316,7 @@ git config core.hooksPath .githooks
 
 Las regresiones de lógica cubren economía, persistencia y sesiones; las de red utilizan sockets locales, y las de JavaScript ejercitan estados del motor y la interfaz sin necesitar una GPU.
 
-Las compilaciones en Linux requieren `-p:EnableWindowsTargeting=true`. **La ejecución de WinForms/WebView2 y las pruebas de gráficos, audio y multijugador se realizan en Windows**; una compilación correcta no valida esas funciones.
+Las compilaciones en Linux requieren `-p:EnableWindowsTargeting=true`. Las pruebas de Chromium, SQLite y UDP local también pueden ejecutarse en Linux. **La aplicación WinForms/WebView2 y el rendimiento gráfico y sonoro del equipo final deben comprobarse en Windows**; una compilación correcta no sustituye esa validación.
 
 ### Publicar para Windows
 
@@ -350,6 +358,7 @@ Los recursos necesarios para ejecutar el juego ya están incluidos. Se conservan
 
 | Versión | Hito conservado en el historial |
 | :--- | :--- |
+| **5.3.10** | Personalización por avión con esquemas, stickers y texto; dieciséis firmas de proyectil y audio, partículas instanciadas y sincronización de acabados en red. |
 | **5.3.9** | Remodela los dieciséis aviones con células propias, destaca el ala volante Eclipse B‑2, renueva materiales y retratos y ajusta el encuadre y zoom del hangar. |
 | **5.3.8** | Cazas futuristas aeronáuticos, facción enemiga coherente, tres capitales de gran escala y diez encuentros con ataques anticipados y contraataques. |
 | **5.3.7** | Rediseña las dieciséis naves con siluetas de ciencia ficción, pintura de casco, menú simplificado y tutorial opcional según sesión. |

@@ -136,13 +136,37 @@
         <header class="galeria-cabecera"><div><span class="etiqueta">Tu flota</span><h2 id="galeria-nombre"></h2><p id="galeria-ficha"></p></div><div class="galeria-cabecera-acciones"><span id="galeria-saldo" class="galeria-saldo"></span><button id="galeria-volver" class="boton secundario">Volver <kbd>Esc</kbd></button></div></header>
         <div class="galeria-selector"><button id="galeria-anterior" class="boton secundario" aria-label="Aeronave anterior">← Anterior</button><span id="galeria-indice" aria-live="polite"></span><button id="galeria-siguiente" class="boton secundario" aria-label="Aeronave siguiente">Siguiente →</button></div>
         <aside class="galeria-personalizar" aria-label="Personalizar aeronave">
-            <div class="pinturas-cabecera"><strong>Apariencia</strong><span id="galeria-pintura-nombre"></span></div>
-            <div id="galeria-pinturas" class="selector-pinturas" role="group" aria-label="Pinturas de la aeronave"></div>
-            <button id="galeria-aplicar-pintura" class="boton secundario pequeno"></button>
+            <div class="pinturas-cabecera"><strong>Taller de vuelo</strong></div>
+            <div class="taller-pestanas" role="tablist" aria-label="Personalización">
+                <button id="tab-taller-pintura" data-taller-panel="pintura" role="tab" aria-controls="taller-pintura" aria-selected="true">Pintura</button>
+                <button id="tab-taller-esquema" data-taller-panel="esquema" role="tab" aria-controls="taller-esquema" aria-selected="false">Esquema</button>
+                <button id="tab-taller-sticker" data-taller-panel="sticker" role="tab" aria-controls="taller-sticker" aria-selected="false">Stickers</button>
+                <button id="tab-taller-texto" data-taller-panel="texto" role="tab" aria-controls="taller-texto" aria-selected="false">Texto</button>
+            </div>
+            <div id="taller-pintura" class="taller-panel" role="tabpanel" aria-labelledby="tab-taller-pintura">
+                <span id="galeria-pintura-nombre" class="taller-seleccion"></span>
+                <div id="galeria-pinturas" class="selector-pinturas" role="group" aria-label="Pinturas de la aeronave"></div>
+                <button id="galeria-aplicar-pintura" class="boton secundario pequeno"></button>
+            </div>
+            <div id="taller-esquema" class="taller-panel" role="tabpanel" aria-labelledby="tab-taller-esquema" hidden>
+                <div id="galeria-esquemas" class="taller-opciones" role="group" aria-label="Esquemas de pintura"></div>
+                <button id="galeria-comprar-esquema" class="boton secundario pequeno" hidden></button>
+            </div>
+            <div id="taller-sticker" class="taller-panel" role="tabpanel" aria-labelledby="tab-taller-sticker" hidden>
+                <div id="galeria-stickers" class="taller-opciones" role="group" aria-label="Stickers del avión"></div>
+                <button id="galeria-comprar-sticker" class="boton secundario pequeno" hidden></button>
+            </div>
+            <div id="taller-texto" class="taller-panel" role="tabpanel" aria-labelledby="tab-taller-texto" hidden>
+                <label for="galeria-texto-fuselaje">Texto del fuselaje</label>
+                <input id="galeria-texto-fuselaje" class="campo" type="text" maxlength="36" autocomplete="off" spellcheck="false" placeholder="Tu indicativo" aria-describedby="galeria-texto-ayuda galeria-texto-cuenta">
+                <div class="taller-texto-pie"><small id="galeria-texto-ayuda">Letras, números y . _ - · Gratis</small><small id="galeria-texto-cuenta">0 / 18</small></div>
+                <small>Se guarda para este avión al aplicar.</small>
+            </div>
+            <button id="galeria-aplicar-personalizacion" class="boton primario pequeno" hidden>Aplicar al avión</button>
         </aside>
         <footer class="galeria-pie"><div class="galeria-texto"><strong id="galeria-disponibilidad"></strong><p id="galeria-descripcion"></p><div class="galeria-acciones"><button id="galeria-equipar" class="boton primario"></button><button id="galeria-probar" class="boton secundario">Probar en vuelo</button><button id="galeria-equipo" class="boton fantasma">Equipo y mejoras</button></div></div>
-            <details class="galeria-camara"><summary>Controles de cámara</summary><small class="galeria-ayuda">Arrastra para girar · Rueda para acercar</small><div class="galeria-controles" role="group" aria-label="Controles de la vista tridimensional">
-                <button class="boton secundario" data-galeria-rotar="-.2" aria-label="Rotar a la izquierda">↶</button><button class="boton secundario" data-galeria-rotar=".2" aria-label="Rotar a la derecha">↷</button><button class="boton secundario" data-galeria-rotar="0" data-galeria-cabeceo="-.15" aria-label="Vista desde arriba">↑</button><button class="boton secundario" data-galeria-rotar="0" data-galeria-cabeceo=".15" aria-label="Vista desde abajo">↓</button><button class="boton secundario" data-galeria-zoom="-.3" aria-label="Acercar modelo">＋</button><button class="boton secundario" data-galeria-zoom=".3" aria-label="Alejar modelo">−</button><button id="galeria-restablecer" class="boton fantasma">Restablecer vista</button>
+            <details class="galeria-camara"><summary>Cámara y sonido</summary><small class="galeria-ayuda">Arrastra para girar · Rueda para acercar</small><div class="galeria-controles" role="group" aria-label="Controles de la vista tridimensional">
+                <button class="boton secundario" data-galeria-rotar="-.2" aria-label="Rotar a la izquierda">↶</button><button class="boton secundario" data-galeria-rotar=".2" aria-label="Rotar a la derecha">↷</button><button class="boton secundario" data-galeria-rotar="0" data-galeria-cabeceo="-.15" aria-label="Vista desde arriba">↑</button><button class="boton secundario" data-galeria-rotar="0" data-galeria-cabeceo=".15" aria-label="Vista desde abajo">↓</button><button class="boton secundario" data-galeria-zoom="-.3" aria-label="Acercar modelo">＋</button><button class="boton secundario" data-galeria-zoom=".3" aria-label="Alejar modelo">−</button><button id="galeria-escuchar" class="boton secundario">Escuchar disparo</button><button id="galeria-restablecer" class="boton fantasma">Restablecer vista</button>
             </div></details>
         </footer>
     </section>
@@ -254,6 +278,9 @@
     <script src="js/musica.js"></script>
     <script src="js/entrada.js"></script>
     <script src="js/flota.js"></script>
+    <script src="js/acabados.js"></script>
+    <script src="js/arsenal.js"></script>
+    <script src="js/particulas.js"></script>
     <script src="js/arena3d.js"></script>
     <script src="js/cinematica.js"></script>
     <script src="js/hangar.js"></script>
