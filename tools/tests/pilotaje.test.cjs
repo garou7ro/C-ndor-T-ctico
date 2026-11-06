@@ -53,7 +53,7 @@ test('práctica exige aceleración real, soltar y recuperar, y terminar el tonel
 // Ejecuta física y traducción de controles reales; el acceso solo se inyecta en esta copia de prueba.
 function motor(){
     let pad=null, raton={x:0,y:0,disparando:false}, usarRaton=false;
-    const c={window:{PilotajeCondor:PIL},externalTHREE:THREE,navigator:{getGamepads:()=>pad?[pad]:[]},performance:{now:()=>0},setTimeout,clearTimeout};
+    const c={window:{VueloCondor:require('../../CondorTactico/wwwroot/js/vuelo3d.js'), PilotajeCondor:PIL},externalTHREE:THREE,navigator:{getGamepads:()=>pad?[pad]:[]},performance:{now:()=>0},setTimeout,clearTimeout};
     vm.createContext(c);
     for(const f of ['entrada','flota'])vm.runInContext(fs.readFileSync(path.join(__dirname,`../../CondorTactico/wwwroot/js/${f}.js`),'utf8'),c);
     const source=fs.readFileSync(path.join(__dirname,'../../CondorTactico/wwwroot/js/arena3d.js'),'utf8').replace('    return {\n        iniciar,',`window.auditVuelo={

@@ -9,7 +9,7 @@ function arena(debug = false) {
     const timers = new Map();
     let next = 0;
     const context = {
-        window: { __CONDOR_DEBUG__: debug, InterfazJuego: {}, PilotajeCondor: require('../../CondorTactico/wwwroot/js/pilotaje.js'), AcabadosCondor: require('../../CondorTactico/wwwroot/js/acabados.js') },
+        window: { __CONDOR_DEBUG__: debug, InterfazJuego: {}, VueloCondor:require('../../CondorTactico/wwwroot/js/vuelo3d.js'), PilotajeCondor: require('../../CondorTactico/wwwroot/js/pilotaje.js'), AcabadosCondor: require('../../CondorTactico/wwwroot/js/acabados.js') },
         performance: { now: () => 1000 }, externalTHREE: THREE, externalArsenal: require('../../CondorTactico/wwwroot/js/arsenal.js'),
         setTimeout: callback => { const id = ++next; timers.set(id, callback); return id; },
         clearTimeout: id => timers.delete(id)

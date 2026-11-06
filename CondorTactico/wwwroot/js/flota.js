@@ -1,7 +1,11 @@
 // Identidad y equilibrio arcade compartidos por campaña, arena y hangar.
 // Cazas futuristas originales de diseño aeronáutico, con perfiles de vuelo equilibrados para el juego.
 // Los precios y la propiedad de aeronaves pertenecen al catálogo nativo C#.
-window.FlotaCondor = (function () {
+(function (raiz, fabrica) {
+    const api = fabrica();
+    if (typeof module === 'object' && module.exports) module.exports = api;
+    else raiz.FlotaCondor = api;
+})(typeof window !== 'undefined' ? window : globalThis, function () {
     'use strict';
     // Identidades de ciencia ficción. Los ID históricos se conservan para el progreso.
     const modelos = [
@@ -88,4 +92,4 @@ window.FlotaCondor = (function () {
     return Object.freeze({ aviones,ids:Object.freeze(aviones.map(a=>a.id)),lista:()=>aviones.slice(),obtener:id=>aviones.find(a=>a.id===id)||null,
         bonos:congelarTabla(bonos),perfilesClasicos:congelarTabla(perfilesClasicos),perfilesArena:congelarTabla(perfilesArena),
         rutas:Object.freeze(rutas),escalas:Object.freeze(escalas) });
-})();
+});
