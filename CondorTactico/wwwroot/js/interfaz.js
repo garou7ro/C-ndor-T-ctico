@@ -266,6 +266,7 @@ window.InterfazJuego = (function () {
         abrirGaleriaFlota(art.categoria === 'Aeronave' ? art.id : estado.aeronaveEquipada, origen);
         if (!galeriaFlota) return;
         galeriaFlota.categoriaOrigen = art.categoria;
+        if(['Poder','Mejora'].includes(art.categoria)){galeriaFlota.articuloEfecto=art.id;actualizarPersonalizacionGaleria();return;}
         if (art.categoria === 'Apariencia') { galeriaFlota.skin = art.id; galeriaFlota.panel = 'pintura'; }
         if (art.categoria === 'Esquema') { galeriaFlota.personalizacion.esquema = art.id; galeriaFlota.panel = 'esquema'; }
         if (art.categoria === 'Sticker') { galeriaFlota.personalizacion.sticker = art.id; galeriaFlota.panel = 'sticker'; }
@@ -292,6 +293,8 @@ window.InterfazJuego = (function () {
         document.getElementById('galeria-descripcion').textContent = art.desc;
         document.getElementById('galeria-disponibilidad').textContent = estado.comprados.includes(id) ? 'En tu hangar' : `Disponible en la tienda · ${formatoNumero(art.precio)} monedas`;
         document.getElementById('galeria-indice').textContent = `${IDS_AVIONES.indexOf(id) + 1} / ${IDS_AVIONES.length}`;
+        document.getElementById('galeria-taller').hidden=false;document.getElementById('galeria-articulo').hidden=true;
+        document.querySelector('.galeria-selector')?.removeAttribute('hidden');
         document.querySelectorAll('[data-galeria-rotar]').forEach(b => { b.onclick = () => window.Motor3D.rotarAvionHangar(Number(b.dataset.galeriaRotar), Number(b.dataset.galeriaCabeceo || 0)); });
         document.querySelectorAll('[data-galeria-zoom]').forEach(b => { b.onclick = () => window.Motor3D.zoomHangar(Number(b.dataset.galeriaZoom)); });
         document.querySelectorAll('[data-taller-panel]').forEach(b => { b.onclick = () => { galeriaFlota.panel = b.dataset.tallerPanel; actualizarPersonalizacionGaleria(); }; });
@@ -368,8 +371,38 @@ window.InterfazJuego = (function () {
         aplicar.onclick = aplicarPersonalizacionGaleria;
     }
 
+    function planVistaArticulo(id,nave=estado.aeronaveEquipada) {
+        const art=articulo(id);return window.TiendaCondor?.plan(art,estadisticasAvion(nave),nivelMejora(id,nave));
+    }
+
+    function actualizarVistaTecnica() {
+        const g=galeriaFlota,art=articulo(g.articuloEfecto),plan=planVistaArticulo(art.id,g.id);if(!plan)return;
+        document.getElementById('galeria-taller').hidden=true;document.getElementById('galeria-articulo').hidden=false;
+        document.querySelector('.galeria-selector')?.setAttribute('hidden','');
+        document.getElementById('galeria-nombre').textContent=art.nombre;
+        document.getElementById('galeria-ficha').textContent='Vista previa · '+nombreAvion(g.id);
+        document.getElementById('galeria-saldo').textContent=formatoNumero(estado.monedas)+' monedas';
+        document.getElementById('vista-articulo-avion').textContent=nombreAvion(g.id);
+        document.getElementById('vista-articulo-detalle').textContent=art.desc;
+        document.getElementById('galeria-descripcion').textContent='Prueba de campaña · las mejoras no se aplican al competitivo.';
+        const c=plan.comparacion;
+        document.getElementById('vista-articulo-comparacion').innerHTML=c?`<strong>${escapar(c.nombre)}</strong><div class="vista-cambio"><span>${c.antes}${c.unidad}</span><span aria-label="pasa a">→</span><b>${c.despues}${c.unidad}</b></div><small>Nivel ${plan.nivelActual} → ${plan.nivelPrueba}</small>`:etiquetaPoderHtml(art.id);
+        const demostrar=()=>window.Motor3D.previsualizarArticuloHangar?.(plan);
+        document.getElementById('vista-articulo-repetir').onclick=demostrar;
+        if(g.nivelDemostrado!==plan.nivelActual){g.nivelDemostrado=plan.nivelActual;demostrar();}
+        const comprado=estado.comprados.includes(art.id),equipado=estado.poderEquipado===art.id,mejora=art.categoria==='Mejora',costo=mejora?art.precioBase*(plan.nivelActual+1):art.precio;
+        const b=document.getElementById('galeria-equipar');
+        document.getElementById('galeria-disponibilidad').textContent=mejora?`Nivel ${plan.nivelActual} / ${art.nivelMax}`:equipado?'Poder equipado':comprado?'En tu hangar':`Disponible · ${formatoNumero(costo)} monedas`;
+        b.disabled=compraEnCurso||(mejora?plan.maximo||estado.monedas<costo:equipado||!comprado&&estado.monedas<costo);
+        b.textContent=compraEnCurso?'Guardando…':mejora?(plan.maximo?'Nivel máximo':estado.monedas<costo?'Faltan '+formatoNumero(costo-estado.monedas)+' monedas':`Mejorar a nivel ${plan.nivelPrueba} · ${formatoNumero(costo)}`):equipado?'Poder equipado':comprado?'Equipar poder':estado.monedas<costo?'Faltan '+formatoNumero(costo-estado.monedas)+' monedas':`Comprar y equipar · ${formatoNumero(costo)}`;
+        b.onclick=()=>{if(mejora)comprarMejora(art,costo,g.id);else if(comprado)equiparItem(art,true);else comprarItem(art);actualizarPersonalizacionGaleria();};
+        document.getElementById('galeria-equipo').hidden=true;
+        document.getElementById('galeria-probar').onclick=()=>{const extra={modeloId:g.id,practicaAvion:true,pruebaArticulo:art.id,poder:plan.poder||estado.poderEquipado,entrenamiento:{objetivos:'estaticos',cantidad:3}};cerrarGaleriaFlota(false);if(salaMultijugador)salirDeSala('Saliste de la sala para probar un artículo.');lanzarPartida('TutorialInteractivo',1,extra);};
+    }
+
     function actualizarPersonalizacionGaleria() {
         if (!galeriaFlota) return;
+        if(galeriaFlota.articuloEfecto){actualizarVistaTecnica();return;}
         document.getElementById('galeria-saldo').textContent = `${formatoNumero(estado.monedas)} monedas`;
         const { id, skin } = galeriaFlota;
         const nave = articulo(id), pintura = articulo(skin);
@@ -390,6 +423,7 @@ window.InterfazJuego = (function () {
         aplicar.disabled = compraEnCurso || (propia && aplicada) || (!propia && estado.monedas < pintura.precio);
         if (!propia && estado.monedas < pintura.precio) aplicar.textContent = `Faltan ${formatoNumero(pintura.precio - estado.monedas)} monedas`;
         aplicar.onclick = () => { if (propia) equiparItem(pintura, true); else comprarItem(pintura); actualizarPersonalizacionGaleria(); };
+        document.getElementById('galeria-equipo').hidden=false;
         const equipar = document.getElementById('galeria-equipar');
         const enHangar = estado.comprados.includes(id), enUso = estado.aeronaveEquipada === id;
         equipar.textContent = enHangar ? (enUso ? 'Nave equipada' : 'Equipar nave') : `Comprar nave · ${formatoNumero(nave.precio)}`;
@@ -2072,12 +2106,9 @@ window.InterfazJuego = (function () {
                 ${art.categoria === 'Aeronave' ? `<details class="tarjeta-detalles"><summary>Rendimiento</summary>${fichaAvionHtml(art.id)}${adquirido ? resumenMejorasHtml(art.id) : ''}</details>` : ''}
                 ${art.categoria === 'Poder' ? etiquetaPoderHtml(art.id) : ''}
                 <div class="tarjeta-pie">
-                    ${['Aeronave', 'Apariencia', 'Esquema', 'Sticker'].includes(art.categoria) ? `${!adquirido ? '<span class="precio">' + formatoNumero(art.precio) + '</span>' : ''}<button class="boton secundario">Ver y elegir</button>` : equipado ? `<button class="boton" disabled>${ico('check')}<span>Equipado</span></button>`
-                    : adquirido ? `<button class="boton secundario">${ico('hangar')}<span>Equipar</span></button>`
-                    : `<span class="precio ${alcanza ? '' : 'insuficiente'}">${ico('moneda')}${formatoNumero(art.precio)}</span><button class="boton ${alcanza ? 'primario' : ''}" ${alcanza && !compraEnCurso ? '' : 'disabled'}>${alcanza ? 'Comprar' : 'Insuficiente'}</button>`}
+                    ${!adquirido?`<span class="precio">${formatoNumero(art.precio)} monedas</span>`:''}<button class="boton secundario" data-ver-articulo="${art.id}">${art.categoria==='Aeronave'?'Ver avión':'Ver en mi avión'}</button>
                 </div>`;
-            const btn = card.querySelector('button:not([disabled])');
-            if (btn) btn.onclick = () => (['Aeronave', 'Apariencia', 'Esquema', 'Sticker'].includes(art.categoria) ? abrirVistaArticulo(art, 'tienda') : adquirido ? equiparItem(art, false, 'tienda') : comprarItem(art));
+            card.querySelector('[data-ver-articulo]').onclick=()=>abrirVistaArticulo(art,'tienda');
             grid.appendChild(card);
         });
         cuerpo.appendChild(grid);
@@ -2085,9 +2116,7 @@ window.InterfazJuego = (function () {
 
     // Mejoras: se elige el avión y se mejora solo ese (cada avión guarda sus propios niveles)
     function renderizarMejorasTienda(cuerpo) {
-        const propios = IDS_AVIONES.filter(id => estado.comprados.includes(id));
-        if (!naveTiendaMejoras || !propios.includes(naveTiendaMejoras)) naveTiendaMejoras = propios.includes(estado.aeronaveEquipada) ? estado.aeronaveEquipada : propios[0];
-        const nave = naveTiendaMejoras;
+        const nave=estado.aeronaveEquipada;naveTiendaMejoras=nave;
         const s = estadisticasAvion(nave);
 
         const selector = document.createElement('div');
@@ -2097,7 +2126,7 @@ window.InterfazJuego = (function () {
                 <span class="etiqueta">Avión a mejorar</span>
                 <small>Las mejoras de casco, escudo, motores y cañones son de cada avión.</small>
             </div>
-            <div class="selector-avion">${propios.map(id => `<button class="opcion-avion ${id === nave ? 'activa' : ''}" data-nave-mejora="${id}"><strong>${nombreAvion(id)}</strong><small>${id === estado.aeronaveEquipada ? 'Equipado · ' : ''}${(() => { const e = estadisticasAvion(id); const n = e.nBlindaje + e.nEscudo + e.nMotor + e.nCanon; return n === 0 ? 'Sin mejoras' : (n === 1 ? '1 mejora' : n + ' mejoras'); })()}</small></button>`).join('')}</div>
+            <strong>${escapar(nombreAvion(nave))}</strong>
             <div class="selector-mejoras-stats">
                 <span>${ico('vida')} Casco <strong>${s.vida}</strong></span>
                 <span>${ico('escudo')} Escudo <strong>${s.escudo}</strong></span>
@@ -2105,10 +2134,6 @@ window.InterfazJuego = (function () {
                 <span>${ico('fuego')} Cadencia <strong>${100 + s.nCanon * 15}%</strong></span>
             </div>`;
         cuerpo.appendChild(selector);
-        selector.querySelectorAll('[data-nave-mejora]').forEach(b => {
-            b.onclick = () => { if (b.dataset.naveMejora !== naveTiendaMejoras) { sonar('click'); naveTiendaMejoras = b.dataset.naveMejora; renderizarModalTienda('Mejora'); } };
-        });
-
         const grid = document.createElement('div');
         grid.className = 'grilla';
         catalogoArticulos.filter(a => a.categoria === 'Mejora').forEach(art => {
@@ -2124,10 +2149,9 @@ window.InterfazJuego = (function () {
                 <p class="tarjeta-texto">${art.desc}</p>
                 <div class="mejora-niveles">${Array.from({ length: art.nivelMax }, (_, i) => `<span class="${i < nivel ? 'lleno' : ''}"></span>`).join('')}</div>
                 <div class="tarjeta-pie">
-                    ${esMax ? `<button class="boton" disabled>${ico('check')}<span>Nivel máximo</span></button>`
-                    : `<span class="precio ${alcanza ? '' : 'insuficiente'}">${ico('moneda')}${formatoNumero(costo)}</span><button class="boton ${alcanza ? 'primario' : ''}" ${alcanza && !compraEnCurso ? '' : 'disabled'}>${alcanza ? 'Mejorar' : 'Insuficiente'}</button>`}
+                    <span class="precio">${esMax?'Nivel máximo':formatoNumero(costo)+' monedas'}</span><button class="boton secundario" data-ver-articulo="${art.id}">Ver en mi avión</button>
                 </div>`;
-            if (!esMax && alcanza) card.querySelector('button').onclick = () => comprarMejora(art, costo, nave);
+            card.querySelector('[data-ver-articulo]').onclick=()=>abrirVistaArticulo(art,'tienda');
             grid.appendChild(card);
         });
         cuerpo.appendChild(grid);
@@ -2139,7 +2163,7 @@ window.InterfazJuego = (function () {
             // La base de datos valida el precio y el saldo, y guarda el nivel de ESTE avión
             compraEnCurso = true;
             enviarComandoNativo('comprarMejora', { id: art.id, nave: art.porAvion ? nave : '', estado: estadoParaGuardar() });
-            renderizarModalTienda('Mejora');
+            if(galeriaFlota)actualizarPersonalizacionGaleria();else renderizarModalTienda('Mejora');
             return;
         }
         sonar('item');
@@ -2153,7 +2177,7 @@ window.InterfazJuego = (function () {
         verificarNuevosLogros();
         guardarEstadoLocal();
         refrescarMenuPrincipal();
-        renderizarModalTienda('Mejora');
+        if(galeriaFlota)actualizarPersonalizacionGaleria();else renderizarModalTienda('Mejora');
         mostrarToast(`${art.nombre}: nivel ${nivelMejora(art.id, nave)}${art.porAvion ? ' en ' + nombreAvion(nave) : ''}`);
     }
 
@@ -2610,7 +2634,8 @@ window.InterfazJuego = (function () {
         document.getElementById('hud-combate').classList.remove('oculta');
 
         const modeloPartida = extra.modeloId || estado.aeronaveEquipada;
-        const s = estadisticasAvion(modeloPartida);
+        const prueba=extra.practicaAvion&&extra.pruebaArticulo?planVistaArticulo(extra.pruebaArticulo,modeloPartida):null;
+        const s = prueba?prueba.stats:estadisticasAvion(modeloPartida);
         window.Motor3D.iniciarPartida3D({
             modalidad: modalidad,
             nivel: nivel,
@@ -2620,7 +2645,7 @@ window.InterfazJuego = (function () {
             practicaAvion: !!extra.practicaAvion,
             entrenamiento: extra.entrenamiento,
             control: extra.control,
-            poder: extra.poder,
+            poder: prueba?.poder||extra.poder,
             expedicion: extra.expedicion,
             variantePoder: estado.config.variantePoder || 'equilibrado',
             colorSkin: extra.colorSkin ?? obtenerColorSkinActual(),
@@ -2900,7 +2925,7 @@ window.InterfazJuego = (function () {
         document.getElementById('fin-btn-reintentar').onclick = () => window.Motor3D.reintentarMision(false);
         const btnTienda = document.getElementById('fin-btn-tienda');
         if (btnTienda) {
-            if (res.practicaAvion) { btnTienda.textContent = 'Probar otro avión'; btnTienda.onclick = () => { volverAlMenuPrincipal(); abrirModal('operaciones', 'entrenamiento'); }; }
+            if (res.practicaAvion) { const prueba=articulo(ultimaConfigPartida.extra?.pruebaArticulo);btnTienda.textContent=prueba?'Volver a la vista previa':'Probar otro avión';btnTienda.onclick=()=>{volverAlMenuPrincipal();if(prueba)abrirVistaArticulo(prueba,'tienda');else abrirModal('operaciones','entrenamiento');}; }
             else btnTienda.onclick = () => { volverAlMenuPrincipal(); abrirModal('tienda', 'Mejora'); };
         }
         if (res.expedicionId) { document.getElementById('fin-btn-reintentar').classList.add('oculta'); if (btnTienda) btnTienda.classList.add('oculta'); }
@@ -3075,6 +3100,7 @@ window.InterfazJuego = (function () {
             pestañas[siguiente].click(); pestañas[siguiente].focus();
             return;
         }
+        if(galeriaFlota?.articuloEfecto&&['ArrowLeft','ArrowRight'].includes(e.code)){e.preventDefault();window.Motor3D.rotarAvionHangar(e.code==='ArrowLeft'?-.2:.2);return;}
         if (galeriaFlota && (e.code === 'Escape' || !e.target.closest?.('.selector-pinturas')) && ['Escape', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Equal', 'Minus', 'Home'].includes(e.code)) {
             e.preventDefault();
             e.stopImmediatePropagation();

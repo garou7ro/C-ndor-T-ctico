@@ -3,7 +3,7 @@
 
   <h1>Cóndor Táctico 3D</h1>
   <p><strong>Del Lago Titicaca a la Trinchera Apu-Supay.</strong><br>Combate aéreo, identidad andina y una flota que evoluciona contigo.</p>
-  <p>Versión 5.3.20 · Windows · Campaña · Multijugador · Combate autoritativo local · SQLite</p>
+  <p>Versión 5.3.21 · Windows · Campaña · Multijugador · Combate autoritativo local · SQLite</p>
   <p>
     <a href="#primer-despegue">Primer despegue</a> ·
     <a href="#modos-de-juego">Modos de juego</a> ·
@@ -166,6 +166,8 @@ Cada avión tiene una célula modelada para su identidad: el ala continua del Ec
 El color elegido pinta el casco y sus bandas amplias; los paneles de grafito, el metal y las cabinas conservan su material. Los mapas PBR neutros mantienen las juntas y la rugosidad al cambiar de pintura. Las pruebas comparan las siluetas de los 120 pares de aeronaves y verifican el cambio visible de color en WebGL.
 
 **Explorar flota 360°** abre una galería desde el menú o desde las tarjetas de tienda, hangar y entrenamiento. Permite ver también aviones bloqueados, rotar horizontal y verticalmente, acercar, alejar y restablecer la vista; el encuadre se adapta al tamaño del avión y el zoom desplaza realmente la cámara. Al salir se recupera el avión equipado. La vista previa conserva tu equipo hasta que pulses una acción explícita: equipar, aplicar pintura o comprar. Las pinturas se prueban directamente sobre el modelo. Arrastra para girar y utiliza la rueda para acercarte; cambiar de pintura conserva el encuadre.
+
+Todos los artículos de la tienda se pueden previsualizar antes de comprar, incluso sin monedas. Pinturas, esquemas, stickers, poderes y mejoras se muestran sobre el avión equipado; las aeronaves muestran el modelo que estás inspeccionando. Los poderes incluyen una demostración visual a escala y las mejoras comparan el nivel actual con el siguiente. **Probar en vuelo** permite ensayar el artículo con el motor real, sin comprarlo, cambiar el equipo guardado ni recibir recompensas.
 
 El taller de la galería organiza **Pintura, Esquema, Stickers y Texto** en cuatro pestañas. Puedes previsualizar artículos antes de comprarlos y probar el acabado en vuelo. Comprar un esquema o sticker lo añade al inventario; **Aplicar al avión** guarda la combinación elegida. Cada avión conserva su esquema, sticker e inscripción, también al recuperar un equipo guardado. El texto admite letras, números, espacios, punto, guion y guion bajo; se dibuja sobre la superficie del fuselaje. Los acabados viajan con el piloto en multijugador.
 
@@ -367,6 +369,7 @@ Los recursos necesarios para ejecutar el juego ya están incluidos. Se conservan
 
 | Versión | Hito conservado en el historial |
 | :--- | :--- |
+| **5.3.21** | Permite previsualizar toda la tienda sobre el avión equipado y probar poderes y mejoras sin comprarlos. |
 | **5.3.20** | Pule Control del cielo: cordilleras fractales, escudos visibles, materiales escalables, saltos bloqueados sin coste y resolución de ausencias. |
 | **5.3.19** | Automatiza seis escenarios en WinForms y WebView2 reales, aislando los datos y comprobando recursos de trabajadores en Release. |
 | **5.3.18** | Refina escenarios con materiales PBR, prismas de colisión exactos, señales de equipo y medición de carga. |

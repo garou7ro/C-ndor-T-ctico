@@ -7,7 +7,7 @@
 window.Motor3D = (function () {
     let scene, camera, renderer, clock;
     let contextoGraficoPerdido = false;
-    let cinematica = null, bahiaHangar = null;
+    let cinematica = null, bahiaHangar = null, vistaArticulo = null;
     let intensidadCinematica = 80, contrasteVisualAlto = false;
     let modoEscena = 'HANGAR'; // 'HANGAR', 'COMBATE' (vista cenital) o 'ARENA' (mundo 3D abierto, arena3d.js)
 
@@ -1966,7 +1966,7 @@ window.Motor3D = (function () {
     function diagnosticoRendimiento() {
         const gpu = renderer ? obtenerInfoGpu() : null;
         return {
-            version:'5.3.20', modo:modoEscena, modalidad:estadoJuego.modalidad, mapa:opcionesPartida.nivel || 1,
+            version:'5.3.21', modo:modoEscena, modalidad:estadoJuego.modalidad, mapa:opcionesPartida.nivel || 1,
             perfil:perfilVisual, calidad:calidadGrafica, pixelRatio:renderer ? renderer.getPixelRatio() : null,
             resolucion:renderer ? [renderer.domElement.width,renderer.domElement.height] : null,
             escalaResolucion:Math.round(resolucionDinamica.escala*100)/100,
@@ -1988,6 +1988,7 @@ window.Motor3D = (function () {
     }
 
     function mostrarAvionHangar(modeloId, colorSkinHex, personalizacion) {
+        if(vistaArticulo)vistaArticulo.detener();
         if (!grupoHangar) return false;
         if (naveHangarMesh) retirarTemporal(naveHangarMesh);
         naveHangarMesh = crearModeloAeronave3D(modeloId, colorSkinHex, false, false, false, personalizacion);
@@ -2022,6 +2023,17 @@ window.Motor3D = (function () {
         // Comparar pinturas desde el mismo ángulo y distancia de inspección.
         if (!mismoModelo) reiniciarVistaHangar();
         return mostrarAvionHangar(modeloId, previsualizacionHangar.color, previsualizacionHangar.personalizacion);
+    }
+    function previsualizarArticuloHangar(config) {
+        if(modoEscena!=='HANGAR'||!previsualizacionHangar||!window.VistaArticuloCondor)return false;
+        if(!vistaArticulo)vistaArticulo=window.VistaArticuloCondor.crear(THREE,{
+            modelo:()=>naveHangarMesh,radio:()=>radioEncuadreHangar,
+            escudo:crearMaterialEscudoFresnelGLSL,proyectil:crearProyectilFirma,liberarProyectil:liberarProyectilFirma,
+            misil:crearMallaMisil,liberarTemporal:liberarRecursosTemporales,
+            disparo:sonarDisparoFirma,sonar:sonarEfecto,especial:sonarEspecial,
+            perfil:id=>PERFILES_VUELO[id]||PERFILES_VUELO.NAVE_CONDOR_X
+        });
+        return vistaArticulo.iniciar({...config,nave:previsualizacionHangar.modeloId,color:previsualizacionHangar.color});
     }
     function restaurarAvionHangar() {
         previsualizacionHangar = null; reiniciarVistaHangar();
@@ -2641,6 +2653,7 @@ window.Motor3D = (function () {
     }
 
     function iniciarPartida3D(config) {
+        if(vistaArticulo)vistaArticulo.detener();
         if (medidorRendimiento) medidorRendimiento.reiniciar();
         previsualizacionHangar = null; reiniciarVistaHangar();
         opcionesPartida = config; acumuladorFisica = 0; tiempoFisica = 0;
@@ -2716,8 +2729,8 @@ window.Motor3D = (function () {
         estadoJuego.disparos = 0;
         estadoJuego.impactos = 0;
         estadoJuego.cargaPoder = 100;
-        estadoJuego.tiempoPoderActivo = (config.cadenciaFactor && config.cadenciaFactor >= 1.5) ? 3.6 : 0;
-        estadoJuego.duracionMaxPoderActivo = (config.cadenciaFactor && config.cadenciaFactor >= 1.5) ? 3.6 : 6.0;
+        estadoJuego.tiempoPoderActivo = 0;
+        estadoJuego.duracionMaxPoderActivo = 6.0;
         estadoJuego.tiempoInvulnerable = 2.5;
         estadoJuego.duracionMaxInvulnerable = 2.5;
         estadoJuego.tiempoEnemigosParalizados = 0;
@@ -3657,7 +3670,7 @@ window.Motor3D = (function () {
             desplegarOleadaEnemiga3D(1, false);
         }
 
-        const poderId = (window.InterfazJuego && window.InterfazJuego.obtenerPoderEquipado()) || 'PODER_EMP';
+        const poderId = poderEquipadoActual();
 
         if (poderId === 'PODER_EMP') {
             if (esClienteCooperativo()) enviarRed('solicitudCooperativaRed', { contenido: JSON.stringify({ accion: 'poder', id: 'PODER_EMP' }) });
@@ -3734,6 +3747,7 @@ window.Motor3D = (function () {
     }
 
     function poderEquipadoActual() {
+        if(opcionesPartida.practicaAvion&&window.TiendaCondor?.poderes.includes(opcionesPartida.poder))return opcionesPartida.poder;
         return (window.InterfazJuego && window.InterfazJuego.obtenerPoderEquipado()) || 'PODER_EMP';
     }
 
@@ -4538,6 +4552,7 @@ window.Motor3D = (function () {
             naveHangarMesh.rotation.z = Math.sin(elapsed * 1.2) * 0.08;
             naveHangarMesh.rotation.x = vistaHangar.pitch + Math.cos(elapsed * 1.0) * 0.04;
         }
+        if(vistaArticulo)vistaArticulo.actualizar(dt,accesibilidadJuego);
         if (anilloHangar1) anilloHangar1.rotation.z = elapsed * 0.5;
         if (anilloHangar2) anilloHangar2.rotation.z = -elapsed * 0.8;
     }
@@ -6443,6 +6458,7 @@ window.Motor3D = (function () {
         inicializar,
         activarModoHangar,
         actualizarNaveHangar3D,
+        previsualizarArticuloHangar, diagnosticoVistaArticulo:()=>vistaArticulo?.diagnostico()||null,
         previsualizarAvionHangar, restaurarAvionHangar, rotarAvionHangar, zoomHangar, reiniciarVistaHangar,
         iniciarPartida3D,
         sincronizarRed,

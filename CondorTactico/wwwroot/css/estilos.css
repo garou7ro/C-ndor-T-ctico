@@ -1933,3 +1933,10 @@ summary:focus-visible { outline: 2px solid var(--acento); outline-offset: 4px; }
 @media(max-height:650px){.control-marcador{top:4rem;padding:.35rem 1rem}.control-objetivo{top:8.5rem}.control-objetivo span{font-size:.7rem}#control-radar{width:8rem;height:8rem}.control-marcador b{font-size:1.5rem}}
 .control-piloto { position:absolute; transform:translate(-50%,-100%); color:#8beaff; font-size:.7rem; padding:.15rem .3rem; border-bottom:1px solid currentColor; background:#061321a8; white-space:nowrap; }
 .control-piloto.rival { color:#ffad77; }
+
+#galeria-flota [hidden] { display:none !important; }
+#galeria-articulo p { color:var(--texto-2); font-size:.85rem; line-height:1.5; }
+#galeria-articulo small { color:var(--texto-2); font-size:.72rem; line-height:1.5; }
+.vista-cambio { display:flex; gap:.8rem; align-items:center; font-size:1.45rem; margin:.6rem 0; font-variant-numeric:tabular-nums; }
+.vista-cambio > b { color:var(--acento); }
+.vista-cambio > span:first-child { color:var(--texto-2); }

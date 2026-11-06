@@ -135,7 +135,7 @@
     <section id="galeria-flota" class="oculta" role="dialog" aria-modal="true" aria-labelledby="galeria-nombre">
         <header class="galeria-cabecera"><div><span class="etiqueta">Tu flota</span><h2 id="galeria-nombre"></h2><p id="galeria-ficha"></p></div><div class="galeria-cabecera-acciones"><span id="galeria-saldo" class="galeria-saldo"></span><button id="galeria-volver" class="boton secundario">Volver <kbd>Esc</kbd></button></div></header>
         <div class="galeria-selector"><button id="galeria-anterior" class="boton secundario" aria-label="Aeronave anterior">← Anterior</button><span id="galeria-indice" aria-live="polite"></span><button id="galeria-siguiente" class="boton secundario" aria-label="Aeronave siguiente">Siguiente →</button></div>
-        <aside class="galeria-personalizar" aria-label="Personalizar aeronave">
+        <aside id="galeria-taller" class="galeria-personalizar" aria-label="Personalizar aeronave">
             <div class="pinturas-cabecera"><strong>Taller de vuelo</strong></div>
             <div class="taller-pestanas" role="tablist" aria-label="Personalización">
                 <button id="tab-taller-pintura" data-taller-panel="pintura" role="tab" aria-controls="taller-pintura" aria-selected="true">Pintura</button>
@@ -163,6 +163,12 @@
                 <small>Se guarda para este avión al aplicar.</small>
             </div>
             <button id="galeria-aplicar-personalizacion" class="boton primario pequeno" hidden>Aplicar al avión</button>
+        </aside>
+        <aside id="galeria-articulo" class="galeria-personalizar" aria-label="Vista previa del artículo" hidden>
+            <span class="etiqueta">Sobre tu avión equipado</span><strong id="vista-articulo-avion"></strong>
+            <p id="vista-articulo-detalle"></p><div id="vista-articulo-comparacion" aria-live="polite"></div>
+            <button id="vista-articulo-repetir" class="boton secundario">Repetir efecto</button>
+            <small>Demostración visual a escala. Gira el avión o prueba el alcance en vuelo.</small>
         </aside>
         <footer class="galeria-pie"><div class="galeria-texto"><strong id="galeria-disponibilidad"></strong><p id="galeria-descripcion"></p><div class="galeria-acciones"><button id="galeria-equipar" class="boton primario"></button><button id="galeria-probar" class="boton secundario">Probar en vuelo</button><button id="galeria-equipo" class="boton fantasma">Equipo y mejoras</button></div></div>
             <details class="galeria-camara"><summary>Cámara y sonido</summary><small class="galeria-ayuda">Arrastra para girar · Rueda para acercar</small><div class="galeria-controles" role="group" aria-label="Controles de la vista tridimensional">
@@ -279,6 +285,7 @@
     <script src="js/musica.js"></script>
     <script src="js/entrada.js"></script>
     <script src="js/flota.js"></script>
+    <script src="js/tienda-preview.js"></script>
     <script src="js/acabados.js"></script>
     <script src="js/arsenal.js"></script>
     <script src="js/particulas.js"></script>
@@ -294,6 +301,7 @@
     <script src="js/arena3d.js"></script>
     <script src="js/cinematica.js"></script>
     <script src="js/hangar.js"></script>
+    <script src="js/vista-articulo.js"></script>
     <script src="js/jefes.js"></script>
     <script src="js/rendimiento.js"></script>
     <script src="js/motor3d.js"></script>
