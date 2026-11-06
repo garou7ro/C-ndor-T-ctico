@@ -3,7 +3,7 @@
 
   <h1>Cóndor Táctico 3D</h1>
   <p><strong>Del Lago Titicaca a la Trinchera Apu-Supay.</strong><br>Combate aéreo, identidad andina y una flota que evoluciona contigo.</p>
-  <p>Versión 5.3.10 · Windows · Campaña · Multijugador UDP · Cuentas locales SQLite</p>
+  <p>Versión 5.3.11 · Windows · Campaña · Multijugador UDP · Cuentas locales SQLite</p>
   <p>
     <a href="#primer-despegue">Primer despegue</a> ·
     <a href="#modos-de-juego">Modos de juego</a> ·
@@ -132,6 +132,8 @@ La composición conserva antialias mediante MSAA cuando está disponible y reuti
 Cada avión tiene una firma de disparo propia, desde la **Corona Eclipse** del B‑2 hasta el **Tridente Quimera** y la **Pluma solar** del Cóndor. Los shaders dibujan sus perfiles y el color equipado se conserva incluso con sobrecarga; los disparos de pilotos rivales añaden un borde de amenaza. Web Audio sintetiza el timbre de cada arma y motor. Los controles de cámara de la galería incluyen una escucha de la firma.
 
 Las chispas y el humo se agrupan en dos mallas instanciadas, con capacidad de 600 partículas. El arsenal reutiliza geometría y materiales; el audio limita las voces simultáneas y reutiliza sus muestras sintetizadas. Estos cambios conservan el daño, la cadencia y las colisiones de las armas.
+
+En **Ajustes → Gráficos → Presentación de combate**, el perfil **Competitiva** estabiliza la cámara y reduce destellos y halo durante el vuelo. Conserva el detalle gráfico, la pintura y los ajustes del hangar. **Mostrar rendimiento** añade un indicador opcional de FPS y P95; el informe local permite comparar sesiones sin enviar datos. El [plan competitivo y protocolo de medición](docs/COMPETITIVO.md) explica el alcance, los límites y las siguientes entregas.
 
 ## La flota
 
@@ -358,6 +360,7 @@ Los recursos necesarios para ejecutar el juego ya están incluidos. Se conservan
 
 | Versión | Hito conservado en el historial |
 | :--- | :--- |
+| **5.3.11** | Presentación competitiva opcional, medición local de fotogramas y respuesta de entrada, banco reproducible y lectura de controles sin clonación por fotograma. |
 | **5.3.10** | Personalización por avión con esquemas, stickers y texto; dieciséis firmas de proyectil y audio, partículas instanciadas y sincronización de acabados en red. |
 | **5.3.9** | Remodela los dieciséis aviones con células propias, destaca el ala volante Eclipse B‑2, renueva materiales y retratos y ajusta el encuadre y zoom del hangar. |
 | **5.3.8** | Cazas futuristas aeronáuticos, facción enemiga coherente, tres capitales de gran escala y diez encuentros con ataques anticipados y contraataques. |

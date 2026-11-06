@@ -90,6 +90,7 @@ window.Arena3D = (function () {
         while (acumulado + 1e-9 >= PASO && pasos < 30) {
             tiempoSimulacion += PASO;
             simular(PASO, tiempoSimulacion);
+            if (S && S.registrarPasoSimulacion) S.registrarPasoSimulacion();
             acumulado -= PASO; pasos++;
         }
         return pasos;
@@ -2758,7 +2759,7 @@ window.Arena3D = (function () {
         detener();
         activo = true;
         if (E) E.modo('arena');
-        opcionesArena = E ? E.configuracion() : {};
+        opcionesArena = E ? (E.lectura ? E.lectura() : E.configuracion()) : {};
         acumulado = 0; tiempoSimulacion = 0;
         eventosCombate = []; metricas = { evasionesExitosas: 0, poderesUsados: 0, suministrosRecogidos: 0, danioPorCategoria: {} };
         historialDanio = new Map(); asistencias = new Map(); senales = []; ultimoPing = -10;
@@ -3105,6 +3106,7 @@ window.Arena3D = (function () {
         tonel: tonelLocal,
         activo: () => activo,
         terminado: () => terminado,
+        menuAbierto: () => menuAbierto,
         // Para pruebas automáticas y diagnóstico
         diagnostico: () => ({
             activo, terminado, tiempoRestante: Math.round(tiempoRestante), modalidad: cfg && cfg.modalidad,

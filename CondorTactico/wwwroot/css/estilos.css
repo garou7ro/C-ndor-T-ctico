@@ -1896,3 +1896,9 @@ summary:focus-visible { outline: 2px solid var(--acento); outline-offset: 4px; }
     .taller-opcion { padding: .4rem .2rem; }
 }
 @media (max-width: 760px) { .galeria-personalizar { width: 16.5rem; } }
+.hud-rendimiento { display: block; margin-top: 5px; font: 10px/1.3 monospace; color: #c6e4e8; font-variant-numeric: tabular-nums; }
+.hud-rendimiento[hidden] { display: none; }
+.informe-rendimiento { margin: 14px 0; }
+.informe-rendimiento summary { cursor: pointer; }
+.informe-rendimiento textarea { width: 100%; margin-top: 8px; font: 11px/1.5 monospace; resize: vertical; }
+.presentacion-competitiva .hud-panel { backdrop-filter: none; }

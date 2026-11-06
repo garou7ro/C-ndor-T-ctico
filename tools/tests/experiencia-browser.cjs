@@ -80,6 +80,14 @@ test('experiencia nativa: invitado, taller por avión y registro con progreso pe
         await page.evaluate(() => window.__puentePendiente);
         assert((await perfil()).contratos.some(c => c.id === 'CONTRATO_EXPLORADOR' && c.elegido));
 
+        await page.evaluate(() => { InterfazJuego.cerrarModal(); InterfazJuego.abrirModal('ajustes'); });
+        await page.getByRole('button',{name:'Gráficos',exact:true}).click();
+        await page.locator('[data-seg="perfilVisual"] [data-valor="competitivo"]').click();
+        await page.locator('#cfg-rendimiento').check();
+        await page.locator('#cfg-btn-guardar').click();
+        await page.evaluate(() => window.__puentePendiente);
+        assert.equal((await perfil()).config.perfilVisual,'competitivo');
+
         const saldoInicial = (await perfil()).monedas;
         const acabado = { esquema:'ESQUEMA_VECTOR', sticker:'STICKER_CONDOR', texto:'KUNTUR 07' };
         const otroAcabado = { esquema:'ESQUEMA_LISO', sticker:'STICKER_NINGUNO', texto:'PRISMA 02' };
@@ -125,6 +133,8 @@ test('experiencia nativa: invitado, taller por avión y registro con progreso pe
         assert.deepEqual(await page.evaluate(() => InterfazJuego.obtenerPersonalizacionAvion('NAVE_F35')),otroAcabado);
         assert.equal(restaurado.monedas,comprado.monedas);
         assert.equal(restaurado.invitado,true);
+        assert.equal(restaurado.config.perfilVisual,'competitivo');
+        assert.equal(restaurado.config.mostrarRendimiento,true);
         const antes = await perfil();
         await page.evaluate(() => { InterfazJuego.cerrarModal(); InterfazJuego.abrirModal('cuenta'); });
         await page.locator('#cta-usuario').fill('piloto_prueba');
@@ -145,6 +155,8 @@ test('experiencia nativa: invitado, taller por avión y registro con progreso pe
         await page.evaluate(() => window.__puentePendiente);
         const registradoRestaurado = await perfil();
         assert.equal(registradoRestaurado.invitado,false);
+        assert.equal(registradoRestaurado.config.perfilVisual,'competitivo');
+        assert.equal(registradoRestaurado.config.mostrarRendimiento,true);
         assert.deepEqual(registradoRestaurado.personalizaciones,antes.personalizaciones,'la cuenta restaurada conserva el taller');
         assert.deepEqual(await page.evaluate(() => InterfazJuego.obtenerPersonalizacionAvion('NAVE_CONDOR_X')),acabado);
         assert.equal(await page.locator('#hud-combate').isVisible(),false,'la cuenta restaurada no reinicia el tutorial');

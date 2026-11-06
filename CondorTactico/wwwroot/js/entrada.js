@@ -34,6 +34,10 @@ window.EntradaJuego = (function () {
             reducirMovimiento: !!config.reducirMovimiento, reducirDestellos: !!config.reducirDestellos, altoContraste: !!config.altoContraste,
             escalaHUD: clamp(config.escalaHUD, 100, 150, 100)
         };
+        for (const mapa of [opciones.mapaTeclas, opciones.mapaMando]) {
+            Object.values(mapa).forEach(Object.freeze); Object.freeze(mapa);
+        }
+        Object.freeze(opciones);
         if (JSON.stringify(opciones) !== anterior) limpiar();
         return configuracion();
     }
@@ -79,6 +83,6 @@ window.EntradaJuego = (function () {
         getOwnPropertyDescriptor: () => ({ configurable: true, enumerable: true })
     });
     configurar();
-    return { configurar, configuracion, modo, teclado, accion, eje, raton, limpiar, etiqueta, codigos, botones, boton,
+    return { configurar, configuracion, lectura: () => opciones, modo, teclado, accion, eje, raton, limpiar, etiqueta, codigos, botones, boton,
         predeterminados: () => JSON.parse(JSON.stringify(BASE)), teclasCompatibles: () => proxy, acciones: () => Object.keys(BASE), resetPredeterminados: () => configurar({ ...opciones, mapaTeclas: {}, mapaMando: {} }) };
 })();

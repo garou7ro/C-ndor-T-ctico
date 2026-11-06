@@ -168,6 +168,7 @@ window.InterfazJuego = (function () {
             idioma: 'ES',
             dificultad: 'normal',
             calidadGrafica: 'alta',
+            perfilVisual: 'cinematico', mostrarRendimiento: false,
             intensidadCinematica: 80,
             intensidadSacudida: 1.0, reducirMovimiento: false, reducirDestellos: false, altoContraste: false, escalaHUD: 100, sensibilidadRaton: 1, sensibilidadMando: 1, zonaMuerta: 0.15, mapaTeclas: {}, variantePoder: 'equilibrado'
         },
@@ -184,7 +185,7 @@ window.InterfazJuego = (function () {
     });
     let estado = crearEstadoInicial();
 
-    const CONFIG_POR_DEFECTO = { volumenEfectos: 85, volumenMusica: 25, audioSilenciado: false, controlRaton: false, invertirCabeceo: false, pantallaCompleta: false, idioma: 'ES', dificultad: 'normal', calidadGrafica: 'alta', intensidadCinematica: 80, intensidadSacudida: 1.0 };
+    const CONFIG_POR_DEFECTO = { volumenEfectos: 85, volumenMusica: 25, audioSilenciado: false, controlRaton: false, invertirCabeceo: false, pantallaCompleta: false, idioma: 'ES', dificultad: 'normal', calidadGrafica: 'alta', perfilVisual: 'cinematico', mostrarRendimiento: false, intensidadCinematica: 80, intensidadSacudida: 1.0 };
 
     let ultimaConfigPartida = { modalidad: 'CampanaCasual', nivel: 1 };
     let salaMultijugador = null;
@@ -2465,10 +2466,13 @@ window.InterfazJuego = (function () {
             html += fila('Música', 'Volumen de la música durante tu vuelo.', `<input id="cfg-musica" class="rango" type="range" min="0" max="100" value="${b.volumenMusica ?? 25}" /><span class="valor-rango" data-valor-de="cfg-musica">${b.volumenMusica ?? 25}%</span>`);
             html += fila('Silenciar todo', 'Desactiva todos los sonidos del juego.', `<label class="interruptor"><input id="cfg-silencio" type="checkbox" ${b.audioSilenciado ? 'checked' : ''} /><span></span></label>`);
         } else if (pestana === 'graficos') {
+            html += fila('Presentación de combate', 'Competitiva estabiliza la cámara y reduce destellos y halo durante el vuelo. El hangar conserva tus ajustes.', segmentado('perfilVisual', [['cinematico', 'Cinemática'], ['competitivo', 'Competitiva']], b.perfilVisual || 'cinematico'));
             html += fila('Calidad gráfica', 'Elige el detalle de sombras y atmósfera. Ultra prioriza la presentación visual y exige más GPU.', segmentado('calidadGrafica', [['baja', 'Baja'], ['media', 'Media'], ['alta', 'Alta'], ['ultra', 'Ultra']], b.calidadGrafica));
             html += fila('Luz cinematográfica', 'Ajusta el halo luminoso y el tratamiento del color. 0 % desactiva este efecto.', `<input id="cfg-cinematica" class="rango" type="range" min="0" max="100" value="${b.intensidadCinematica ?? 80}" /><span class="valor-rango" data-valor-de="cfg-cinematica">${b.intensidadCinematica ?? 80}%</span>`);
             html += fila('Vibración de cámara', 'Temblor en explosiones e impactos. 0 % lo desactiva.', `<input id="cfg-sacudida" class="rango" type="range" min="0" max="100" value="${Math.round(b.intensidadSacudida * 100)}" /><span class="valor-rango" data-valor-de="cfg-sacudida">${Math.round(b.intensidadSacudida * 100)}%</span>`);
             html += fila('Pantalla completa', 'También con la tecla F11.', `<button id="cfg-btn-fullscreen" class="boton secundario pequeno">${ico('pantalla')}<span>Alternar</span></button>`);
+            html += fila('Mostrar rendimiento', 'FPS y tiempo del 95 % de los fotogramas durante el vuelo. Un tiempo menor indica mayor fluidez.', `<label class="interruptor"><input id="cfg-rendimiento" type="checkbox" ${b.mostrarRendimiento ? 'checked' : ''} /><span></span></label>`);
+            html += '<details class="informe-rendimiento"><summary id="cfg-informe-rendimiento">Informe local de rendimiento</summary><p class="ayuda">Selecciona y copia este informe para comparar equipos o comunicar un problema. Las mediciones permanecen en esta sesión.</p><textarea id="cfg-informe-datos" class="entrada" rows="8" readonly aria-label="Informe de rendimiento"></textarea></details>';
         } else if (pestana === 'accesibilidad') {
             html += '<p class="tarjeta-texto">Adapta la presentación a tu forma de jugar.</p>';
         } else {
@@ -2514,6 +2518,14 @@ window.InterfazJuego = (function () {
         });
         const fs = document.getElementById('cfg-btn-fullscreen');
         if (fs) fs.onclick = alternarPantallaCompleta;
+        const rendimiento = document.getElementById('cfg-rendimiento');
+        if (rendimiento) rendimiento.onchange = () => { b.mostrarRendimiento = rendimiento.checked; };
+        const informe = document.getElementById('cfg-informe-rendimiento');
+        if (informe) informe.onclick = () => {
+            const datos = window.Motor3D && window.Motor3D.diagnosticoRendimiento ? window.Motor3D.diagnosticoRendimiento() : { medicion:null };
+            datos.red = { rttMs: Number.isFinite(estado.red.latencia) && estado.red.latencia >= 0 ? estado.red.latencia : null };
+            document.getElementById('cfg-informe-datos').value = JSON.stringify(datos,null,2);
+        };
 
         document.getElementById('cfg-btn-guardar').onclick = () => {
             const nombreNuevo = limpiarNombre(b.nombrePiloto);

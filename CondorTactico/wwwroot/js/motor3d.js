@@ -404,6 +404,10 @@ window.Motor3D = (function () {
     let dificultadActual = 'normal';
     let intensidadSacudida = 1.0;
     let calidadGrafica = 'alta';
+    let perfilVisual = 'cinematico', mostrarRendimiento = false;
+    const medidorRendimiento = window.RendimientoCondor ? window.RendimientoCondor.crear() : null;
+    let siguienteIndicadorRendimiento = 0;
+    let inicioFotogramaAnterior = null;
     let escalaTiempo = 1.0;
     let tiempoCamaraSlowMo = 0;
 
@@ -1701,6 +1705,7 @@ window.Motor3D = (function () {
         configurarEventosEntrada();
 
         window.addEventListener('resize', () => {
+            if (medidorRendimiento) medidorRendimiento.reiniciar();
             camera.aspect = window.innerWidth / window.innerHeight;
             camera.updateProjectionMatrix();
             renderer.setSize(window.innerWidth, window.innerHeight);
@@ -1936,8 +1941,40 @@ window.Motor3D = (function () {
     // ESCENA 1: BAHÍA DE HANGAR 3D AAA (VISTA DESPEJADA SIN OBSTRUCCIÓN DE PILARES)
     // ========================================================================
     function configurarCinematica() {
-        if (cinematica) cinematica.configurar({ calidadGrafica, intensidadCinematica,
+        if (cinematica) cinematica.configurar({ calidadGrafica, intensidadCinematica: perfilCompetitivoActivo() ? 0 : intensidadCinematica,
             altoContraste: contrasteVisualAlto, ...accesibilidadJuego });
+    }
+
+    function perfilCompetitivoActivo() { return perfilVisual === 'competitivo' && modoEscena !== 'HANGAR'; }
+    function actualizarPresentacionCombate() {
+        const competitivo = perfilCompetitivoActivo();
+        accesibilidadJuego = { reducirMovimiento: accesibilidadBase.reducirMovimiento || competitivo,
+            reducirDestellos: accesibilidadBase.reducirDestellos || competitivo };
+        if (window.EntradaJuego) window.EntradaJuego.configurar({ ...window.EntradaJuego.configuracion(), ...accesibilidadJuego });
+        document.documentElement.classList.toggle('presentacion-competitiva', competitivo);
+        configurarCinematica();
+    }
+
+    function medicionCombateActiva() {
+        if (document.hidden || contextoGraficoPerdido || enCalentamiento || audioFueraDeFoco) return false;
+        if (modoEscena === 'ARENA') return window.Arena3D.activo() && !window.Arena3D.terminado() && !window.Arena3D.menuAbierto();
+        return modoEscena === 'COMBATE' && estadoJuego.enCurso && !estadoJuego.terminado && !estadoJuego.pausado && !estadoJuego.menuRed;
+    }
+    function registrarEntradaRendimiento() {
+        if (medidorRendimiento && medicionCombateActiva()) medidorRendimiento.entrada(performance.now());
+    }
+    function diagnosticoRendimiento() {
+        const gpu = renderer ? obtenerInfoGpu() : null;
+        return {
+            version:'5.3.11', modo:modoEscena, modalidad:estadoJuego.modalidad, mapa:opcionesPartida.nivel || 1,
+            perfil:perfilVisual, calidad:calidadGrafica, pixelRatio:renderer ? renderer.getPixelRatio() : null,
+            resolucion:renderer ? [renderer.domElement.width,renderer.domElement.height] : null,
+            escalaResolucion:Math.round(resolucionDinamica.escala*100)/100,
+            entorno:gpu ? { renderizador:gpu.gpu, webgl2:gpu.webgl2, navegador:navigator.userAgent } : null,
+            memoria:renderer ? { geometrias:renderer.info.memory.geometries, texturas:renderer.info.memory.textures } : null,
+            medicion:medidorRendimiento ? medidorRendimiento.informe() : null,
+            alcance:'Ventana de hasta 1800 fotogramas activos. CPU: envío de trabajo; entrada: evento procesado por simulación hasta envío a render. No mide GPU ni latencia física de pantalla.'
+        };
     }
 
     function construirEscenaHangar3D() {
@@ -2008,6 +2045,8 @@ window.Motor3D = (function () {
         if (hudCombate) hudCombate.classList.remove('modo-arena');
         enemigos.filter(e => e.esJefe).forEach(limpiarAmenazasJefe);
         modoEscena = 'HANGAR';
+        actualizarPresentacionCombate();
+        if (medidorRendimiento) medidorRendimiento.interrumpir();
         if (audioFirmas) audioFirmas.detener();
         proyectiles.forEach(p => retirarTemporal(p.mesh)); proyectiles = [];
         estadoJuego.enCurso = false;
@@ -2393,6 +2432,7 @@ window.Motor3D = (function () {
             actualizarParticulas: (dt) => actualizarPoolParticulas(dt, 0),
             sonar: sonarEfecto,
             motorAudio: actualizarMotorAudio,
+            registrarPasoSimulacion: () => { if (medidorRendimiento) medidorRendimiento.simular(); },
             colorDisparo: (c) => c,
             avisoCombate,
             teclas,
@@ -2419,6 +2459,7 @@ window.Motor3D = (function () {
 
     function iniciarArena(config) {
         modoEscena = 'ARENA';
+        actualizarPresentacionCombate();
         if (window.EntradaJuego) window.EntradaJuego.modo('arena');
         estadoJuego.modalidad = config.modalidad;
         estadoJuego.enCurso = false;
@@ -2458,6 +2499,7 @@ window.Motor3D = (function () {
     let metricasPartida = {}, eventosPartida = [], senalesTacticas = [], tiempoAvisoImpacto = 0;
     let rescateEquipoUsado = false, canalRescate = null;
     let accesibilidadJuego = { reducirMovimiento: false, reducirDestellos: false };
+    let accesibilidadBase = { reducirMovimiento: false, reducirDestellos: false };
     function registrarCaidaPiloto(nombre, atacante = '') {
         if (!esModoPvP() || !nombre || caidasRegistradas.has(nombre)) return;
         caidasRegistradas.add(nombre);
@@ -2599,6 +2641,7 @@ window.Motor3D = (function () {
     }
 
     function iniciarPartida3D(config) {
+        if (medidorRendimiento) medidorRendimiento.reiniciar();
         previsualizacionHangar = null; reiniciarVistaHangar();
         opcionesPartida = config; acumuladorFisica = 0; tiempoFisica = 0;
         metricasPartida = { evasionesExitosas: 0, poderesUsados: 0, suministrosRecogidos: 0, danioPorCategoria: {} }; eventosPartida = [];
@@ -2620,6 +2663,7 @@ window.Motor3D = (function () {
         const kbdPoderClasico = document.querySelector('#hud-caja-superpoder kbd');
         if (kbdPoderClasico) kbdPoderClasico.textContent = 'Q';
         modoEscena = 'COMBATE';
+        actualizarPresentacionCombate();
         if (window.EntradaJuego) window.EntradaJuego.modo('clasico');
         estadoJuego.ultimaCausa = null; tiempoAvisoImpacto = -10;
         if (grupoHangar) grupoHangar.visible = false;
@@ -4402,16 +4446,20 @@ window.Motor3D = (function () {
         while (acumuladorFisica + 1e-10 >= PASO_FISICA) {
             tiempoFisica += PASO_FISICA;
             actualizarEscenaCombate(PASO_FISICA, tiempoFisica);
+            if (medidorRendimiento) medidorRendimiento.simular();
             acumuladorFisica = Math.max(0, acumuladorFisica - PASO_FISICA);
         }
     }
 
     function bucleRenderizado() {
         requestAnimationFrame(bucleRenderizado);
+        const inicioTrabajo = performance.now();
+        const intervaloMs = inicioFotogramaAnterior === null ? 0 : inicioTrabajo-inicioFotogramaAnterior;
+        inicioFotogramaAnterior = inicioTrabajo;
         const dtCrudo = clock.getDelta();
         // El driver puede perder el contexto antes de entregar su evento al DOM.
         // No compilar shaders en ese intervalo: WebGL devuelve logs nulos.
-        if (contextoGraficoPerdido || renderer.getContext().isContextLost()) { acumuladorFisica = 0; return; }
+        if (contextoGraficoPerdido || renderer.getContext().isContextLost()) { acumuladorFisica = 0; if (medidorRendimiento) medidorRendimiento.interrumpir(); return; }
         const dtReal = Math.min(dtCrudo, 0.1);
         const elapsed = clock.getElapsedTime();
         uniformsGlobalesShader.uTime.value = elapsed;
@@ -4442,8 +4490,26 @@ window.Motor3D = (function () {
 
         if (arsenalVisual) arsenalVisual.actualizar(modoEscena === 'COMBATE' ? tiempoFisica : elapsed);
         if (!enCalentamiento) {
-            if (cinematica) cinematica.renderizar(scene, camera, { modo: modoEscena, nivel: modoEscena === 'ARENA' ? opcionesPartida.nivel : nivelActivoCombate });
-            else renderer.render(scene, camera);
+            const autoReset = renderer.info.autoReset;
+            renderer.info.autoReset = false; renderer.info.reset();
+            try {
+                if (cinematica) cinematica.renderizar(scene, camera, { modo: modoEscena, nivel: modoEscena === 'ARENA' ? opcionesPartida.nivel : nivelActivoCombate });
+                else renderer.render(scene, camera);
+            } finally { renderer.info.autoReset = autoReset; }
+        }
+        if (medidorRendimiento) {
+            const ahora = performance.now();
+            if (medicionCombateActiva()) medidorRendimiento.fotograma(intervaloMs,ahora-inicioTrabajo,ahora,renderer.info.render.calls,renderer.info.render.triangles);
+            else medidorRendimiento.interrumpir();
+            const indicador = elHud('hud-rendimiento');
+            if (indicador) {
+                indicador.hidden = !mostrarRendimiento || modoEscena === 'HANGAR';
+                if (!indicador.hidden && ahora >= siguienteIndicadorRendimiento) {
+                    const informe = medidorRendimiento.informe();
+                    indicador.textContent = informe.fps === null ? 'Midiendo rendimiento…' : `${Math.round(informe.fps)} FPS · P95 ${informe.fotograma.p95Ms} ms`;
+                    siguienteIndicadorRendimiento = ahora+1000;
+                }
+            }
         }
     }
 
@@ -4550,7 +4616,7 @@ window.Motor3D = (function () {
         const el = elHud('hud-vineta-dano');
         if (!el) return;
         const critico = pctVida < 0.3 && modoEscena === 'COMBATE' && estadoJuego.enCurso;
-        const pulso = critico ? (0.25 + 0.2 * Math.sin(performance.now() * 0.008)) * (1 - pctVida / 0.3) : 0;
+        const pulso = critico ? (0.25 + (accesibilidadJuego.reducirDestellos ? 0 : 0.2 * Math.sin(performance.now() * 0.008))) * (1 - pctVida / 0.3) : 0;
         el.style.opacity = Math.min(1, flash * 0.9 + pulso).toFixed(3);
     }
 
@@ -5977,6 +6043,7 @@ window.Motor3D = (function () {
         window.addEventListener('keydown', e => {
             if (e.target && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))) return;
             const acciones = window.EntradaJuego ? window.EntradaJuego.teclado(e.code, true) : [];
+            if (!e.repeat && acciones.some(a => !['pausa','marcador'].includes(a))) registrarEntradaRendimiento();
             if (!window.EntradaJuego) teclas[e.code] = true;
             if (modoEscena === 'ARENA') {
                 // Mundo 3D: Q/E son alabeo (continuo), F tonel, R superpoder, Tab marcador, Esc menú
@@ -6008,6 +6075,7 @@ window.Motor3D = (function () {
 
         window.addEventListener('keyup', e => {
             const acciones = window.EntradaJuego ? window.EntradaJuego.teclado(e.code, false) : [];
+            if (acciones.some(a => !['pausa','marcador'].includes(a))) registrarEntradaRendimiento();
             if (!window.EntradaJuego) teclas[e.code] = false;
             if (modoEscena === 'ARENA') { if (window.EntradaJuego && window.Arena3D.alPulsarAccion) acciones.forEach(a => window.Arena3D.alPulsarAccion(a, false)); else window.Arena3D.alPulsarTecla(e.code, false); return; }
             if (window.EntradaJuego ? acciones.includes('poder') : (e.code === 'KeyQ' || e.code === 'KeyE')) soltarSuperpoderJugador();
@@ -6016,6 +6084,7 @@ window.Motor3D = (function () {
         // Pausa automática al perder el foco (Alt+Tab, minimizar): estándar de juegos comerciales
         const pausarPorFoco = () => {
             audioFueraDeFoco = true;
+            if (medidorRendimiento) medidorRendimiento.interrumpir();
             if (audioFirmas) audioFirmas.detener();
             actualizarMotorAudio(false, 0, false);
             if (window.EntradaJuego) window.EntradaJuego.limpiar(); else Object.keys(teclas).forEach(k => { teclas[k] = false; });
@@ -6032,12 +6101,14 @@ window.Motor3D = (function () {
         document.addEventListener('visibilitychange', () => { if (document.hidden) pausarPorFoco(); });
 
         window.addEventListener('mousemove', e => {
+            if (usarRatonVuelo && e.target && e.target.tagName === 'CANVAS') registrarEntradaRendimiento();
             const pos = { x: (e.clientX / window.innerWidth) * 2 - 1, y: (e.clientY / window.innerHeight) * 2 - 1 };
             const entrada = window.EntradaJuego ? window.EntradaJuego.raton(pos.x, pos.y) : pos;
             ratonX = entrada.x; ratonY = entrada.y;
         });
 
         window.addEventListener('mousedown', e => {
+            if (e.target && e.target.tagName === 'CANVAS' && (e.button === 0 || e.button === 2)) registrarEntradaRendimiento();
             if (modoEscena === 'ARENA') {
                 if (e.target && e.target.tagName === 'CANVAS') {
                     if (e.button === 0) ratonDisparando = true;
@@ -6385,7 +6456,11 @@ window.Motor3D = (function () {
             audioSilenciado = silenciado;
             usarRatonVuelo = controlRaton;
             if (extras) {
-                accesibilidadJuego = { reducirMovimiento: !!extras.reducirMovimiento, reducirDestellos: !!extras.reducirDestellos };
+                const siguientePerfil = extras.perfilVisual === 'competitivo' ? 'competitivo' : 'cinematico';
+                if (medidorRendimiento && (siguientePerfil !== perfilVisual || (extras.calidadGrafica && extras.calidadGrafica !== calidadGrafica))) medidorRendimiento.reiniciar();
+                accesibilidadBase = { reducirMovimiento: !!extras.reducirMovimiento, reducirDestellos: !!extras.reducirDestellos };
+                perfilVisual = siguientePerfil;
+                mostrarRendimiento = !!extras.mostrarRendimiento;
                 if (window.EntradaJuego) window.EntradaJuego.configurar(extras);
                 if (MODIFICADORES_DIFICULTAD[extras.dificultad]) dificultadActual = extras.dificultad;
                 if (typeof extras.intensidadSacudida === 'number') intensidadSacudida = Math.max(0, Math.min(1.5, extras.intensidadSacudida));
@@ -6396,12 +6471,14 @@ window.Motor3D = (function () {
                     aplicarCalidadGrafica();
                 }
             }
-            configurarCinematica();
+            actualizarPresentacionCombate();
             if (audioSilenciado || volumenEfectos <= .01) { actualizarMotorAudio(false, 0, false); if (audioFirmas) audioFirmas.detener(); }
         },
         ejecutarManiobraEvasiva: () => (modoEscena === 'ARENA' ? window.Arena3D.tonel() : ejecutarManiobraEvasiva()),
         modoEscena: () => modoEscena,
         diagnosticoVisual: () => ({ calidad: calidadGrafica, intensidad: intensidadCinematica, ...(cinematica ? cinematica.diagnostico() : {}) }),
+        diagnosticoRendimiento,
+        reiniciarMedicionRendimiento: () => { if (medidorRendimiento) medidorRendimiento.reiniciar(); },
         obtenerAvionLocal: () => ({ nave: jugador.modeloId, color: jugador.colorSkin }),
         diagnosticoRed: () => ({
             remotos: Object.keys(remotosRed).map(k => ({ nombre: remotosRed[k].nombre, nave: remotosRed[k].modeloId, rival: !!remotosRed[k].esRival, enTonel: remotosRed[k].tiempoManiobra > 0, giro: remotosRed[k].mesh ? +remotosRed[k].mesh.rotation.z.toFixed(2) : 0 })),

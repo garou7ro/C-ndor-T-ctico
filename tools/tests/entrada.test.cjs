@@ -41,3 +41,14 @@ test('normaliza preferencias corruptas y limpiar evita acciones atascadas', () =
     e.teclado('Space', true); e.limpiar(); assert.equal(e.accion('disparar'), false);
     e.configurar({ sensibilidadRaton: 2 }); assert(Math.abs(e.raton(0.525, 0).x - 1) < 1e-9);
 });
+test('la lectura de controles por fotograma comparte una configuración inmutable', () => {
+    const e = entrada();
+    e.configurar({mapaTeclas:{disparar:['KeyJ']},sensibilidadMando:1.6});
+    const lectura = e.lectura();
+    assert.equal(e.lectura(),lectura); assert(Object.isFrozen(lectura));
+    assert(Object.isFrozen(lectura.mapaTeclas)); assert(Object.isFrozen(lectura.mapaTeclas.disparar));
+    assert.throws(()=>lectura.mapaTeclas.disparar.push('KeyK'));
+    const copia=e.configuracion();copia.mapaTeclas.disparar.push('KeyK');
+    assert.deepEqual(Array.from(e.lectura().mapaTeclas.disparar),['KeyJ']);
+    e.configurar({...copia,reducirMovimiento:true});assert.notEqual(e.lectura(),lectura);
+});
