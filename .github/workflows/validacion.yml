@@ -15,6 +15,7 @@ jobs:
         with:
           node-version: '22'
       - run: node tools/verificar-repositorio.cjs --staged
+      - run: npm ci --ignore-scripts
       - run: npm test
       - name: Sintaxis JavaScript
         shell: bash
@@ -34,7 +35,7 @@ jobs:
   navegador:
     name: Regresiones del motor en Chromium
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

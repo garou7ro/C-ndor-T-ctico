@@ -11,7 +11,7 @@ window.ControlCielo3D=(function(){
   const raiz=document.getElementById('hud-arena');raiz.classList.remove('oculta');
   raiz.innerHTML=`<div id="control-hud"><div class="control-marcador"><b id="control-puntos-a">0</b><div><span id="control-reloj">6:00</span><small>CONTROL DEL CIELO · 120 PT</small></div><b id="control-puntos-b">0</b></div><div class="control-objetivo"><strong id="control-estado">Preparando vuelo</strong><span id="control-ayuda">Ocupa el anillo · 1 pt/s · derribo +5</span><small id="control-red"></small></div><div class="control-reticula" aria-hidden="true">⊕</div><div id="control-baliza" class="control-baliza"></div><canvas id="control-radar" width="180" height="180" aria-label="Radar de equipos y zona"></canvas><div class="control-energia"><span id="control-velocidad"></span><progress id="control-reserva" max="1" value="1" aria-label="Reserva de energía"></progress><small id="control-maniobra"></small></div><div id="control-tabla" class="oculta"></div></div>`;
   const dom={};for(const id of ['puntos-a','puntos-b','reloj','estado','ayuda','red','baliza','radar','velocidad','reserva','maniobra','tabla'])dom[id]=document.getElementById('control-'+id);
-  const radar=dom.radar.getContext('2d');
+  const radar=dom.radar.getContext('2d'),prediccion=window.PrediccionControl.crear(mapa.id);
   function shader(color,orbital=false){return new T.ShaderMaterial({uniforms:{...uniformes,base:{value:new T.Color(color)},orbital:{value:orbital?1:0}},vertexShader:`varying vec3 vM;varying vec3 vN;void main(){vM=(modelMatrix*vec4(position,1.)).xyz;vN=normalize(mat3(modelMatrix)*normal);gl_Position=projectionMatrix*viewMatrix*vec4(vM,1.);}`,fragmentShader:`precision highp float;uniform float tiempo;uniform float suave;uniform float orbital;uniform vec3 base;uniform vec3 tinte;varying vec3 vM;varying vec3 vN;
    float cruz(vec2 p){p=abs(fract(p)-.5);return 1.-smoothstep(.028,.043,min(max(p.x-.16,p.y),max(p.x,p.y-.16)));}
    void main(){vec2 p=vM.xz;float roca=sin(p.x*.06+sin(p.y*.03))*sin(p.y*.049+vM.y*.035);float capas=smoothstep(.91,1.,sin(vM.y*.13+roca*2.));vec2 g=abs(fract(p/70.)-.5);float linea=1.-smoothstep(.012,.026,min(g.x,g.y));float marca=cruz(p/140.)*.55;float pulso=.7+.3*sin(tiempo*.35+vM.y*.01);vec3 c=base*(.65+.35*max(0.,dot(normalize(vN),normalize(vec3(.4,1.,.2)))));c+=roca*.035;c=mix(c,c+tinte*.12,capas);c+=tinte*(linea*.13+marca*.09)*(orbital*.7+.3)*mix(pulso,.7,suave);gl_FragColor=vec4(c,1.);}`});}
@@ -43,10 +43,11 @@ window.ControlCielo3D=(function(){
   document.getElementById('hud-badge-mision').textContent='Control del cielo · 2 vs 2';
   document.getElementById('hud-txt-vidas-extra').textContent='Reaparición · 3 s';
   function enviar(d){if(transporte)transporte.enviar(d);}
-  function recibirMensaje(d){if(destruido)return;if(d.tipo==='bienvenida'){local=d.local;estadoRed=d.red||'Práctica con IA';}else if(d.tipo==='estado')estadoRed=d.texto;else if(d.tipo==='foto')aplicarFoto(d.foto);}
+  function recibirMensaje(d){if(destruido)return;if(d.tipo==='bienvenida'){local=d.local;secuencia=Math.max(secuencia,d.seq||0);estadoRed=d.red||'Práctica con IA';}else if(d.tipo==='estado')estadoRed=d.texto;else if(d.tipo==='foto')aplicarFoto(d.foto);}
   function aplicarFoto(f){
    if(!f||!Array.isArray(f.pilotos)||f.version!==C.VERSION||ultimo&&f.tick<ultimo.tick)return;
    anterior=ultimo;ultimo=f;recibido=performance.now();
+   const propio=f.pilotos.find(p=>p.id===local);if(propio)prediccion.recibir(propio,f.tick);
    for(const p of f.pilotos){
     let o=aviones.get(p.id);if(!o){const contenedor=new T.Group(),modelo=S.crearModelo(p.nave,p.color,p.personalizacion);modelo.scale.multiplyScalar(2.6);contenedor.add(modelo);grupo.add(contenedor);o={mesh:contenedor,modelo,nombre:p.nombre,dato:p,sonido:0};aviones.set(p.id,o);}
     o.dato=p;
@@ -66,7 +67,7 @@ window.ControlCielo3D=(function(){
   }
   function actualizarHud(dt){
    hudTiempo+=dt;if(hudTiempo<.1||!ultimo)return;hudTiempo=0;const f=ultimo,p=f.pilotos.find(p=>p.id===local);if(!p)return;
-   dom['puntos-a'].textContent=Math.floor(f.puntos[0]);dom['puntos-b'].textContent=Math.floor(f.puntos[1]);dom.reloj.textContent=`${Math.floor(f.reloj/60)}:${Math.ceil(f.reloj%60).toString().padStart(2,'0')}`;
+   dom['puntos-a'].textContent=Math.floor(f.puntos[0]);dom['puntos-b'].textContent=Math.floor(f.puntos[1]);dom.reloj.textContent=`${Math.floor(Math.ceil(f.reloj)/60)}:${(Math.ceil(f.reloj)%60).toString().padStart(2,'0')}`;
    dom.estado.textContent=f.fase==='espera'?'Esperando cuatro pilotos':f.fase==='salida'?`Despegue en ${Math.ceil(f.reloj)}`:f.fase==='prorroga'?'Prórroga · próximo punto decide':p.muerto?`Reapareces en ${Math.ceil(p.reaparicion)} s`:f.disputada?'Zona disputada':f.propietario===p.equipo?'Tu equipo controla la zona':f.propietario?'Recupera el anillo':'Captura el anillo';
    dom.ayuda.textContent=`${mapa.nombre} · zona ${f.zona+1} · rota en ${Math.ceil(f.cambioZona)} s`;dom.red.textContent=estadoRed;dom.velocidad.textContent=`${Math.round(p.vel*3.6)} km/h`;dom.reserva.value=p.energia;
    const entrada=window.EntradaJuego;dom.maniobra.textContent=`${entrada.etiqueta('turbo')} Turbo · ${entrada.etiqueta('tonel')} Tonel ${p.cooldownTonel>0?Math.ceil(p.cooldownTonel)+' s':'listo'}`;
@@ -80,10 +81,16 @@ window.ControlCielo3D=(function(){
   function actualizar(dt){
    if(destruido)return;dt=Math.min(.1,Math.max(0,dt));reloj+=dt;const pref=S.preferenciasVisuales();if(!pref.reducirMovimiento)uniformes.tiempo.value+=dt;uniformes.suave.value=pref.reducirDestellos?1:0;
    if(!ultimo)return;
-   acumuladoEntrada+=dt;if(acumuladoEntrada>=C.PASO){acumuladoEntrada%=C.PASO;const ent=pausa?{giro:0,cabeceo:0,alabeo:0,turbo:false,freno:false,disparo:false}:S.leerEntrada();enviar({tipo:'entrada',entrada:{...ent,seq:++secuencia,tonel,poder}});}
+   acumuladoEntrada+=dt;let ultimaEntrada=null;
+   while(acumuladoEntrada>=C.PASO){acumuladoEntrada-=C.PASO;
+    const ent=pausa?{giro:0,cabeceo:0,alabeo:0,turbo:false,freno:false,disparo:false}:S.leerEntrada();ultimaEntrada={...ent,seq:++secuencia,tonel,poder};
+    if(['combate','prorroga'].includes(ultimo.fase)&&performance.now()-recibido<250)prediccion.avanzar(ultimaEntrada);
+   }
+   if(ultimaEntrada)enviar({tipo:'entrada',entrada:ultimaEntrada});
    const desfase=Math.min(.1,(performance.now()-recibido)/1000),alpha=Math.min(1,desfase/.05);
    for(const [id,o]of aviones){const p=o.dato,prev=anterior?.pilotos.find(p=>p.id===id);o.mesh.visible=!p.muerto;
     punto.fromArray(p.pos);q.fromArray(p.quat);if(prev){o.mesh.position.fromArray(prev.pos).lerp(punto,alpha);o.mesh.quaternion.fromArray(prev.quat).slerp(q,alpha);}else{o.mesh.position.copy(punto);o.mesh.quaternion.copy(q);}
+    if(id===local&&['combate','prorroga'].includes(ultimo.fase)){const v=prediccion.visual(dt);if(v){o.mesh.position.copy(v.pos);o.mesh.quaternion.copy(v.quat);}}
     // La pintura permanece intacta. El escudo usa la geometría del fuselaje y partículas limitadas.
     if(p.turboActivo&&!pref.reducirDestellos&&reloj-o.sonido>.04){o.sonido=reloj;vec.set(0,0,9).applyQuaternion(o.mesh.quaternion).add(o.mesh.position);S.emitirParticula(false,vec.x,vec.y,vec.z,0,0,0,.2,1.2,0,p.color,.5);}
    }
@@ -92,7 +99,7 @@ window.ControlCielo3D=(function(){
    zonaGrupo.position.fromArray(C.centros[ultimo.zona]);const color=ultimo.disputada?0xfff0a1:ultimo.propietario===p?.equipo?0x63e7ff:ultimo.propietario?0xff915b:mapa.color;zonaUniformes.color.value.setHex(color);for(const a of anillos)a.material.color.setHex(color);proxima.position.fromArray(C.centros[ultimo.siguienteZona]);proxima.visible=ultimo.cambioZona<12;
    S.motorAudio(!p?.muerto&&!pausa,Math.min(1,(p?.vel||0)/180),p?.tonel>0,p?.nave);S.actualizarParticulas(dt);actualizarHud(dt);if(S.registrarPasoSimulacion)S.registrarPasoSimulacion();
   }
-  function accion(a,abajo){if(a==='marcador'){tabla=abajo;return true;}if(!abajo)return false;if(a==='pausa'){alternarMenu();return true;}if(pausa||terminado)return false;if(a==='tonel'){tonel++;return true;}if(a==='poder'){poder++;return true;}return false;}
+  function accion(a,abajo){if(a==='marcador'){tabla=abajo;return true;}if(!abajo)return false;if(a==='pausa'){alternarMenu();return true;}if(pausa||terminado||!ultimo||!['combate','prorroga'].includes(ultimo.fase)||performance.now()-recibido>300)return false;if(a==='tonel'){tonel++;return true;}if(a==='poder'){poder++;return true;}return false;}
   function alternarMenu(){if(terminado)return;pausa=!pausa;window.EntradaJuego.limpiar();enviar({tipo:'pausa',valor:pausa});window.InterfazJuego.mostrarOverlayPausa(pausa,false,!!config.control?.servidor);}
   function detener(){if(destruido)return;destruido=true;clearTimeout(temporizadorFin);if(transporte)transporte.cerrar();for(const o of balas.values())S.liberarProyectilFirma(o.mesh);balas.clear();for(const o of aviones.values()){S.liberarRecursosTemporales(o.modelo);grupo.remove(o.mesh);}aviones.clear();
    grupo.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material){for(const m of Array.isArray(o.material)?o.material:[o.material])m.dispose();}});if(grupo.parent)grupo.parent.remove(grupo);raiz.innerHTML='';raiz.classList.add('oculta');S.luces.sol.castShadow=camAnterior.sombra;S.camera.far=camAnterior.far;S.camera.near=camAnterior.near;S.camera.fov=camAnterior.fov;S.camera.up.set(0,1,0);S.camera.updateProjectionMatrix();S.renderer.toneMappingExposure=camAnterior.exposicion;S.motorAudio(false,0,false);}
@@ -102,7 +109,7 @@ window.ControlCielo3D=(function(){
    else{const worker=new Worker(new URL('js/control-worker.js',document.baseURI));worker.onmessage=e=>recibirMensaje(e.data);worker.onerror=()=>{estadoRed='No se pudo iniciar la práctica. Vuelve al menú.';dom.estado.textContent=estadoRed;};transporte={enviar:d=>worker.postMessage(d),cerrar:()=>worker.terminate()};worker.postMessage({tipo:'iniciar',mapa:mapa.id,piloto});}
   }
   iniciarTransporte();
-  return {actualizar,detener,accion,alternarMenu,finalizar:()=>enviar({tipo:'abandonar'}),terminado:()=>terminado,menuAbierto:()=>pausa,diagnostico:()=>({activo:!destruido,terminado,modalidad:'ControlDelCielo',mapa:mapa.nombre,estadoRed,autoridad:config.control?.servidor?'servidor':'worker',local,simulacion:ultimo,proyectiles:balas.size,aviones:aviones.size})};
+  return {actualizar,detener,accion,alternarMenu,finalizar:()=>enviar({tipo:'abandonar'}),terminado:()=>terminado,menuAbierto:()=>pausa,diagnostico:()=>({activo:!destruido,terminado,modalidad:'ControlDelCielo',mapa:mapa.nombre,estadoRed,autoridad:config.control?.servidor?'servidor':'worker',local,simulacion:ultimo,proyectiles:balas.size,aviones:aviones.size,prediccion:prediccion.diagnostico()})};
  }
  return Object.freeze({crear});
 })();

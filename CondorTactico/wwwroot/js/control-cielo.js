@@ -19,16 +19,26 @@
   return e;
  }
  function distanciaSegmento(a,b,p){const x=b.x-a.x,y=b.y-a.y,z=b.z-a.z,d=x*x+y*y+z*z,t=d?clamp(((p.x-a.x)*x+(p.y-a.y)*y+(p.z-a.z)*z)/d,0,1):0;return Math.hypot(a.x+x*t-p.x,a.y+y*t-p.y,a.z+z*t-p.z);}
- function choque(a,b,m,radio=9){
-  if(b.y<radio||b.y>1100||Math.hypot(b.x,b.z)>1600)return true;
+ function intervaloCirculo(x,z,dx,dz,r){const a=dx*dx+dz*dz,c=x*x+z*z-r*r;if(a<1e-12)return c<=0?[-Infinity,Infinity]:null;const b=x*dx+z*dz,d=b*b-a*c;if(d<0)return null;const raiz=Math.sqrt(d);return [(-b-raiz)/a,(-b+raiz)/a];}
+ function impactoEsfera(a,b,p,r){const x=a.x-p.x,y=a.y-p.y,z=a.z-p.z,dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,c=x*x+y*y+z*z-r*r;if(c<=0)return 0;const aa=dx*dx+dy*dy+dz*dz;if(aa<1e-12)return null;const bb=x*dx+y*dy+z*dz,d=bb*bb-aa*c;if(d<0)return null;const t=(-bb-Math.sqrt(d))/aa;return t>=0&&t<=1?t:null;}
+ function tiempoChoque(a,b,m,radio=9){
+  let primero=Infinity;const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z;
+  if(a.y<radio||a.y>1100||Math.hypot(a.x,a.z)>1600)return 0;
+  if(b.y<radio)primero=Math.min(primero,(radio-a.y)/dy);if(b.y>1100)primero=Math.min(primero,(1100-a.y)/dy);
+  if(Math.hypot(b.x,b.z)>1600){const t=intervaloCirculo(a.x,a.z,dx,dz,1600);if(t)primero=Math.min(primero,t[1]);}
   for(const c of m.obstaculos){
-   let lo=0,hi=1;const dy=b.y-a.y;
+   const intervalo=intervaloCirculo(a.x-c[0],a.z-c[2],dx,dz,c[3]+radio);if(!intervalo)continue;let lo=Math.max(0,intervalo[0]),hi=Math.min(1,intervalo[1]);
    if(Math.abs(dy)<1e-9){if(a.y>c[4]+radio||a.y<-radio)continue;}
-   else {let p=(-radio-a.y)/dy,q=(c[4]+radio-a.y)/dy;if(p>q)[p,q]=[q,p];lo=Math.max(lo,p);hi=Math.min(hi,q);if(lo>hi)continue;}
-   const dx=b.x-a.x,dz=b.z-a.z,d=dx*dx+dz*dz,t=d?clamp(((c[0]-a.x)*dx+(c[2]-a.z)*dz)/d,lo,hi):lo;
-   if(Math.hypot(a.x+dx*t-c[0],a.z+dz*t-c[2])<c[3]+radio)return true;
+   else{let p=(-radio-a.y)/dy,q=(c[4]+radio-a.y)/dy;if(p>q)[p,q]=[q,p];lo=Math.max(lo,p);hi=Math.min(hi,q);}
+   if(lo<=hi)primero=Math.min(primero,lo);
   }
-  return false;
+  return primero===Infinity?null:primero;
+ }
+ const choque=(a,b,m,radio=9)=>tiempoChoque(a,b,m,radio)!==null;
+ function asistir(p,e){
+  const ajustada={...e},radio=Math.hypot(p.pos.x,p.pos.z);
+  if(radio>1250){const fwd=new T.Vector3(0,0,-1).applyQuaternion(p.quat);let ang=Math.atan2(-p.pos.x,-p.pos.z)-Math.atan2(fwd.x,fwd.z);ang=Math.atan2(Math.sin(ang),Math.cos(ang));ajustada.giro=clamp(-ang*2,-1,1);}
+  if(p.pos.y>930)ajustada.cabeceo=-.5;if(p.pos.y<120)ajustada.cabeceo=.5;return ajustada;
  }
  function crear(opciones={}){
   const m=mapa(Number(opciones.mapa)),fisica=V.crear(T,P),pilotos=Array(4).fill(null),puntos=[0,0];
@@ -39,9 +49,10 @@
   function aparecer(p){const lado=p.equipo===1?-1:1;p.pos.set(lado*1000,350,(Math.floor(p.id/2)?1:-1)*90);p.prev.copy(p.pos);p.quat.setFromUnitVectors(new T.Vector3(0,0,-1),new T.Vector3(-lado,0,0));p.vel=p.perfil.crucero;p.vida=p.vidaMax;p.escudo=p.escudoMax;p.muerto=false;p.reaparicion=0;p.invulnerable=3;p.tonel=p.cooldownTonel=p.cooldownDisparo=p.escudoActivo=0;p.entrada=entradaVacia();p.ultimaEntrada=tick;p.recibido=tick;P.restablecer(p);}
   function unir(datos={}){
    if(!['espera','salida'].includes(fase))return null;
-   const id=pilotos.indexOf(null);if(id<0)return null;const n=E.nave(datos.nave),p={...n,nave:n.id,id,equipo:1+id%2,nombre:String(datos.nombre||'Piloto').replace(/[\u0000-\u001f<>]/g,'').slice(0,24),bot:!!datos.bot,color:Number.isInteger(datos.color)?datos.color&0xffffff:0x00dcff,personalizacion:datos.personalizacion||{},poderId:E.poder(datos.poder),pos:new T.Vector3(),prev:new T.Vector3(),quat:new T.Quaternion(),bajas:0,muertes:0,segundosZona:0,disparos:0,impactos:0,cargaPoder:100,conectado:true,desconexion:0,seq:0,ultimoTonel:0,ultimoPoder:0};
+   const id=pilotos.indexOf(null);if(id<0)return null;const n=E.nave(datos.nave),p={...n,nave:n.id,id,equipo:1+id%2,nombre:String(datos.nombre||'Piloto').replace(/[\u0000-\u001f<>]/g,'').slice(0,24),bot:!!datos.bot,color:Number.isInteger(datos.color)?datos.color&0xffffff:0x00dcff,personalizacion:datos.personalizacion||{},poderId:E.poder(datos.poder),pos:new T.Vector3(),prev:new T.Vector3(),quat:new T.Quaternion(),bajas:0,muertes:0,segundosZona:0,disparos:0,impactos:0,cargaPoder:100,conectado:true,desconexion:0,seq:0,ack:0,ultimoTonel:0,ultimoPoder:0};
    pilotos[id]=p;aparecer(p);evento('alta',{piloto:id});return id;
   }
+  function retirar(id){if(!['espera','salida'].includes(fase)||!pilotos[id])return false;pilotos[id]=null;fase='espera';reloj=0;evento('salidaPiloto',{piloto:id});return true;}
   function conectar(id,valor){const p=pilotos[id];if(!p||p.bot||fase==='final')return false;p.conectado=!!valor;p.desconexion=tick;p.entrada=entradaVacia();p.ultimaEntrada=tick;return true;}
   function recibir(id,x){const p=pilotos[id],e=sanearEntrada(x);if(!p||p.bot||!p.conectado||!e||e.seq<=p.seq)return false;p.entrada=e;p.seq=e.seq;p.ultimaEntrada=tick;return true;}
   function terminar(razon,forzado){if(fase==='final')return;fase='final';motivo=razon;ganador=forzado??(puntos[0]===puntos[1]?0:puntos[0]>puntos[1]?1:2);evento('final',{ganador,motivo});}
@@ -71,17 +82,15 @@
   function paso(){
    if(fase==='final')return;tick++;
    if(fase==='espera'){if(pilotos.every(Boolean)&&pilotos.every(p=>p.conectado)){fase='salida';reloj=3;evento('salida');}return;}
-   if(fase==='salida'){reloj-=PASO;if(reloj<=0){fase='combate';reloj=E.duracion;evento('combate');}return;}
+   if(fase==='salida'){if(pilotos.some(p=>!p||!p.conectado)){fase='espera';reloj=0;return;}reloj-=PASO;if(reloj<=0){fase='combate';reloj=E.duracion;evento('combate');}return;}
    tiempoCombate+=PASO;reloj=Math.max(0,reloj-PASO);zona=Math.floor(tiempoCombate/70)%3;
    for(const p of pilotos){if(!p)continue;
     if(!p.bot&&!p.conectado&&tick-p.desconexion>1800){const eq=pilotos.filter(o=>o&&o.equipo===p.equipo);if(eq.every(o=>!o.conectado||o.bot)){terminar('abandono',3-p.equipo);return;}}
     if(p.muerto){p.reaparicion-=PASO;if(p.reaparicion<=0)aparecer(p);continue;}
     p.prev.copy(p.pos);p.invulnerable=Math.max(0,p.invulnerable-PASO);p.cooldownDisparo=Math.max(0,p.cooldownDisparo-PASO);p.escudoActivo=Math.max(0,p.escudoActivo-PASO);p.cargaPoder=Math.min(100,p.cargaPoder+PASO*5*p.perfil.factorCarga);
     if(p.perfil.regenEscudo&&tick-p.recibido>300)p.escudo=Math.min(p.escudoMax,p.escudo+PASO*p.perfil.regenEscudo);
-    const e=p.bot?entradaBot(p):tick-p.ultimaEntrada<=15&&p.conectado?p.entrada:entradaVacia(),ajustada={...e};
-    // La autoridad también asiste los límites; el cliente nunca corrige su posición por mensajes.
-    const radio=Math.hypot(p.pos.x,p.pos.z);if(radio>1250){fwd.set(0,0,-1).applyQuaternion(p.quat);let ang=Math.atan2(-p.pos.x,-p.pos.z)-Math.atan2(fwd.x,fwd.z);ang=Math.atan2(Math.sin(ang),Math.cos(ang));ajustada.giro=clamp(-ang*2,-1,1);}
-    if(p.pos.y>930)ajustada.cabeceo=-.5;if(p.pos.y<120)ajustada.cabeceo=.5;
+    const e=p.bot?entradaBot(p):tick-p.ultimaEntrada<=15&&p.conectado?p.entrada:entradaVacia(),ajustada=asistir(p,e);
+    p.ack=p.seq;
     if(e.tonel>p.ultimoTonel){p.ultimoTonel=e.tonel;fisica.tonel(p,Math.sign(e.alabeo)||Math.sign(e.giro)||1);}
     if(e.poder>p.ultimoPoder){p.ultimoPoder=e.poder;poder(p);}
     fisica.simular(p,ajustada,PASO);
@@ -90,11 +99,14 @@
    for(let i=0;i<MAX_BALAS;i++)if(balas.activo[i]){
     const j=i*3,dueno=pilotos[balas.dueno[i]];a.fromArray(balas.pos,j);balas.prev.set(balas.pos.subarray(j,j+3),j);
     for(let q=0;q<3;q++)balas.pos[j+q]+=balas.vel[j+q]*PASO;b.fromArray(balas.pos,j);balas.vida[i]-=PASO;
-    if(balas.vida[i]<=0||choque(a,b,m,1)){balas.activo[i]=0;continue;}
+    if(balas.vida[i]<=0){balas.activo[i]=0;continue;}
+    const pared=tiempoChoque(a,b,m,1);let primero=pared??Infinity,victima=null;
     for(const p of pilotos)if(p&&!p.muerto&&p.equipo!==dueno.equipo){
-     // Barrido relativo: ambos cuerpos se mueven durante el paso fijo.
-     rel.copy(a).sub(p.prev);fwd.copy(b).sub(p.pos);if(distanciaSegmento(rel,fwd,cero)<9){if(dano(p,balas.dano[i],dueno))dueno.impactos++;balas.activo[i]=0;break;}
+     rel.copy(a).sub(p.prev);fwd.copy(b).sub(p.pos);const t=impactoEsfera(rel,fwd,cero,9);
+     if(t!==null&&t<primero){primero=t;victima=p;}
     }
+    if(victima){if(dano(victima,balas.dano[i],dueno))dueno.impactos++;balas.activo[i]=0;}
+    else if(pared!==null)balas.activo[i]=0;
    }
    const z=centros[zona],en=[0,0];a.fromArray(z);for(const p of pilotos)if(p&&!p.muerto&&p.invulnerable<=0&&p.conectado&&p.pos.distanceTo(a)<=E.radioZona)en[p.equipo-1]++;
    disputada=en[0]>0&&en[1]>0;propietario=disputada||(!en[0]&&!en[1])?0:en[0]?1:2;
@@ -105,10 +117,10 @@
   }
   function foto(){
    const proyectiles=[];for(let i=0;i<MAX_BALAS;i++)if(balas.activo[i])proyectiles.push({id:balas.id[i],dueno:balas.dueno[i],pos:Array.from(balas.pos.subarray(i*3,i*3+3)),vel:Array.from(balas.vel.subarray(i*3,i*3+3))});
-   return {version:VERSION,tick,fase,reloj,mapa:m.id,zona,siguienteZona:(zona+1)%3,cambioZona:70-tiempoCombate%70,propietario,disputada,puntos:puntos.slice(),ganador,motivo,eventos:eventos.slice(),pilotos:pilotos.filter(Boolean).map(p=>({id:p.id,nave:p.nave,nombre:p.nombre,equipo:p.equipo,bot:p.bot,color:p.color,personalizacion:p.personalizacion,poderId:p.poderId,conectado:p.conectado,pos:p.pos.toArray(),quat:p.quat.toArray(),vel:p.vel,vida:p.vida,vidaMax:p.vidaMax,escudo:p.escudo,escudoMax:p.escudoMax,energia:p.turbo,turboActivo:p.turboActivo,turboSolicitado:p.turboSolicitado,bloqueoTurbo:p.bloqueoTurbo,recuperacionEnergia:p.recuperacionEnergia,tonel:p.tonel,dirTonel:p.dirTonel,cooldownTonel:p.cooldownTonel,invulnerable:p.invulnerable,escudoActivo:p.escudoActivo,cargaPoder:p.cargaPoder,muerto:p.muerto,reaparicion:p.reaparicion,bajas:p.bajas,muertes:p.muertes,segundosZona:p.segundosZona,disparos:p.disparos,impactos:p.impactos,ack:p.seq})),proyectiles};
+   return {version:VERSION,tick,fase,reloj,mapa:m.id,zona,siguienteZona:(zona+1)%3,cambioZona:70-tiempoCombate%70,propietario,disputada,puntos:puntos.slice(),ganador,motivo,eventos:eventos.slice(),pilotos:pilotos.filter(Boolean).map(p=>({id:p.id,nave:p.nave,nombre:p.nombre,equipo:p.equipo,bot:p.bot,color:p.color,personalizacion:p.personalizacion,poderId:p.poderId,conectado:p.conectado,pos:p.pos.toArray(),quat:p.quat.toArray(),vel:p.vel,vida:p.vida,vidaMax:p.vidaMax,escudo:p.escudo,escudoMax:p.escudoMax,energia:p.turbo,turboActivo:p.turboActivo,turboSolicitado:p.turboSolicitado,bloqueoTurbo:p.bloqueoTurbo,recuperacionEnergia:p.recuperacionEnergia,tonel:p.tonel,dirTonel:p.dirTonel,cooldownTonel:p.cooldownTonel,invulnerable:p.invulnerable,escudoActivo:p.escudoActivo,cargaPoder:p.cargaPoder,muerto:p.muerto,reaparicion:p.reaparicion,bajas:p.bajas,muertes:p.muertes,segundosZona:p.segundosZona,disparos:p.disparos,impactos:p.impactos,ack:p.ack,ultimoTonel:p.ultimoTonel,ultimoPoder:p.ultimoPoder})),proyectiles};
   }
   function abandonar(id){const p=pilotos[id];if(p)terminar('abandono',3-p.equipo);}
-  return Object.freeze({unir,conectar,recibir,paso,foto,abandonar});
+  return Object.freeze({unir,retirar,conectar,recibir,paso,foto,abandonar});
  }
- return Object.freeze({crear,mapas,mapa,centros:Object.freeze(centros.map(Object.freeze)),PASO,MAX_BALAS,VERSION,sanearEntrada,distanciaSegmento,choque});
+ return Object.freeze({crear,mapas,mapa,centros:Object.freeze(centros.map(Object.freeze)),PASO,MAX_BALAS,VERSION,impactoEsfera,tiempoChoque,asistir,sanearEntrada,distanciaSegmento,choque});
 });

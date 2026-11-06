@@ -1,7 +1,7 @@
 {
   "name": "condor-tactico-validacion",
   "private": true,
-  "version": "5.3.16",
+  "version": "5.3.17",
   "description": "Pruebas de regresión de la interfaz y del motor real de Cóndor Táctico",
   "engines": {
     "node": ">=22"
@@ -9,9 +9,13 @@
   "scripts": {
     "test": "node tools/ejecutar-pruebas.cjs",
     "test:browser": "node tools/ejecutar-pruebas.cjs --browser",
-    "medir:rendimiento": "node tools/medir-rendimiento.cjs"
+    "medir:rendimiento": "node tools/medir-rendimiento.cjs",
+    "servidor:combate": "node tools/ServidorCombate/servidor.cjs"
   },
   "devDependencies": {
     "playwright": "1.62.1"
+  },
+  "dependencies": {
+    "ws": "8.22.1"
   }
 }

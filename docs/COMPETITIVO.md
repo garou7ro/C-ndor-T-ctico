@@ -92,3 +92,9 @@ Kuntur, Inti y Supay comparten posiciones de objetivos pero tienen coberturas pr
 Los dieciséis aviones se reparten entre multirrol, interceptor, asalto y escolta. Todos están disponibles en este modo con estadísticas base, sin otorgar propiedad ni gastar monedas. EMP, escudo y salto usan la misma reserva y variante neutra. El daño se reparte entre los cañones de cada ráfaga; no se multiplica por llevar triple láser. El tiempo teórico de derribo entre cualquier pareja está entre tres y ocho segundos con todos los disparos acertados; esto no sustituye pruebas humanas de equilibrio.
 
 La práctica ejecuta exactamente el núcleo de combate de 60 Hz dentro de un Web Worker, con tres pilotos IA. La pausa detiene esa práctica. Entradas, movimiento, colisiones, poderes, impactos, reapariciones y marcador pertenecen a esa autoridad. El render recibe estados a 20 Hz. Estas partidas no otorgan progreso ni MMR.
+
+## Autoridad independiente y red local (5.3.17)
+
+Control del cielo puede usar el [servidor local de combate](../tools/ServidorCombate/README.md). Comparte física y reglas con la práctica; el render solo transmite controles. La predicción guarda como máximo 120 entradas y las reconcilia contra el último control aplicado por la autoridad. Los otros pilotos se interpolan entre estados; al perder conexión se detiene la predicción tras 250 ms. El menú neutraliza los controles pero no pausa al servidor. La reconexión automática conserva identidad y estadísticas, con una ventana de treinta segundos.
+
+Los barridos de proyectiles comparan el primer impacto contra jugadores en movimiento y cobertura, independientemente del orden de los pilotos. Los estados binarios están acotados y se valida longitud, versión, identidades y números finitos. Las pruebas de integración envían intentos de teletransporte, salud y daño falsos, rechazan mensajes HIT y verifican reanudación real.
