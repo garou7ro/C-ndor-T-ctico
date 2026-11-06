@@ -7,7 +7,7 @@
   {id:1,nombre:'Kuntur · Santuario del viento',color:0x45efcf,cielo:0x7ea4c4,suelo:0x284a43,roca:0x657c66,orbita:false,obstaculos:[[-330,0,380,95,540],[330,0,-380,95,540],[-650,0,-200,70,290],[650,0,200,70,290]]},
   {id:2,nombre:'Inti · Agujas del glaciar',color:0x8ce8ff,cielo:0xb4d9e9,suelo:0x688ca1,roca:0xa3d8e7,orbita:false,obstaculos:[[-290,0,300,65,600],[290,0,-300,65,600],[-650,0,-450,100,380],[650,0,450,100,380],[-850,0,160,45,460],[850,0,-160,45,460]]},
   {id:3,nombre:'Supay · Anillo orbital',color:0xf9b75a,cielo:0x030719,suelo:0x101c35,roca:0x445779,orbita:true,obstaculos:[[-350,0,350,80,640],[350,0,-350,80,640],[-700,0,-300,105,360],[700,0,300,105,360]]}
- ].map(m=>Object.freeze({...m,obstaculos:Object.freeze(m.obstaculos.map(Object.freeze))})));
+ ].map(m=>Object.freeze({...m,obstaculos:Object.freeze(m.obstaculos.map((c,i)=>Object.freeze([...c,m.id===2?.08:m.id===1?.78:.72,m.id===2?6:m.id===1?12:8,i*Math.PI/12])))})));
  const mapa=id=>mapas.find(m=>m.id===id)||mapas[0];
  const entradaVacia=()=>({giro:0,cabeceo:0,alabeo:0,turbo:false,freno:false,disparo:false,tonel:0,poder:0,seq:0});
  function sanearEntrada(x){
@@ -27,10 +27,12 @@
   if(b.y<radio)primero=Math.min(primero,(radio-a.y)/dy);if(b.y>1100)primero=Math.min(primero,(1100-a.y)/dy);
   if(Math.hypot(b.x,b.z)>1600){const t=intervaloCirculo(a.x,a.z,dx,dz,1600);if(t)primero=Math.min(primero,t[1]);}
   for(const c of m.obstaculos){
-   const intervalo=intervaloCirculo(a.x-c[0],a.z-c[2],dx,dz,c[3]+radio);if(!intervalo)continue;let lo=Math.max(0,intervalo[0]),hi=Math.min(1,intervalo[1]);
-   if(Math.abs(dy)<1e-9){if(a.y>c[4]+radio||a.y<-radio)continue;}
-   else{let p=(-radio-a.y)/dy,q=(c[4]+radio-a.y)/dy;if(p>q)[p,q]=[q,p];lo=Math.max(lo,p);hi=Math.min(hi,q);}
-   if(lo<=hi)primero=Math.min(primero,lo);
+   // Recorte por las caras del mismo tronco de prisma que se dibuja en Three.js.
+   let lo=0,hi=1,fuera=false;const n=c[6]||32,ratio=c[5]??1,apotema=c[3]*Math.cos(Math.PI/n),pendiente=apotema*(ratio-1)/c[4],inflado=radio*Math.sqrt(1+pendiente*pendiente);
+   function plano(nx,ny,nz,limite){const origen=nx*(a.x-c[0])+ny*a.y+nz*(a.z-c[2]),d=nx*dx+ny*dy+nz*dz,t=limite-origen;if(Math.abs(d)<1e-10){if(t<0)fuera=true;return;}if(d>0)hi=Math.min(hi,t/d);else lo=Math.max(lo,t/d);if(lo>hi)fuera=true;}
+   plano(0,-1,0,radio);plano(0,1,0,c[4]+radio);
+   for(let k=0;k<n&&!fuera;k++){const ang=(k+.5)*Math.PI*2/n+(c[7]||0);plano(Math.sin(ang),-pendiente,Math.cos(ang),apotema+inflado);}
+   if(!fuera&&lo<=hi)primero=Math.min(primero,lo);
   }
   return primero===Infinity?null:primero;
  }
@@ -74,7 +76,7 @@
   function entradaBot(p){
    const z=centros[zona],objetivo=a.set(z[0]+Math.cos(tick/90+p.id*1.57)*90,z[1]+Math.sin(tick/120+p.id)*40,z[2]+Math.sin(tick/90+p.id*1.57)*90);
    let enemigo=null,dist=700;for(const o of pilotos)if(o&&!o.muerto&&o.equipo!==p.equipo){const d=p.pos.distanceTo(o.pos);if(d<dist){dist=d;enemigo=o;}}
-   if(enemigo&&p.pos.distanceTo(objetivo)<500)objetivo.copy(enemigo.pos);
+   if(enemigo&&p.pos.distanceTo(objetivo)<500&&((p.id>=2&&dist<450)||enemigo.pos.distanceTo(b.fromArray(z))<180))objetivo.copy(enemigo.pos);
    fwd.set(0,0,-1).applyQuaternion(p.quat);const dir=b.copy(objetivo).sub(p.pos).normalize();let ang=Math.atan2(dir.x,dir.z)-Math.atan2(fwd.x,fwd.z);while(ang>Math.PI)ang-=2*Math.PI;while(ang<-Math.PI)ang+=2*Math.PI;
    const e=entradaVacia();e.giro=clamp(-ang*2,-1,1);e.cabeceo=clamp((dir.y-fwd.y)*3,-1,1);e.freno=p.pos.distanceTo(objetivo)<220;e.turbo=p.pos.distanceTo(objetivo)>600&&p.turbo>.3;
    e.disparo=!!enemigo&&fwd.dot(b.copy(enemigo.pos).sub(p.pos).normalize())>.992;e.poder=dist<180?Math.floor(tick/1200)+1:0;return e;
@@ -110,7 +112,7 @@
    }
    const z=centros[zona],en=[0,0];a.fromArray(z);for(const p of pilotos)if(p&&!p.muerto&&p.invulnerable<=0&&p.conectado&&p.pos.distanceTo(a)<=E.radioZona)en[p.equipo-1]++;
    disputada=en[0]>0&&en[1]>0;propietario=disputada||(!en[0]&&!en[1])?0:en[0]?1:2;
-   if(propietario){puntos[propietario-1]+=PASO;for(const p of pilotos)if(p&&p.equipo===propietario&&!p.muerto&&p.pos.distanceTo(a)<=E.radioZona)p.segundosZona+=PASO;}
+   if(propietario)puntos[propietario-1]+=PASO;for(const p of pilotos)if(p&&!p.muerto&&p.invulnerable<=0&&p.conectado&&p.pos.distanceTo(a)<=E.radioZona)p.segundosZona+=PASO;
    if(Math.max(...puntos)>=E.meta)terminar('objetivo');
    else if(fase==='prorroga'&&Math.abs(puntos[0]-puntos[1])>.001)terminar('prorroga');
    else if(reloj<=0){if(fase==='combate'&&Math.abs(puntos[0]-puntos[1])<.001){fase='prorroga';reloj=30;evento('prorroga');}else terminar('tiempo');}

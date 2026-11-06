@@ -29,3 +29,6 @@ test('partida sin ventaja acaba con prórroga limitada y el abandono se decide e
  const c=banco();c._reloj(.001);for(const p of c._pilotos){p.muerto=true;p.reaparicion=100;}c.paso();assert.equal(c.foto().fase,'prorroga');for(let i=0;i<1801;i++)c.paso();const f=c.foto();assert.equal(f.fase,'final');assert.equal(f.ganador,0);assert(f.tick<=60*394);assert(f.proyectiles.length<=C.MAX_BALAS);
  const d=banco();d.conectar(0,false);d.conectar(2,false);for(let i=0;i<1810;i++)d.paso();assert.equal(d.foto().ganador,2);assert.equal(d.foto().motivo,'abandono');
 });
+test('aguja de hielo deja libre el espacio exterior a su punta y conserva el núcleo sólido',()=>{
+ const m=C.mapa(2),c=m.obstaculos[0],libre={x:c[0]+35,y:c[4]-50,z:c[2]},nucleo={x:c[0],y:c[4]-50,z:c[2]};assert.equal(C.choque(libre,libre,m,1),false);assert.equal(C.choque(nucleo,nucleo,m,1),true);
+});

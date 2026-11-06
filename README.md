@@ -3,7 +3,7 @@
 
   <h1>Cóndor Táctico 3D</h1>
   <p><strong>Del Lago Titicaca a la Trinchera Apu-Supay.</strong><br>Combate aéreo, identidad andina y una flota que evoluciona contigo.</p>
-  <p>Versión 5.3.17 · Windows · Campaña · Multijugador UDP · Cuentas locales SQLite</p>
+  <p>Versión 5.3.18 · Windows · Campaña · Multijugador UDP · Cuentas locales SQLite</p>
   <p>
     <a href="#primer-despegue">Primer despegue</a> ·
     <a href="#modos-de-juego">Modos de juego</a> ·
@@ -364,6 +364,7 @@ Los recursos necesarios para ejecutar el juego ya están incluidos. Se conservan
 
 | Versión | Hito conservado en el historial |
 | :--- | :--- |
+| **5.3.18** | Refina escenarios con materiales PBR, prismas de colisión exactos, señales de equipo y medición de carga. |
 | **5.3.17** | Conecta Control del cielo a un servidor autoritativo local, con estados binarios, predicción y reconexión. |
 | **5.3.16** | Añade Control del cielo 2v2, tres mapas originales y práctica con IA en un trabajador independiente. |
 | **5.3.15** | Física compartida de vuelo y cuatro roles para Control del cielo, sin mejoras de pago y con presupuesto de fuego por ráfaga. |

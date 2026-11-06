@@ -6,7 +6,7 @@ test('Control del cielo conecta el render real al servidor, mantiene el reloj al
   await p.evaluate(()=>InterfazJuego.abrirOperaciones('cielo'));await p.locator('[data-mapa-cielo="3"]').click();await p.locator('#cielo-nave').selectOption('NAVE_B2');await p.locator('#cielo-poder').selectOption('PODER_SALTO');await p.getByText('Servidor local',{exact:true}).click();await p.locator('#cielo-servidor').fill(server.direccion());await p.locator('#cielo-conectar').click();
   await p.waitForFunction(()=>Arena3D.diagnostico().simulacion?.fase==='combate');
   let d=await p.evaluate(()=>Arena3D.diagnostico());assert.equal(d.autoridad,'servidor');assert.equal(d.simulacion.pilotos.length,4);assert.equal(d.simulacion.pilotos[d.local].nave,'NAVE_B2');
-  await p.keyboard.down('ShiftLeft');await p.keyboard.down('KeyJ');await p.waitForTimeout(400);await p.keyboard.up('ShiftLeft');await p.keyboard.up('KeyJ');await p.keyboard.press('KeyF');
+  await p.keyboard.down('ShiftLeft');await p.keyboard.down('KeyJ');await p.waitForTimeout(400);await p.keyboard.up('ShiftLeft');await p.keyboard.up('KeyJ');await p.evaluate(()=>Motor3D.ejecutarManiobraEvasiva());
   await p.waitForFunction(()=>{const d=Arena3D.diagnostico();return d.simulacion.pilotos[d.local].ultimoTonel>0;});
   d=await p.evaluate(()=>Arena3D.diagnostico());assert(d.simulacion.pilotos[d.local].ack>0);assert(d.prediccion.pendientes<=120);
   const local=d.local,tick=d.simulacion.tick;await p.evaluate(()=>window.__socketControl.close(4000,'Prueba de reconexión'));

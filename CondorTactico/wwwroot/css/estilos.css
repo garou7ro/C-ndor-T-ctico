@@ -1931,3 +1931,5 @@ summary:focus-visible { outline: 2px solid var(--acento); outline-offset: 4px; }
 .control-energia small { font-size:.7rem; }
 #control-tabla { position:absolute; top:36%; left:50%; transform:translateX(-50%); background:#071320f2; border:1px solid #5c8799; border-radius:.75rem; padding:1rem; line-height:2; }
 @media(max-height:650px){.control-marcador{top:4rem;padding:.35rem 1rem}.control-objetivo{top:8.5rem}.control-objetivo span{font-size:.7rem}#control-radar{width:8rem;height:8rem}.control-marcador b{font-size:1.5rem}}
+.control-piloto { position:absolute; transform:translate(-50%,-100%); color:#8beaff; font-size:.7rem; padding:.15rem .3rem; border-bottom:1px solid currentColor; background:#061321a8; white-space:nowrap; }
+.control-piloto.rival { color:#ffad77; }

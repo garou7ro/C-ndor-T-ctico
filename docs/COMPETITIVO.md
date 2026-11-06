@@ -98,3 +98,9 @@ La práctica ejecuta exactamente el núcleo de combate de 60 Hz dentro de un Web
 Control del cielo puede usar el [servidor local de combate](../tools/ServidorCombate/README.md). Comparte física y reglas con la práctica; el render solo transmite controles. La predicción guarda como máximo 120 entradas y las reconcilia contra el último control aplicado por la autoridad. Los otros pilotos se interpolan entre estados; al perder conexión se detiene la predicción tras 250 ms. El menú neutraliza los controles pero no pausa al servidor. La reconexión automática conserva identidad y estadísticas, con una ventana de treinta segundos.
 
 Los barridos de proyectiles comparan el primer impacto contra jugadores en movimiento y cobertura, independientemente del orden de los pilotos. Los estados binarios están acotados y se valida longitud, versión, identidades y números finitos. Las pruebas de integración envían intentos de teletransporte, salud y daño falsos, rechazan mensajes HIT y verifican reanudación real.
+
+## Acabado y medición (5.3.18)
+
+Las torres de Kuntur, las agujas de Inti y los bastiones de Supay usan troncos de prisma distintos. El recorte de colisión utiliza las mismas caras, inclinación y rotación que la geometría visible. Los materiales PBR añaden estratos, vetas de hielo, acabado metálico y grabados de chakana originales. Las señales de piloto combinan triángulo/azul para aliados y cuadrado/naranja para rivales, sin alterar el color de su pintura.
+
+`node tools/medir-combate.cjs --salida informe.json` simula tres partidas completas con cuatro IA y registra percentil 95 del paso, proyectiles simultáneos, tamaño de estado y resultados. Es una carga reproducible de CPU y protocolo, no una prueba de GPU ni de equilibrio humano. El tiempo dentro del objetivo cuenta también cuando está disputado; la puntuación se detiene mientras hay ambos equipos.
