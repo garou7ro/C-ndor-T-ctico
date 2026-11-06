@@ -13,7 +13,7 @@ function interfaz(nativo = false) {
     const document = { documentElement: elemento(), createElement: elemento, getElementById: id => { if (!elementos.has(id)) elementos.set(id, elemento()); return elementos.get(id); }, querySelectorAll: () => [], querySelector: () => null };
     let volumen, inicio, vistaPrevia, restauraciones = 0;
     const eventos = new Map(), giros = [], zoom = [];
-    const window = { addEventListener(tipo, fn) { eventos.set(tipo, [...(eventos.get(tipo) || []), fn]); }, Motor3D: { previsualizarAvionHangar(id, color, personalizacion) { vistaPrevia = id; previsualizaciones.push({ id, color, personalizacion: JSON.parse(JSON.stringify(personalizacion || {})) }); }, restaurarAvionHangar() { restauraciones++; }, rotarAvionHangar(...args) { giros.push(args); }, zoomHangar(delta) { zoom.push(delta); }, reiniciarVistaHangar() {}, actualizarNaveHangar3D(...args) { ultimaRestauracion = args; }, configurarPreferencias: v => { volumen = v; }, iniciarPartida3D: c => { inicio = c; }, sonarEfecto() {} } };
+    const window = { ControlCielo: require('../../CondorTactico/wwwroot/js/control-cielo.js'), addEventListener(tipo, fn) { eventos.set(tipo, [...(eventos.get(tipo) || []), fn]); }, Motor3D: { previsualizarAvionHangar(id, color, personalizacion) { vistaPrevia = id; previsualizaciones.push({ id, color, personalizacion: JSON.parse(JSON.stringify(personalizacion || {})) }); }, restaurarAvionHangar() { restauraciones++; }, rotarAvionHangar(...args) { giros.push(args); }, zoomHangar(delta) { zoom.push(delta); }, reiniciarVistaHangar() {}, actualizarNaveHangar3D(...args) { ultimaRestauracion = args; }, configurarPreferencias: v => { volumen = v; }, iniciarPartida3D: c => { inicio = c; }, sonarEfecto() {} } };
     if (nativo) window.chrome = { webview: { postMessage: s => mensajes.push(JSON.parse(s)), addEventListener() {} } };
     const contexto = vm.createContext({ window, document, crypto: { randomUUID }, localStorage: { getItem: () => null, setItem(k, v) { guardados.push(JSON.parse(v)); } }, console, setTimeout: fn => { const id = ++siguienteTemporizador; temporizadores.set(id, fn); return id; }, clearTimeout(id) { temporizadores.delete(id); }, setInterval: () => 0, clearInterval() {}, Date });
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../../CondorTactico/wwwroot/js/flota.js'), 'utf8'), contexto);
@@ -443,4 +443,13 @@ test('los acabados iniciales gratuitos no conceden el logro ni monedas de una co
     r.a.comprarItem(r.a.articulo('STICKER_RAYO'));
     assert.equal(r.a.estado().logros.includes('LOGRO_PRIMERA_COMPRA'), true);
     assert.equal(r.a.estado().monedas, saldo - 160 + 150);
+});
+
+test('Control del cielo impone práctica y no envía premios nativos aunque se omita la opción',()=>{
+    const r=interfaz(true);r.a.sesion.iniciada=true;
+    r.ui.lanzarPartida('ControlDelCielo',1,{modeloId:'NAVE_B2',poder:'PODER_ESCUDO'});
+    assert.equal(r.inicio().practicaAvion,true);
+    r.ui.alTerminarPartida({modalidad:'ControlDelCielo',nivelCampana:1,victoria:true,estrellas:0,bajas:5,monedasExtra:999,disparos:10,impactos:5,puntaje:1000,comboMax:1,tiempoMisionSegundos:360,controlCielo:{mapa:'Kuntur',segundosZona:20,autoridad:'Servidor local'}});
+    assert.equal(r.mensajes.filter(m=>m.accion==='registrarResultadoPartida').length,0);
+    assert.equal(r.a.estado().monedas,600);assert.equal(r.a.estado().xp,0);
 });

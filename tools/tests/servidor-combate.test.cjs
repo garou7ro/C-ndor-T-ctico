@@ -1,9 +1,9 @@
 const test=require('node:test'),assert=require('node:assert/strict'),{WebSocket}=require('ws');
-const {crearServidor,origenPermitido}=require('../ServidorCombate/servidor.cjs'),P=require('../../CondorTactico/wwwroot/js/protocolo-control.js');
+const {crearServidor,origenPermitido}=require('../ServidorCombate/servidor.cjs'),P=require('../../CondorTactico/wwwroot/js/protocolo-control.js'),C=require('../../CondorTactico/wwwroot/js/control-cielo.js');
 function cliente(url,extra={}){return new Promise((resolve,reject)=>{
  const s=new WebSocket(url,{origin:'https://condor.local'}),c={s,meta:[],foto:null,bienvenida:null,errores:[]};const timer=setTimeout(()=>{s.terminate();reject(new Error('Falta bienvenida'));},5000);
  c.enviar=d=>s.send(JSON.stringify(d));c.esperar=predicado=>new Promise((res,rej)=>{if(predicado(c.foto))return res(c.foto);const t=setTimeout(()=>{s.off('message',escuchar);rej(new Error('Falta estado autoritativo'));},8000);function escuchar(){if(predicado(c.foto)){clearTimeout(t);s.off('message',escuchar);res(c.foto);}}s.on('message',escuchar);});
- s.on('open',()=>c.enviar({tipo:'saludo',version:1,mapa:1,piloto:{nombre:'Piloto',nave:'NAVE_B2',personalizacion:{esquema:'INVÁLIDO',texto:'<script>SI</script>'}},...extra}));
+ s.on('open',()=>c.enviar({tipo:'saludo',version:C.VERSION,mapa:1,piloto:{nombre:'Piloto',nave:'NAVE_B2',personalizacion:{esquema:'INVÁLIDO',texto:'<script>SI</script>'}},...extra}));
  s.on('error',reject);s.on('message',(dato,bin)=>{try{if(bin){c.foto=P.decodificar(dato,c.meta);return;}const d=JSON.parse(dato);if(d.tipo==='bienvenida'){clearTimeout(timer);c.bienvenida=d;c.meta=d.pilotos;resolve(c);}else if(d.tipo==='plantilla')c.meta=d.pilotos;else if(d.tipo==='error'){c.errores.push(d.texto);clearTimeout(timer);reject(new Error(d.texto));}}catch(e){clearTimeout(timer);reject(e);}});
  });}
 function cerrar(s){return new Promise(resolve=>{if(s.readyState===WebSocket.CLOSED)return resolve();s.once('close',resolve);s.close();});}

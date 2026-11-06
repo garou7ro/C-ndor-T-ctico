@@ -37,7 +37,7 @@ test('experiencia nativa: invitado, taller por avión y registro con progreso pe
         await page.route('**/accion', async route => {
             const body = route.request().postDataJSON();
             // La UI debe conservar lo escrito y encolar guardar aunque llegue tarde el guardado del prólogo.
-            if (body?.accion === 'omitirPrologo') await new Promise(resolve => setTimeout(resolve, 500));
+            if (['omitirPrologo','registrarCuenta'].includes(body?.accion)) await new Promise(resolve => setTimeout(resolve, 500));
             await route.continue();
         });
         const errores = [];
@@ -141,7 +141,12 @@ test('experiencia nativa: invitado, taller por avión y registro con progreso pe
         await page.locator('#cta-piloto').fill('Cóndor Prueba');
         await page.locator('#cta-contrasena').fill('ClaveDePrueba-2026');
         await page.locator('#cta-repetir').fill('ClaveDePrueba-2026');
+        const respuestaRegistro = page.waitForResponse(r => r.url().endsWith('/accion') && r.request().postDataJSON()?.accion === 'registrarCuenta');
         await page.locator('#cta-enviar').click();
+        const registro = await (await respuestaRegistro).json();
+        const confirmacion = registro.find(m => m.tipo === 'resultadoCuenta');
+        assert.equal(confirmacion?.ok, true, confirmacion?.mensaje || 'Falta confirmación del registro');
+        assert(registro.some(m => m.tipo === 'estadoSesion' && m.perfil?.invitado === false), 'el registro devuelve el perfil de cuenta confirmado');
         await page.evaluate(() => window.__puentePendiente);
         const despues = await perfil();
         assert.equal(despues.invitado, false);

@@ -1,7 +1,7 @@
 // Simulación autoritativa sin DOM: 60 Hz, cuatro pilotos y un pool fijo de proyectiles.
 (function(r,f){if(typeof module==='object'&&module.exports)module.exports=f(require('../lib/three.min.js'),require('./equilibrio.js'),require('./pilotaje.js'),require('./vuelo3d.js'));else r.ControlCielo=f(r.THREE,r.EquilibrioCondor,r.PilotajeCondor,r.VueloCondor);})(typeof window!=='undefined'?window:globalThis,function(T,E,P,V){
  'use strict';
- const PASO=1/60,MAX_BALAS=256,VERSION=1,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+ const PASO=1/60,MAX_BALAS=256,VERSION=2,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
  const centros=[[0,350,0],[-450,410,-250],[450,410,250]];
  const mapas=Object.freeze([
   {id:1,nombre:'Kuntur · Santuario del viento',color:0x45efcf,cielo:0x7ea4c4,suelo:0x284a43,roca:0x657c66,orbita:false,obstaculos:[[-330,0,380,95,540],[330,0,-380,95,540],[-650,0,-200,70,290],[650,0,200,70,290]]},
@@ -65,13 +65,13 @@
     for(let q=0;q<3;q++){const eje=['x','y','z'][q];balas.pos[j+q]=p.pos[eje]+fwd[eje]*12+der[eje]*offset;balas.prev[j+q]=balas.pos[j+q];balas.vel[j+q]=fwd[eje]*(650+p.vel);}emitidos++;}
    p.disparos+=emitidos;
   }
-  function poder(p){if(p.cargaPoder<100)return;p.cargaPoder=0;
+  function poder(p){if(p.cargaPoder<100)return;
    if(p.poderId==='PODER_ESCUDO')p.escudoActivo=2;
    else if(p.poderId==='PODER_EMP'){
     for(const o of pilotos)if(o&&!o.muerto&&o.equipo!==p.equipo&&o.pos.distanceTo(p.pos)<180&&o.invulnerable<=0)o.escudo=Math.max(0,o.escudo-40);
     for(let i=0;i<MAX_BALAS;i++)if(balas.activo[i]&&pilotos[balas.dueno[i]].equipo!==p.equipo){a.fromArray(balas.pos,i*3);if(a.distanceTo(p.pos)<180)balas.activo[i]=0;}
-   }else{fwd.set(0,0,-1).applyQuaternion(p.quat);b.copy(p.pos).addScaledVector(fwd,140);if(!choque(p.pos,b,m))p.pos.copy(b);}
-   evento('poder',{piloto:p.id,poder:p.poderId});
+   }else{fwd.set(0,0,-1).applyQuaternion(p.quat);b.copy(p.pos).addScaledVector(fwd,140);if(choque(p.pos,b,m)){evento('saltoBloqueado',{piloto:p.id});return;}p.pos.copy(b);}
+   p.cargaPoder=0;evento('poder',{piloto:p.id,poder:p.poderId});
   }
   function entradaBot(p){
    const z=centros[zona],objetivo=a.set(z[0]+Math.cos(tick/90+p.id*1.57)*90,z[1]+Math.sin(tick/120+p.id)*40,z[2]+Math.sin(tick/90+p.id*1.57)*90);
@@ -86,8 +86,9 @@
    if(fase==='espera'){if(pilotos.every(Boolean)&&pilotos.every(p=>p.conectado)){fase='salida';reloj=3;evento('salida');}return;}
    if(fase==='salida'){if(pilotos.some(p=>!p||!p.conectado)){fase='espera';reloj=0;return;}reloj-=PASO;if(reloj<=0){fase='combate';reloj=E.duracion;evento('combate');}return;}
    tiempoCombate+=PASO;reloj=Math.max(0,reloj-PASO);zona=Math.floor(tiempoCombate/70)%3;
+   const ausentes=pilotos.filter(p=>p&&!p.bot&&!p.conectado&&tick-p.desconexion>1800);
+   if(ausentes.length){const equipos=new Set(ausentes.map(p=>p.equipo));terminar('abandono',equipos.size===2?0:3-ausentes[0].equipo);return;}
    for(const p of pilotos){if(!p)continue;
-    if(!p.bot&&!p.conectado&&tick-p.desconexion>1800){const eq=pilotos.filter(o=>o&&o.equipo===p.equipo);if(eq.every(o=>!o.conectado||o.bot)){terminar('abandono',3-p.equipo);return;}}
     if(p.muerto){p.reaparicion-=PASO;if(p.reaparicion<=0)aparecer(p);continue;}
     p.prev.copy(p.pos);p.invulnerable=Math.max(0,p.invulnerable-PASO);p.cooldownDisparo=Math.max(0,p.cooldownDisparo-PASO);p.escudoActivo=Math.max(0,p.escudoActivo-PASO);p.cargaPoder=Math.min(100,p.cargaPoder+PASO*5*p.perfil.factorCarga);
     if(p.perfil.regenEscudo&&tick-p.recibido>300)p.escudo=Math.min(p.escudoMax,p.escudo+PASO*p.perfil.regenEscudo);

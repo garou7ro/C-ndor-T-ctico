@@ -8,7 +8,7 @@
    if(!estado||estado.muerto)return;const p=estado;
    p.cargaPoder=Math.min(100,p.cargaPoder+C.PASO*5*p.perfil.factorCarga);
    if(e.tonel>p.ultimoTonel){p.ultimoTonel=e.tonel;fisica.tonel(p,Math.sign(e.alabeo)||Math.sign(e.giro)||1);}
-   if(e.poder>p.ultimoPoder){p.ultimoPoder=e.poder;if(p.cargaPoder>=100){p.cargaPoder=0;if(p.poderId==='PODER_SALTO'){destino.copy(p.pos).addScaledVector(rumbo.set(0,0,-1).applyQuaternion(p.quat),140);if(!C.choque(p.pos,destino,C.mapa(mapa)))p.pos.copy(destino);}}}
+   if(e.poder>p.ultimoPoder){p.ultimoPoder=e.poder;if(p.cargaPoder>=100){if(p.poderId==='PODER_SALTO'){destino.copy(p.pos).addScaledVector(rumbo.set(0,0,-1).applyQuaternion(p.quat),140);if(!C.choque(p.pos,destino,C.mapa(mapa))){p.pos.copy(destino);p.cargaPoder=0;}}else p.cargaPoder=0;}}
    antes.copy(p.pos);fisica.simular(p,C.asistir(p,e),C.PASO);if(C.choque(antes,p.pos,C.mapa(mapa)))p.pos.copy(antes);
   }
   function recibir(p,t){

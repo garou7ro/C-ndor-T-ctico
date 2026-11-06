@@ -2602,6 +2602,7 @@ window.InterfazJuego = (function () {
         }
         partidaActivaId = crypto.randomUUID();
         extra = extra || {};
+        if(modalidad==='ControlDelCielo')extra={...extra,practicaAvion:true};
         ultimaConfigPartida = { modalidad, nivel, extra };
 
         document.getElementById('capa-menu-principal').classList.add('oculta');

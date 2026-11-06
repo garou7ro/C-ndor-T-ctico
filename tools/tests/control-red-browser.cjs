@@ -5,6 +5,7 @@ test('Control del cielo conecta el render real al servidor, mantiene el reloj al
  try{b=await abrirBanco({ancho:1024,alto:576,transformar:(ruta,cuerpo)=>ruta.endsWith(path.join('js','red-control.js'))?cuerpo.toString().replace('socket=new WebSocket(direccion);','socket=new WebSocket(direccion);window.__socketControl=socket;'):cuerpo});const p=b.page;
   await p.evaluate(()=>InterfazJuego.abrirOperaciones('cielo'));await p.locator('[data-mapa-cielo="3"]').click();await p.locator('#cielo-nave').selectOption('NAVE_B2');await p.locator('#cielo-poder').selectOption('PODER_SALTO');await p.getByText('Servidor local',{exact:true}).click();await p.locator('#cielo-servidor').fill(server.direccion());await p.locator('#cielo-conectar').click();
   await p.waitForFunction(()=>Arena3D.diagnostico().simulacion?.fase==='combate');
+  assert((await p.locator('#hud-txt-poder').textContent()).includes('Salto'));
   let d=await p.evaluate(()=>Arena3D.diagnostico());assert.equal(d.autoridad,'servidor');assert.equal(d.simulacion.pilotos.length,4);assert.equal(d.simulacion.pilotos[d.local].nave,'NAVE_B2');
   await p.keyboard.down('ShiftLeft');await p.keyboard.down('KeyJ');await p.waitForTimeout(400);await p.keyboard.up('ShiftLeft');await p.keyboard.up('KeyJ');await p.evaluate(()=>Motor3D.ejecutarManiobraEvasiva());
   await p.waitForFunction(()=>{const d=Arena3D.diagnostico();return d.simulacion.pilotos[d.local].ultimoTonel>0;});

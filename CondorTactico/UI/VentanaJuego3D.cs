@@ -43,7 +43,7 @@ namespace CondorTactico.UI
         {
             _directorioDatosAislados = directorioDatosAislados;
             string directorio = directorioDatosAislados ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CondorTactico");
-            Directory.CreateDirectory(directorio);
+            if (directorioDatosAislados != null) Directory.CreateDirectory(directorio);
             _rutaDiagnostico = Path.Combine(directorio, "diagnostico_arranque.log");
             _datos = directorioDatosAislados == null ? new ControladorDatosJuego() : new ControladorDatosJuego(Path.Combine(directorio, "pruebas.db"), Path.Combine(directorio, "sesion.token"));
             _red = new PuenteRedJuego(() => _datos.NombrePiloto);

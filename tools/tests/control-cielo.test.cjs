@@ -32,3 +32,7 @@ test('partida sin ventaja acaba con prórroga limitada y el abandono se decide e
 test('aguja de hielo deja libre el espacio exterior a su punta y conserva el núcleo sólido',()=>{
  const m=C.mapa(2),c=m.obstaculos[0],libre={x:c[0]+35,y:c[4]-50,z:c[2]},nucleo={x:c[0],y:c[4]-50,z:c[2]};assert.equal(C.choque(libre,libre,m,1),false);assert.equal(C.choque(nucleo,nucleo,m,1),true);
 });
+test('salto bloqueado conserva la carga y una desconexión individual no deja una partida desigual',()=>{
+ const T=require('../../CondorTactico/wwwroot/lib/three.min.js'),c=banco(),p=c._pilotos[0],roca=C.mapa(1).obstaculos[0];p.pos.set(roca[0]-roca[3]-50,200,roca[2]);p.quat.setFromUnitVectors(new T.Vector3(0,0,-1),new T.Vector3(1,0,0));p.poderId='PODER_SALTO';p.cargaPoder=100;c.recibir(0,{...entrada(1),poder:1});c.paso();assert.equal(p.cargaPoder,100);assert(c.foto().eventos.some(e=>e.tipo==='saltoBloqueado'));
+ c.conectar(0,false);for(let i=0;i<1810;i++)c.paso();assert.equal(c.foto().fase,'final');assert.equal(c.foto().ganador,2);
+});
