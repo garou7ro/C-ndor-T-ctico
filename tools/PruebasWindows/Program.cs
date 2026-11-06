@@ -29,6 +29,8 @@ internal static class Program
                 await web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync("window.__erroresWindows=[];addEventListener('error',e=>window.__erroresWindows.push(e.message));addEventListener('unhandledrejection',e=>window.__erroresWindows.push(String(e.reason)));const original=console.error;console.error=(...a)=>{window.__erroresWindows.push(a.map(String).join(' '));original(...a);};");
                 web.CoreWebView2.Reload();
                 await Esperar(async () => await web.ExecuteScriptAsync("!!window.InterfazJuego&&document.getElementById('pantalla-carga').classList.contains('oculta')") == "true", "Carga completa");
+                await Esperar(async () => await web.ExecuteScriptAsync("!!document.getElementById('inicio-invitado')&&!document.getElementById('contenedor-modal').classList.contains('oculta')") == "true", "Elección de entrada");
+                await web.ExecuteScriptAsync("document.getElementById('inicio-invitado').click()");
                 await Esperar(async () => await web.ExecuteScriptAsync("!!document.getElementById('btn-omitir-tutorial')&&!document.getElementById('btn-omitir-tutorial').classList.contains('oculta')") == "true", "Perfil invitado");
                 await web.ExecuteScriptAsync("document.getElementById('btn-omitir-tutorial').click()");
                 await Esperar(async () => await web.ExecuteScriptAsync("!document.getElementById('capa-menu-principal').classList.contains('oculta')") == "true", "Menú");

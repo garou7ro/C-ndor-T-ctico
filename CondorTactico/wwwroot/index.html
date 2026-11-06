@@ -51,6 +51,7 @@
             </div>
 
             <div class="cabecera-acciones">
+                <button id="menu-cuenta" class="boton secundario pequeno" onclick="InterfazJuego.abrirMiCuenta()">Iniciar sesión</button>
                 <button id="ui-mmr-piloto" class="chip-boton chip-mmr" onclick="InterfazJuego.abrirModal('progreso', 'competitivo')" title="Rango competitivo (MMR)"></button>
                 <button type="button" class="chip-piloto" aria-label="Mi piloto y progreso" onclick="InterfazJuego.abrirModal('progreso')" title="Mi piloto y progreso">
                     <span class="chip-piloto-avatar" data-ico="usuario"></span>
@@ -124,7 +125,6 @@
                     <span data-ico="regalo"></span>
                     <span>Regalo diario</span>
                 </button>
-                <button id="menu-cuenta" class="boton fantasma" onclick="InterfazJuego.abrirMiCuenta()">Guardar mi piloto en una cuenta</button>
                 <button class="boton fantasma pequeno" onclick="InterfazJuego.salirDelJuego()"><span data-ico="salir"></span>Salir del juego</button>
                 </div></details>
             </div>
@@ -374,8 +374,8 @@
                 pantallaCarga.classList.add('oculta');
                 menuPrincipal.classList.remove('oculta');
                 if (window.Motor3D) Motor3D.sonarEfecto('poder');
-                // Iniciar sesión o crear la cuenta (o, en el navegador, pedir el nombre)
-                if (window.InterfazJuego && InterfazJuego.comprobarPrimerInicio) setTimeout(InterfazJuego.comprobarPrimerInicio, 450);
+                // La elección de entrada aparece antes de que se pueda iniciar un vuelo.
+                if (window.InterfazJuego && InterfazJuego.comprobarPrimerInicio) InterfazJuego.comprobarPrimerInicio();
             }
 
             function marcarListo() {

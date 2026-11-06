@@ -265,6 +265,8 @@ namespace CondorTactico.Datos
                     sesion = "iniciada",
                     mensaje,
                     perfil = _servicio!.ObtenerPerfil(UsuarioActivo.Value),
+                    cuentas = _servicio.ListarCuentas(),
+                    hayCuentas = _servicio.CantidadCuentas() > 0,
                     catalogo = CatalogoJuego.TablaPrecios(),
                     rutaBaseDatos = _rutaBaseDatos
                 };

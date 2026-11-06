@@ -5,7 +5,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const raiz = path.resolve(__dirname, '../CondorTactico/wwwroot');
 
-async function abrirBanco({ ancho=1920, alto=1080, perfil='competitivo', calidad='media', gpu='software', transformar=null }={}) {
+async function abrirBanco({ ancho=1920, alto=1080, perfil='competitivo', calidad='media', gpu='software', transformar=null, estadoInicial=null }={}) {
     const errores=[];
     const servidor=http.createServer(async(req,res)=>{
         try {
@@ -26,12 +26,12 @@ async function abrirBanco({ ancho=1920, alto=1080, perfil='competitivo', calidad
         page.on('pageerror',e=>errores.push(e.message));
         page.on('console',e=>{if(e.type()==='error')errores.push(e.text());});
         page.on('response',r=>{if(r.status()>=400)errores.push(`${new URL(r.url()).pathname}: ${r.status()}`);});
-        await page.addInitScript(({perfil,calidad})=>{
+        await page.addInitScript(({perfil,calidad,estadoInicial})=>{
             let semilla=5311;
             Math.random=()=>{semilla=(Math.imul(1664525,semilla)+1013904223)>>>0;return semilla/4294967296;};
-            if(!localStorage.getItem('condor_tactico_3d_estado')) localStorage.setItem('condor_tactico_3d_estado',JSON.stringify({prologoCompletado:true,nombreConfirmado:true,
+            if(!localStorage.getItem('condor_tactico_3d_estado')) localStorage.setItem('condor_tactico_3d_estado',JSON.stringify(estadoInicial||{prologoCompletado:true,nombreConfirmado:true,
                 config:{calidadGrafica:calidad,perfilVisual:perfil,mostrarRendimiento:true,volumenEfectos:0,volumenMusica:0,mapaTeclas:{disparar:['KeyJ']},sensibilidadMando:1.6}}));
-        },{perfil,calidad});
+        },{perfil,calidad,estadoInicial});
         await page.goto(`http://127.0.0.1:${servidor.address().port}`);
         await page.waitForFunction(()=>window.Motor3D?.diagnosticoRendimiento&&document.getElementById('pantalla-carga').classList.contains('oculta'),null,{timeout:120000});
         return {page,errores,cerrar};

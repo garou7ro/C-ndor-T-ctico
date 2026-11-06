@@ -22,7 +22,7 @@ function interfaz(nativo = false) {
     let fuente = fs.readFileSync(path.join(__dirname, '../../CondorTactico/wwwroot/js/interfaz.js'), 'utf8');
     fuente = fuente.replace('    return {\n        empezarPrologo,', '    window.auditar = { estado: () => estado, sala: () => salaMultijugador, sesion, procesarPaquetesLobby, crearSala, jugadorLocalSala, comprarItem, articulo, refrescarMenuPrincipal, procesarMensajeNativo, misionesCampana, abrirVistaArticulo, lanzarPartidaMultijugador, accionProgreso, progresarOperacionesLocal, datosOperaciones, iniciarPartidaComoAnfitrion, presenciaLocal, fichaAvionHtml, galeria: () => galeriaFlota, aplicarPersonalizacionGaleria, verificarNuevosLogros };\n    return {\n        empezarPrologo,');
     vm.runInContext(fuente, contexto);
-    return { ui: window.InterfazJuego, a: window.auditar, mensajes, elementos, eventos, giros, zoom, previsualizaciones, guardados, temporizadores, ultimaRestauracion: () => ultimaRestauracion, volumen: () => volumen, inicio: () => inicio, vistaPrevia: () => vistaPrevia, restauraciones: () => restauraciones };
+    return { document, ui: window.InterfazJuego, a: window.auditar, mensajes, elementos, eventos, giros, zoom, previsualizaciones, guardados, temporizadores, ultimaRestauracion: () => ultimaRestauracion, volumen: () => volumen, inicio: () => inicio, vistaPrevia: () => vistaPrevia, restauraciones: () => restauraciones };
 }
 
 test('cero volumen llega al motor y cambiar avión sincroniza sala e invalida listo', () => {
@@ -460,4 +460,18 @@ test('poderes y mejoras de tienda se previsualizan sobre el avión equipado sin 
   r.a.abrirVistaArticulo(r.a.articulo(id),'tienda');assert.equal(r.a.galeria().id,'NAVE_F35');assert.equal(r.a.galeria().articuloEfecto,id);assert.equal(r.previsualizaciones.at(-1).id,'NAVE_F35');assert.equal(r.mensajes.filter(m=>m.accion==='comprarArticulo'||m.accion==='comprarMejora').length,0);
  }
  assert.equal(r.a.estado().monedas,0);assert.equal(r.a.estado().poderEquipado,'PODER_EMP');
+});
+
+test('acceso visible, un envío por solicitud y recuperación tras contraseña incorrecta',()=>{
+ const r=interfaz(true);r.a.sesion.iniciada=true;r.ui.abrirMiCuenta();
+ assert(r.elementos.get('modal-cuerpo').innerHTML.includes('<h2>Iniciar sesión</h2>'));
+ r.document.getElementById('cta-usuario').value='piloto_existente';r.document.getElementById('cta-contrasena').value='contraseña de prueba';r.document.getElementById('cta-recordar').checked=true;
+ r.document.getElementById('cta-enviar').onclick();r.document.getElementById('cta-enviar').onclick();assert.equal(r.mensajes.filter(m=>m.accion==='iniciarSesion').length,1);assert(r.document.getElementById('cta-enviar').disabled);
+ r.a.procesarMensajeNativo({tipo:'resultadoCuenta',ok:false,campo:'contrasena',mensaje:'Contraseña incorrecta'});assert.equal(r.document.getElementById('cta-enviar').disabled,false);
+});
+
+test('un fallo de escritura permite volver a intentar la compra desde su vista previa',t=>{
+ const r=interfaz(true);r.a.sesion.iniciada=true;r.a.abrirVistaArticulo(r.a.articulo('PODER_ESCUDO'),'tienda');r.elementos.get('galeria-equipar').onclick();assert(r.elementos.get('galeria-equipar').disabled);
+ t.mock.method(console,'error',()=>{});r.a.procesarMensajeNativo({tipo:'errorBaseDatos',mensaje:'Escritura no disponible'});
+ assert.equal(r.elementos.get('galeria-equipar').disabled,false);assert.equal(r.a.estado().monedas,600);assert.equal(r.a.estado().comprados.includes('PODER_ESCUDO'),false);
 });

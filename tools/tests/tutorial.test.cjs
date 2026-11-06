@@ -36,7 +36,7 @@ function tutorial({ nativo = true, almacenamiento = new Map() } = {}) {
     codigo = codigo.replace('    return {\n        empezarPrologo,', '    window.auditoriaTutorial = { sesion, estado: () => estado, procesarMensajeNativo, puedeIniciarPrologoAutomatico, aplicarPerfil };\n    return {\n        empezarPrologo,');
     vm.runInContext(codigo, contexto);
     const ui = window.InterfazJuego, auditoria = window.auditoriaTutorial;
-    function sesion(invitado, extra = {}) { auditoria.procesarMensajeNativo({ tipo: 'estadoSesion', sesion: 'iniciada', perfil: { invitado, prologoCompletado: false, nombrePiloto: invitado ? 'Invitado' : 'Registrado', nombreConfirmado: true, ...extra } }); }
+    function sesion(invitado, extra = {}, elegir = true) { auditoria.procesarMensajeNativo({ tipo: 'estadoSesion', sesion: 'iniciada', perfil: { invitado, prologoCompletado: false, nombrePiloto: invitado ? 'Invitado' : 'Registrado', nombreConfirmado: true, ...extra } }); if(invitado&&elegir)ui.jugarComoInvitado(); }
     return { ui, auditoria, sesion, elementos, mensajes, inicios, almacenamiento, retornoMenu: () => retornoMenu, document, listeners };
 }
 
@@ -112,7 +112,7 @@ test('tutorial manual autenticado se puede saltar y la práctica prestada conser
 
 test('la omisión local queda guardada y Escape sigue reservado a pausa del motor', () => {
     const almacenamiento = new Map();
-    const r = tutorial({ nativo: false, almacenamiento }); r.ui.inicializarUI(); r.ui.comprobarPrimerInicio();
+    const r = tutorial({ nativo: false, almacenamiento }); r.ui.inicializarUI(); r.ui.comprobarPrimerInicio();r.ui.jugarComoInvitado();
     r.elementos.get('btn-omitir-tutorial').onclick();
     const guardado = JSON.parse(almacenamiento.get('condor_tactico_3d_estado'));
     assert.equal(guardado.prologoCompletado, true);
@@ -122,4 +122,14 @@ test('la omisión local queda guardada y Escape sigue reservado a pausa del moto
     for (const escucha of manual.listeners.get('keydown') || []) escucha({ code: 'Escape', preventDefault() {}, stopImmediatePropagation() {} });
     assert.equal(manual.retornoMenu(), 0, 'la interfaz no consume Escape para abandonar');
     assert.equal(manual.mensajes.some(m => m.accion === 'omitirPrologo'), false);
+});
+
+test('elegir invitado precede al tutorial y no obliga a escribir un nombre',()=>{
+ const r=tutorial();r.sesion(true,{nombrePiloto:'Cóndor-A41F9B20'},false);r.ui.comprobarPrimerInicio();assert.equal(r.inicios.length,0);assert.equal(r.elementos.get('inicio-nombre'),undefined);
+ // El nombre forma parte del selector, sin campo obligatorio de registro.
+ assert(r.elementos.get('modal-cuerpo').innerHTML.includes('Cóndor-A41F9B20'));r.ui.jugarComoInvitado();assert.equal(r.inicios.length,1);assert.equal(r.auditoria.estado().nombrePiloto,'Cóndor-A41F9B20');
+});
+
+test('restauración pendiente no se convierte en invitado y una cuenta recordada cierra el selector',()=>{
+ const r=tutorial();r.ui.jugarComoInvitado();assert.equal(r.mensajes.filter(m=>m.accion==='iniciarInvitado').length,0);r.ui.abrirModal('bienvenida');r.sesion(false);assert.equal(r.elementos.get('contenedor-modal').classList.contains('oculta'),true);assert.equal(r.inicios.length,0);
 });

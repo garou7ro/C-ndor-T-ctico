@@ -132,6 +132,7 @@ window.InterfazJuego = (function () {
     let borradoresLoadout = {};
     let prologoPendiente = false;
     let tutorialOmitidoEnSesion = false;
+    let entradaConfirmada=false,entradaInvitadoSolicitada=false,cuentaEnCurso=false;
     let cancelarCapturaTecla = null;
     const resultadosProcesados = new Set();
 
@@ -489,67 +490,40 @@ window.InterfazJuego = (function () {
         return `<div class="poder-cargable" style="--color-carga:${d.colorCss}"><span class="insignia">Cargable</span><small>Mantén la tecla para cargar (${d.segCarga.toLocaleString('es-PE')} s) y suelta para lanzar</small><i></i></div>`;
     }
 
-    const esNombreGenerado = (n) => !n || /^CÓNDOR-\d+$/.test(n);
     const limpiarNombre = (n) => String(n || '').replace(/[|\n\r]/g, '').replace(/\s+/g, ' ').trim().slice(0, 16);
 
     // La introducción automática es opcional y solo pertenece al perfil invitado.
     function puedeIniciarPrologoAutomatico() {
-        return estado.invitado === true && !estado.prologoCompletado && !tutorialOmitidoEnSesion &&
+        return entradaConfirmada && estado.invitado === true && !estado.prologoCompletado && !tutorialOmitidoEnSesion &&
             (!conBaseDatos() || (sesion.iniciada && !sesion.pendiente && !sesion.cuentaRegistrada));
     }
 
     function comprobarPrimerInicio() {
-        if (!menuVisible() || seccionModalActual || galeriaFlota) return;
-        if (puedeIniciarPrologoAutomatico()) { empezarPrologo(); return; }
-        if (conBaseDatos()) return;
-        if (estado.nombreConfirmado) return;
-        if (!esNombreGenerado(estado.nombrePiloto)) {
-            estado.nombreConfirmado = true;
-            guardarEstadoLocal();
-            return;
+        if (!menuVisible() || seccionModalActual || galeriaFlota || conBaseDatos()&&sesion.pendiente) return;
+        if(estado.invitado&&!entradaConfirmada){abrirModal('bienvenida');return;}
+        if(puedeIniciarPrologoAutomatico())empezarPrologo();
+    }
+
+    function jugarComoInvitado() {
+        if(cuentaEnCurso)return;
+        if(conBaseDatos()&&sesion.pendiente){mostrarToast('Cargando tu perfil…');return;}
+        if(conBaseDatos()&&(!sesion.iniciada||!estado.invitado)){
+            entradaInvitadoSolicitada=true;enviarComandoNativo('iniciarInvitado');return;
         }
-        abrirModal('bienvenida');
+        entradaInvitadoSolicitada=false;entradaConfirmada=true;
+        estado.entradaConfirmada=true;estado.nombreConfirmado=true;
+        if(!conBaseDatos()){estado.invitado=true;asegurarNombreUnico();guardarEstadoLocal();}
+        seccionModalActual=null;document.getElementById('contenedor-modal').classList.add('oculta');
+        refrescarMenuPrincipal();comprobarPrimerInicio();
     }
 
     function renderizarBienvenida() {
-        pestanasModal().innerHTML = '';
-        const cuerpo = cuerpoModal();
-        cuerpo.innerHTML = `
-            <div class="bienvenida">
-                <img class="bienvenida-logo" src="assets/logo.png" alt="" />
-                <h2>Bienvenido, piloto</h2>
-                <p>¿Cómo quieres que te llamen? Tu nombre aparece en el menú y lo verán los demás pilotos en las partidas multijugador.</p>
-                <div class="campo">
-                    <label for="bienvenida-nombre">Nombre de piloto</label>
-                    <input id="bienvenida-nombre" class="entrada" maxlength="16" autocomplete="off" spellcheck="false" placeholder="${escapar(estado.nombrePiloto)}" />
-                    <small id="bienvenida-ayuda" class="ayuda">Entre 3 y 16 caracteres. Puedes cambiarlo luego en Ajustes.</small>
-                </div>
-                <button id="bienvenida-btn" class="boton primario bloque">${ico('check')}<span>Empezar</span></button>
-            </div>`;
-        const input = document.getElementById('bienvenida-nombre');
-        const ayuda = document.getElementById('bienvenida-ayuda');
-        const confirmar = () => {
-            const nombre = limpiarNombre(input.value);
-            if (nombre.length < 3) {
-                ayuda.textContent = 'Escribe al menos 3 caracteres.';
-                ayuda.classList.add('error');
-                input.focus();
-                sonar('peligro');
-                return;
-            }
-            estado.nombrePiloto = nombre;
-            estado.nombreConfirmado = true;
-            guardarEstadoLocal();
-            refrescarMenuPrincipal();
-            sonar('poder');
-            seccionModalActual = null;
-            document.getElementById('contenedor-modal').classList.add('oculta');
-            mostrarToast(`¡Listo para despegar, ${nombre}!`);
-        };
-        input.oninput = () => { ayuda.textContent = 'Entre 3 y 16 caracteres. Puedes cambiarlo luego en Ajustes.'; ayuda.classList.remove('error'); };
-        input.onkeydown = (e) => { if (e.key === 'Enter') confirmar(); };
-        document.getElementById('bienvenida-btn').onclick = confirmar;
-        setTimeout(() => input.focus(), 60);
+        pestanasModal().innerHTML='';
+        cuerpoModal().innerHTML=`<div class="inicio-eleccion"><img class="bienvenida-logo" src="assets/logo.png" alt=""><span class="etiqueta">Tu escuadrón te espera</span><h2>Elige cómo jugar</h2><p>Vuela ahora o continúa con tu cuenta.</p><button id="inicio-invitado" type="button" class="boton primario inicio-opcion"><strong>Jugar como invitado</strong><span id="inicio-nombre">${escapar(estado.nombrePiloto)}</span><small>Nombre automático · progreso guardado en este equipo</small></button><button id="inicio-acceso" type="button" class="boton secundario inicio-opcion"><strong>Iniciar sesión</strong><small>Continúa con el progreso de tu cuenta</small></button><button id="inicio-registro" type="button" class="boton fantasma">Crear cuenta</button></div>`;
+        document.getElementById('inicio-invitado').onclick=jugarComoInvitado;
+        document.getElementById('inicio-acceso').onclick=()=>abrirModal('cuenta','acceso');
+        document.getElementById('inicio-registro').onclick=()=>abrirModal('cuenta','registro');
+        document.getElementById('inicio-invitado').focus();
     }
 
     // Nombre por defecto único: dos pilotos con 'CÓNDOR-01' no podrían distinguirse en una sala
@@ -586,7 +560,7 @@ window.InterfazJuego = (function () {
 
     function asegurarNombreUnico() {
         if (estado.nombrePiloto && estado.nombrePiloto !== 'CÓNDOR-01') return false;
-        estado.nombrePiloto = 'CÓNDOR-' + String(100 + Math.floor(Math.random() * 900));
+        estado.nombrePiloto = 'CÓNDOR-' + crypto.randomUUID().replace(/-/g,'').slice(0,8).toUpperCase();
         return true;
     }
 
@@ -667,6 +641,7 @@ window.InterfazJuego = (function () {
                 estado.config = Object.assign({}, CONFIG_POR_DEFECTO, estado.config || {});
             }
             sesion.pendiente = false;
+            estado.invitado=true;entradaConfirmada=!!(estado.entradaConfirmada||estado.prologoCompletado);
             normalizarInventario();
             if (asegurarNombreUnico()) guardarEstadoLocal();
             return;
@@ -690,6 +665,8 @@ window.InterfazJuego = (function () {
                 sincronizarCatalogo(msg.catalogo);
                 sesion.pendiente = false;
                 sesion.rutaBaseDatos = msg.rutaBaseDatos || '';
+                if(Array.isArray(msg.cuentas))sesion.cuentas=msg.cuentas;
+                if(typeof msg.hayCuentas==='boolean')sesion.hayCuentas=msg.hayCuentas;
                 if (msg.sesion === 'iniciada' && msg.perfil) {
                     const eraNueva = !sesion.iniciada;
                     sesion.iniciada = true;
@@ -697,14 +674,15 @@ window.InterfazJuego = (function () {
                     // Una sesión restaurada sin la marca explícita de invitado es una cuenta.
                     estado.invitado = msg.perfil.invitado === true;
                     sesion.cuentaRegistrada = !estado.invitado;
+                    if(!estado.invitado){entradaConfirmada=true;finalizarSolicitudCuenta();for(const id of ['cta-contrasena','cta-repetir']){const campo=document.getElementById(id);if(campo)campo.value='';}}
                     if (!estado.invitado && prologoPendiente) { partidaActivaId = null; volverAlMenuPrincipal(); }
-                    if (seccionModalActual === 'cuenta') {
+                    if (['cuenta','bienvenida'].includes(seccionModalActual) && (!estado.invitado||entradaInvitadoSolicitada)) {
                         seccionModalActual = null;
                         document.getElementById('contenedor-modal').classList.add('oculta');
                     }
                     refrescarMenuPrincipal();
                     if (eraNueva) mostrarToast(estado.invitado ? 'Tu progreso de invitado se guarda en este equipo.' : (msg.mensaje || `¡Bienvenido de vuelta, ${estado.nombrePiloto}!`));
-                    if (eraNueva) comprobarPrimerInicio();
+                    if(entradaInvitadoSolicitada)jugarComoInvitado();else if(eraNueva)comprobarPrimerInicio();
                 } else {
                     sesion.iniciada = false;
                     sesion.cuentaRegistrada = false;
@@ -714,7 +692,7 @@ window.InterfazJuego = (function () {
                     estado = Object.assign(crearEstadoInicial(), { red: estado.red });
                     refrescarMenuPrincipal();
                     if (msg.mensaje) mostrarToast(msg.mensaje);
-                    if (menuVisible()) abrirModal('cuenta');
+                    entradaConfirmada=false;if(menuVisible())abrirModal('bienvenida');
                 }
                 break;
             }
@@ -740,6 +718,7 @@ window.InterfazJuego = (function () {
                 break;
             }
             case 'resultadoCuenta':
+                finalizarSolicitudCuenta();
                 if (!msg.ok) mostrarErrorCuenta(msg.campo, msg.mensaje);
                 break;
             case 'resultadoCompra':
@@ -791,12 +770,14 @@ window.InterfazJuego = (function () {
                 if (msg.ok && seccionModalActual === 'ajustes') renderizarModalAjustes('cuenta');
                 break;
             case 'errorBaseDatos':
+                finalizarSolicitudCuenta();personalizacionPendiente=null;
                 accionProgresoPendiente = null;
                 accionesProgresoEnCurso.clear();
                 regaloEnCurso = false;
                 compraEnCurso = false;
                 sesion.pendiente = false;
                 refrescarMenuPrincipal();
+                if(galeriaFlota)actualizarPersonalizacionGaleria();
                 const pendiente = document.getElementById('fin-monedas');
                 if (pendiente && pendiente.textContent.includes('Guardando')) pendiente.textContent = 'No se pudo guardar el resultado';
                 mostrarToast(msg.mensaje || 'Error de la base de datos');
@@ -823,7 +804,7 @@ window.InterfazJuego = (function () {
     // CUENTA: INICIAR SESIÓN / CREAR CUENTA
     // ------------------------------------------------------------------------
     function renderizarCuenta(vista) {
-        vista = vista || (sesion.hayCuentas ? 'acceso' : 'registro');
+        vista = vista || 'acceso';
         crearPestanas(pestanasModal(), [
             { id: 'acceso', ico: 'usuario', texto: 'Iniciar sesión' },
             { id: 'registro', ico: 'check', texto: 'Crear cuenta' }
@@ -841,8 +822,9 @@ window.InterfazJuego = (function () {
             <div class="cuenta">
                 <div class="cuenta-lado">
                     <img class="bienvenida-logo" src="assets/logo.png" alt="" />
-                    <h2>${vista === 'acceso' ? 'Bienvenido, piloto' : 'Crea tu piloto'}</h2>
-                    <p>Tu progreso (monedas, aviones, mejoras de cada avión, rango y medallas) se guarda en tu cuenta. Cada persona que juegue en este equipo puede tener la suya.</p>
+                    <h2>${vista==='acceso'?'Iniciar sesión':'Crear cuenta'}</h2>
+                    <p>${vista==='acceso'?'Accede al progreso de tu cuenta en este equipo.':'Tu progreso actual de invitado se conservará al crear la cuenta.'}</p>
+                    ${!conBaseDatos()?'<p class="aviso-caja">Las cuentas están disponibles en la aplicación de Windows. Aquí puedes jugar como invitado.</p>':''}
                     ${cuentas.length ? `<span class="etiqueta">Pilotos en este equipo</span>
                     <div class="cuenta-lista">${cuentas.map(c => `<button class="cuenta-chip" data-usuario="${escapar(c.usuario)}">${ico('usuario')}<span><strong>${escapar(c.nombrePiloto)}</strong><small>${escapar(c.usuario)} · ${escapar((c.rango && c.rango.nombre) || '')}</small></span></button>`).join('')}</div>` : ''}
                 </div>
@@ -853,9 +835,10 @@ window.InterfazJuego = (function () {
                           + campo('piloto', 'Nombre de piloto (lo ven los demás)', 'text', 'maxlength="16"')
                           + campo('contrasena', 'Contraseña (mínimo 6 caracteres)', 'password', 'maxlength="64"')
                           + campo('repetir', 'Repite la contraseña', 'password', 'maxlength="64"')}
-                    <label class="casilla"><input id="cta-recordar" type="checkbox" checked /><span>Mantener la sesión iniciada en este equipo</span></label>
+                    <label class="casilla"><input id="cta-recordar" type="checkbox" checked /><span>Recordarme en este equipo</span></label>
                     ${vista === 'registro' && legado ? `<div class="aviso-caja">${ico('check')}<span>Se traspasará a esta cuenta el progreso que ya tenías guardado en este equipo (${formatoNumero(legado.monedas || 0)} monedas).</span></div>` : ''}
-                    <button id="cta-enviar" class="boton primario bloque" type="button">${ico(vista === 'acceso' ? 'jugar' : 'check')}<span>${vista === 'acceso' ? 'Entrar' : 'Crear cuenta y entrar'}</span></button>
+                    <button id="cta-enviar" class="boton primario bloque" data-vista="${vista}" type="button" ${!conBaseDatos()||cuentaEnCurso?'disabled':''}>${ico(vista === 'acceso' ? 'jugar' : 'check')}<span>${vista==='acceso'?'Iniciar sesión':'Crear cuenta'}</span></button>
+                    <button id="cta-invitado" type="button" class="boton fantasma bloque" ${cuentaEnCurso?'disabled':''}>Jugar como invitado</button>
                     <p class="cuenta-alterno">${vista === 'acceso' ? '¿Primera vez? <button type="button" data-ir="registro">Crea tu cuenta</button>' : '¿Ya tienes cuenta? <button type="button" data-ir="acceso">Inicia sesión</button>'}</p>
                 </form>
             </div>`;
@@ -874,29 +857,37 @@ window.InterfazJuego = (function () {
             inp.onkeydown = (e) => { if (e.key === 'Enter') enviar(); };
         });
         const enviar = () => {
+            if(cuentaEnCurso||!conBaseDatos())return;
             limpiarErroresCuenta();
             const usuario = $('usuario').value.trim();
             const contrasena = $('contrasena').value;
             const recordar = $('recordar').checked;
             if (usuario.length < 3) return mostrarErrorCuenta('usuario', 'Escribe tu usuario (mínimo 3 caracteres).');
             if (contrasena.length < (vista === 'acceso' ? 1 : 6)) return mostrarErrorCuenta('contrasena', vista === 'acceso' ? 'Escribe tu contraseña.' : 'La contraseña debe tener al menos 6 caracteres.');
+            let accion,datos;
             if (vista === 'acceso') {
-                enviarComandoNativo('iniciarSesion', { usuario, contrasena, recordar });
+                accion='iniciarSesion';datos={usuario,contrasena,recordar};
             } else {
                 const piloto = limpiarNombre($('piloto').value);
                 if (piloto.length < 3) return mostrarErrorCuenta('piloto', 'El nombre de piloto debe tener entre 3 y 16 caracteres.');
                 if ($('repetir').value !== contrasena) return mostrarErrorCuenta('repetir', 'Las contraseñas no coinciden.');
-                const datos = { usuario, contrasena, nombrePiloto: piloto, recordar };
+                datos = { usuario, contrasena, nombrePiloto: piloto, recordar };
                 if (legado) datos.legado = legado;
-                enviarComandoNativo('registrarCuenta', datos);
+                accion='registrarCuenta';
             }
-            const btn = $('enviar');
-            btn.disabled = true;
-            setTimeout(() => { if (btn.isConnected) btn.disabled = false; }, 1500);
+            cuentaEnCurso=true;const btn=$('enviar');btn.disabled=true;btn.textContent=vista==='acceso'?'Iniciando sesión…':'Creando cuenta…';$('invitado').disabled=true;
+            enviarComandoNativo(accion,datos);
         };
-        $('enviar').onclick = enviar;
-        setTimeout(() => { const u = $('usuario'); if (u) (u.value ? $('contrasena') : u).focus(); }, 60);
+        $('enviar').onclick=enviar;$('invitado').onclick=jugarComoInvitado;
+        if(vista==='registro'&&estado.invitado)$('piloto').value=estado.nombrePiloto;
+        const formulario=$('form');setTimeout(()=>{if(seccionModalActual==='cuenta'&&formulario===document.getElementById('cta-form')&&!formulario.contains?.(document.activeElement)){const u=$('usuario');(u.value?$('contrasena'):u).focus();}},60);
         if (vista === 'acceso' && cuentas.length === 1) $('usuario').value = cuentas[0].usuario;
+    }
+
+    function finalizarSolicitudCuenta(){
+        cuentaEnCurso=false;const boton=document.getElementById('cta-enviar'),invitado=document.getElementById('cta-invitado');
+        if(boton){boton.disabled=!conBaseDatos();boton.textContent=boton.dataset.vista==='registro'?'Crear cuenta':'Iniciar sesión';}
+        if(invitado)invitado.disabled=false;
     }
 
     function limpiarErroresCuenta() {
@@ -917,11 +908,12 @@ window.InterfazJuego = (function () {
 
     function cerrarSesion() {
         borradoresLoadout = {};
+        entradaConfirmada=false;
         if (!conBaseDatos()) return;
         if (salaMultijugador) salirDeSala();
         sonar('click');
         enviarComandoNativo('cerrarSesion', { estado: estadoParaGuardar() });
-        sesion.iniciada = false;
+        sesion.iniciada = false;sesion.pendiente=true;
     }
 
     // ------------------------------------------------------------------------
@@ -1053,7 +1045,7 @@ window.InterfazJuego = (function () {
         actualizarObjetivosMenu();
         const { niv, pct } = progresoNivel();
         document.getElementById('ui-nombre-piloto').textContent = conBaseDatos() && !sesion.iniciada ? 'Sin sesión' : estado.nombrePiloto;
-        document.getElementById('ui-rango-piloto').textContent = `Nivel ${niv} · ${obtenerRangoAmigable(niv)}`;
+        document.getElementById('ui-rango-piloto').textContent = `${estado.invitado?'Invitado · ':''}Nivel ${niv} · ${obtenerRangoAmigable(niv)}`;
         const elMmr = document.getElementById('ui-mmr-piloto');
         if (elMmr) {
             const r = rangoPropio();
@@ -1174,6 +1166,7 @@ window.InterfazJuego = (function () {
         }
         if (seccion === 'logros') { seccion = 'progreso'; subseccion = 'logros'; }
         seccionModalActual = seccion;
+        document.getElementById('contenedor-modal').classList.toggle('entrada-inicial',seccion==='bienvenida');
         const info = SECCIONES[seccion] || SECCIONES.casual;
         document.getElementById('modal-titulo').innerHTML = `${ico(info.ico)}<span>${info.titulo}</span>`;
         document.getElementById('contenedor-modal').classList.toggle('obligatorio', seccion === 'bienvenida' || seccion === 'cuenta');
@@ -1193,7 +1186,7 @@ window.InterfazJuego = (function () {
     function cerrarModal() {
         if (cancelarCapturaTecla) cancelarCapturaTecla();
         if (!seccionModalActual) return;
-        if (seccionModalActual === 'bienvenida') return; // el nombre es obligatorio la primera vez
+        if (seccionModalActual === 'bienvenida') return; // Elegir una entrada antes de jugar.
         if (seccionModalActual === 'cuenta' && conBaseDatos() && !sesion.iniciada) return; // hay que iniciar sesión
         sonar('click');
         seccionModalActual = null;
@@ -3081,6 +3074,7 @@ window.InterfazJuego = (function () {
     }, { passive: false });
 
     window.addEventListener('keydown', (e) => {
+        if(e.code==='Tab'&&['bienvenida','cuenta'].includes(seccionModalActual)){const lista=Array.from(document.querySelectorAll('#contenedor-modal button:not(:disabled), #contenedor-modal input:not(:disabled)')).filter(b=>b.tabIndex>=0&&b.getClientRects().length>0);if(lista.length){const i=lista.indexOf(document.activeElement);e.preventDefault();lista[(i+(e.shiftKey?-1:1)+lista.length)%lista.length].focus();}return;}
         if (galeriaFlota && e.code === 'Tab') {
             const botones = Array.from(document.querySelectorAll('#galeria-flota button:not(:disabled), #galeria-flota input:not(:disabled), #galeria-flota summary')).filter(b => b.tabIndex >= 0 && b.getClientRects().length > 0);
             if (botones.length) {
@@ -3183,7 +3177,7 @@ window.InterfazJuego = (function () {
         if (jugar) jugar.textContent = estado.expedicion?.activa ? 'Continuar expedición' : 'Jugar';
         if (objetivo) objetivo.innerHTML = `<strong>Tu siguiente objetivo</strong><span>${contrato ? `${escapar(contrato.nombre)} · ${contrato.progreso || 0}/${contrato.meta}` : `Misión ${Math.min(10, estado.nivelMaxCampana)} · consigue tres estrellas`}</span><small>Maestría de ${escapar(nombreAvion(estado.aeronaveEquipada))}: ${m.nivel || 0}/5</small>`;
         const cuenta = document.getElementById('menu-cuenta');
-        if (cuenta) cuenta.textContent = estado.invitado ? 'Guardar mi piloto en una cuenta' : 'Mi cuenta';
+        if (cuenta) cuenta.textContent = estado.invitado ? 'Iniciar sesión' : 'Mi cuenta';
     }
 
     function accionProgreso(accion, datos = {}) {
@@ -3404,7 +3398,7 @@ window.InterfazJuego = (function () {
         if (!conBaseDatos()) { cuerpo.innerHTML = '<p class="aviso-caja">La clasificación compartida está disponible desde el juego de Windows. Tus partidas de navegador siguen siendo locales.</p>'; return; }
         if (!clasificacionRemota) { cuerpo.innerHTML = '<p>Consultando disponibilidad de la clasificación…</p>'; enviarComandoNativo('clasificacionEstado'); return; }
         if (!clasificacionRemota.configurado) { cuerpo.innerHTML = '<div class="aviso-caja">La clasificación compartida no está habilitada en esta instalación. Puedes seguir jugando y progresar en tu piloto local.</div>'; return; }
-        if (estado.invitado) { cuerpo.innerHTML = '<p>Puedes jugar como invitado todo el tiempo que quieras. Para participar voluntariamente en la clasificación, guarda primero tu piloto en una cuenta.</p><button id="liga-guardar" class="boton primario">Guardar mi piloto</button>'; document.getElementById('liga-guardar').onclick = () => abrirModal('cuenta', 'registro'); return; }
+        if (estado.invitado) { cuerpo.innerHTML = '<p>Puedes jugar como invitado todo el tiempo que quieras. Para participar voluntariamente en la clasificación, crea una cuenta. Tu progreso de invitado se conservará.</p><button id="liga-guardar" class="boton primario">Crear cuenta</button>'; document.getElementById('liga-guardar').onclick = () => abrirModal('cuenta', 'registro'); return; }
         const c = clasificacionRemota;
         cuerpo.innerHTML = `<p class="tarjeta-texto">Participar es opcional. Tu cuenta de clasificación es independiente del piloto guardado en este equipo. Solo se publican rondas aceptadas por sus participantes y certificadas por un anfitrión habilitado.</p>${c.sesion ? `<p>Conectado como <strong>${escapar(c.sesion.nombre)}</strong></p><div class="fila"><button id="liga-consultar" class="boton secundario">Consultar clasificación</button><button id="liga-cerrar" class="boton fantasma">Cerrar sesión de clasificación</button></div>${estado.red.proximaPartidaId ? `<label class="fila-ajuste"><input id="liga-consentimiento" type="checkbox">Acepto publicar el resultado de esta ronda</label><button id="liga-aceptar" class="boton primario">Autorizar esta ronda</button>` : '<p>El consentimiento se solicita para cada ronda cuando la sala está preparada.</p>'}` : `<div class="panel formulario"><label>Usuario <input id="liga-usuario" class="entrada" autocomplete="username" maxlength="32"></label><label>Contraseña <input id="liga-contrasena" type="password" class="entrada" autocomplete="current-password" maxlength="64"></label><div class="fila"><button id="liga-login" class="boton primario">Conectar</button><button id="liga-registro" class="boton secundario">Crear cuenta de clasificación</button></div></div>`}<p aria-live="polite">${escapar(c.mensaje || '')}</p><div class="ranking-lista">${(c.datos?.pilotos || []).map((j, i) => `<div class="fila"><strong>${i + 1}. ${escapar(j.nombre)}</strong><span>${j.mmr} MMR · ${j.partidas} partidas</span></div>`).join('')}</div>`;
         const enganchar = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
@@ -3484,8 +3478,9 @@ window.InterfazJuego = (function () {
 
     return {
         empezarPrologo,
+        jugarComoInvitado,
         obtenerPersonalizacionAvion,
-        continuarVuelo: () => { if (estado.expedicion?.activa) abrirModal('operaciones', 'expedicion'); else if (puedeIniciarPrologoAutomatico()) empezarPrologo(); else abrirModal('casual'); },
+        continuarVuelo: () => { if(conBaseDatos()&&sesion.pendiente){mostrarToast('Cargando tu perfil…');return;} if(estado.invitado&&!entradaConfirmada){abrirModal('bienvenida');return;} if (estado.expedicion?.activa) abrirModal('operaciones', 'expedicion'); else if (puedeIniciarPrologoAutomatico()) empezarPrologo(); else abrirModal('casual'); },
         abrirOperaciones: (vista) => abrirModal('operaciones', vista),
         inicializarUI: function () {
             cargarEstadoInicial();
@@ -3496,7 +3491,7 @@ window.InterfazJuego = (function () {
         abrirGaleriaFlota,
         abrirMiCuenta: () => {
             if (conBaseDatos() && sesion.iniciada && !estado.invitado) { abrirModal('ajustes'); renderizarModalAjustes('cuenta'); }
-            else abrirModal('cuenta', 'registro');
+            else abrirModal('cuenta', 'acceso');
         },
         cerrarGaleriaFlota,
         comprobarPrimerInicio,

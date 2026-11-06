@@ -17,8 +17,8 @@
    if(id==='MEJORA_BLINDAJE'){a.burbuja=esfera(0xffd28a,.09);a.burbuja.scale.set(1,.48,1);for(let k=0;k<3;k++){const m=aro(0xffd28a,r*(.45+k*.22));m.rotation.x=0;}}
    if(id==='MEJORA_MOTOR'){for(const x of [-.28,.28]){const m=new T.Mesh(propio(new T.ConeGeometry(.22,1.9,16)),basico(color,.7));m.rotation.x=-Math.PI/2;m.position.set(x,0,r*.65);grupo.add(m);a.nodos.push(m);}S.sonar('maniobra');}
    if(id==='MEJORA_ECONOMIA'){const g=propio(new T.CylinderGeometry(.14,.14,.045,12)),mat=basico(0xffc457,.9);for(let k=0;k<10;k++){const m=new T.Mesh(g,mat);grupo.add(m);a.nodos.push(m);}}
-   if(id==='PODER_LANZA'){const m=new T.Mesh(propio(new T.CylinderGeometry(.09,.09,r*3.6,12)),basico(0x7cf7ff,.85));m.rotation.x=Math.PI/2;m.position.z=-r*1.9;grupo.add(m);a.rayo=m;a.burbuja=esfera(0x7cf7ff,.055);S.especial('plasma',1);}
-   if(id==='PODER_ENJAMBRE'){for(let k=0;k<8;k++){const m=S.misil(0xffab40);m.scale.setScalar(.32);grupo.add(m);a.misiles.push(m);}S.especial('enjambre',1);}
+   if(id==='PODER_LANZA'){const m=new T.Mesh(propio(new T.CylinderGeometry(.09,.09,r*3.6,12)),basico(0x7cf7ff,.85));m.rotation.x=Math.PI/2;m.position.z=-r*1.9;grupo.add(m);a.rayo=m;a.burbuja=esfera(0x7cf7ff,.055);S.especial('lanza',1);}
+   if(id==='PODER_ENJAMBRE'){for(let k=0;k<8;k++){const m=S.misil(0xffab40);m.scale.setScalar(.32);m.rotation.y=Math.PI;grupo.add(m);a.misiles.push(m);}S.especial('misil',1);}
    if(id==='PODER_SINGULARIDAD'){
     const g=new T.Group();g.position.z=-r*1.7;grupo.add(g);const nucleo=new T.Mesh(propio(new T.SphereGeometry(.55,24,16)),propio(new T.MeshBasicMaterial({color:0x07030e})));g.add(nucleo);
     for(const ang of [0,.55]){const m=new T.Mesh(propio(new T.TorusGeometry(.95,.065,8,64)),basico(0xb388ff,.7));m.rotation.x=Math.PI/2+ang;g.add(m);}a.singularidad=g;S.especial('singularidad',1);
@@ -41,7 +41,7 @@
    a.nodos.forEach((m,k)=>{if(a.id==='MEJORA_MOTOR'){m.scale.y=1+(mover?Math.sin(t*11)*.08:0)+(a.nivelPrueba||1)*.12;}else{const f=(fase*.35+k*.1)%1,ang=k*2.4;m.position.set(Math.cos(ang)*a.r*(1-f),.8*(1-f),Math.sin(ang)*a.r*(1-f));m.rotation.z=mover?t:0;m.scale.setScalar(.5+f*.5);}});
    if(['PODER_OVERDRIVE','MEJORA_CANON'].includes(a.id)){
     a.timerDisparo-=dt;if(a.timerDisparo<=0&&a.balas.length<18&&(mover||a.rafagas===0)){const perfil=S.perfil(a.nave),factor=(a.stats?.cadencia||1)*(perfil.factorCadencia||1);a.timerDisparo=.16/factor*(a.id==='PODER_OVERDRIVE'?.55:1);
-     const n=a.id==='PODER_OVERDRIVE'?3:perfil.laseres||2;for(let k=0;k<n;k++){const mesh=S.proyectil(a.nave,a.color,{longitud:1.35,ancho:.12,sobrecarga:a.id==='PODER_OVERDRIVE',reducirDestellos:!!opciones.reducirDestellos});mesh.position.set((k-(n-1)/2)*.35,0,-a.r*.65);grupoSeguro(a.grupo,mesh);a.balas.push({mesh,vida:mover?.55:a.duracion,desvio:(k-(n-1)/2)*(a.id==='PODER_OVERDRIVE'?.6:0)});}a.rafagas++;S.disparo(a.nave,{volumen:.25,sobrecarga:a.id==='PODER_OVERDRIVE'});}
+     const n=a.id==='PODER_OVERDRIVE'?3:perfil.laseres||2;for(let k=0;k<n;k++){const mesh=S.proyectil(a.nave,a.color,{longitud:1.35,ancho:.12,sobrecarga:a.id==='PODER_OVERDRIVE',reducirDestellos:!!opciones.reducirDestellos});mesh.position.set((k-(n-1)/2)*.35,0,-a.r*.65);mesh.rotation.y=Math.atan2((k-(n-1)/2)*(a.id==='PODER_OVERDRIVE'?.6:0),-12);grupoSeguro(a.grupo,mesh);a.balas.push({mesh,vida:mover?.55:a.duracion,desvio:(k-(n-1)/2)*(a.id==='PODER_OVERDRIVE'?.6:0)});}a.rafagas++;S.disparo(a.nave,{volumen:.25,sobrecarga:a.id==='PODER_OVERDRIVE'});}
    }
    for(let k=a.balas.length-1;k>=0;k--){const b=a.balas[k];b.vida-=dt;if(mover){b.mesh.position.z-=dt*12;b.mesh.position.x+=b.desvio*dt;}if(b.vida<=0){S.liberarProyectil(b.mesh);a.balas.splice(k,1);}}
   }

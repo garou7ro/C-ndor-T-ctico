@@ -1940,3 +1940,18 @@ summary:focus-visible { outline: 2px solid var(--acento); outline-offset: 4px; }
 .vista-cambio { display:flex; gap:.8rem; align-items:center; font-size:1.45rem; margin:.6rem 0; font-variant-numeric:tabular-nums; }
 .vista-cambio > b { color:var(--acento); }
 .vista-cambio > span:first-child { color:var(--texto-2); }
+
+/* Primera decisión: invitado o cuenta, con el hangar real de fondo. */
+.entrada-inicial .ventana-modal { width:min(32rem,92vw); }
+.entrada-inicial .modal-cuerpo { padding:1.4rem 1.7rem; }
+.entrada-inicial #modal-pestanas { display:none; }
+.inicio-eleccion { display:flex; flex-direction:column; align-items:stretch; gap:.8rem; text-align:center; }
+.inicio-eleccion .bienvenida-logo { width:5rem; height:5rem; object-fit:contain; align-self:center; }
+.inicio-eleccion h2 { font-size:1.7rem; margin:0; }
+.inicio-eleccion > p { color:var(--texto-2); margin:0 0 .5rem; }
+.inicio-opcion { display:flex; flex-direction:column; gap:.35rem; height:auto; min-height:5.2rem; padding:.85rem; line-height:1.3; }
+.inicio-opcion strong { font-size:1.05rem; }
+.inicio-opcion small { font-size:.72rem; font-weight:400; }
+#inicio-nombre { font-size:.85rem; letter-spacing:.08em; }
+@media(max-height:650px){.entrada-inicial .modal-cuerpo{padding:1rem 1.4rem}.inicio-eleccion{gap:.55rem}.inicio-eleccion .bienvenida-logo{width:3.5rem;height:3.5rem}.inicio-opcion{min-height:4.4rem;padding:.65rem}.inicio-eleccion h2{font-size:1.4rem}}
+#contenedor-modal.entrada-inicial { z-index:110; }

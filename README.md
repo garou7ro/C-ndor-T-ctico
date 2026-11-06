@@ -3,7 +3,7 @@
 
   <h1>Cóndor Táctico 3D</h1>
   <p><strong>Del Lago Titicaca a la Trinchera Apu-Supay.</strong><br>Combate aéreo, identidad andina y una flota que evoluciona contigo.</p>
-  <p>Versión 5.3.21 · Windows · Campaña · Multijugador · Combate autoritativo local · SQLite</p>
+  <p>Versión 5.3.22 · Windows · Campaña · Multijugador · Combate autoritativo local · SQLite</p>
   <p>
     <a href="#primer-despegue">Primer despegue</a> ·
     <a href="#modos-de-juego">Modos de juego</a> ·
@@ -58,7 +58,9 @@ dotnet run --project CondorTactico/CondorTactico.csproj -c Debug --no-build
 
 NuGet restaura WebView2 y `Microsoft.Data.Sqlite`, incluido su motor nativo. **No necesitas instalar un servidor de base de datos.** Los comandos apuntan al proyecto para funcionar también con SDK que no admitan el formato de solución `.slnx`.
 
-Sin una cuenta iniciada, el juego ofrece un **invitado con guardado local** y el prólogo «Alerta sobre el Titicaca». Puedes pulsar **Saltar tutorial** desde el primer momento o hacerlo desde la pausa. Con una cuenta iniciada entras directamente al menú, incluso si no has completado el prólogo. Crear una cuenta después conserva el piloto y su progreso.
+Al entrar puedes elegir **Jugar como invitado**, con un nombre aleatorio y progreso guardado en este equipo, o **Iniciar sesión**. **Crear cuenta** es una opción independiente y conserva el progreso actual del invitado. El acceso a la cuenta permanece visible en la cabecera del menú.
+
+El invitado puede jugar el prólogo «Alerta sobre el Titicaca» o pulsar **Saltar tutorial** desde el primer momento. Una cuenta recordada entra directamente al menú, incluso sin haber completado el prólogo. El inicio de sesión recupera el progreso de esa cuenta y mantiene separado el de otros pilotos.
 
 El inventario inicial incluye el Cóndor Áureo y Prisma NX, la pintura estándar y la Onda Paralizante; cada piloto comienza con 600 monedas. Desde **Centro de operaciones** puedes probar las dieciséis aeronaves antes de comprarlas.
 
@@ -369,6 +371,7 @@ Los recursos necesarios para ejecutar el juego ya están incluidos. Se conservan
 
 | Versión | Hito conservado en el historial |
 | :--- | :--- |
+| **5.3.22** | Aclara la entrada como invitado con nombre automático, el acceso y el registro de cuentas con progreso conservado. |
 | **5.3.21** | Permite previsualizar toda la tienda sobre el avión equipado y probar poderes y mejoras sin comprarlos. |
 | **5.3.20** | Pule Control del cielo: cordilleras fractales, escudos visibles, materiales escalables, saltos bloqueados sin coste y resolución de ausencias. |
 | **5.3.19** | Automatiza seis escenarios en WinForms y WebView2 reales, aislando los datos y comprobando recursos de trabajadores en Release. |

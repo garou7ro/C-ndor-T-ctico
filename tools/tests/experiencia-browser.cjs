@@ -66,6 +66,10 @@ test('experiencia nativa: invitado, taller por avión y registro con progreso pe
             return fetch('/perfil').then(r => r.json());
         });
         assert.equal((await perfil()).invitado, true, 'jugar no exige crear una cuenta');
+        await page.waitForSelector('#inicio-invitado',{state:'visible'});
+        assert.equal(await page.locator('#inicio-nombre').textContent(),(await perfil()).nombrePiloto);
+        assert.equal(await page.locator('#menu-cuenta').textContent(),'Iniciar sesión');
+        await page.locator('#inicio-invitado').click();
         await page.waitForFunction(() => !document.getElementById('hud-combate').classList.contains('oculta'));
         await page.keyboard.press('Escape');
         await page.locator('#pausa-btn-omitir').click();
@@ -136,7 +140,10 @@ test('experiencia nativa: invitado, taller por avión y registro con progreso pe
         assert.equal(restaurado.config.perfilVisual,'competitivo');
         assert.equal(restaurado.config.mostrarRendimiento,true);
         const antes = await perfil();
-        await page.evaluate(() => { InterfazJuego.cerrarModal(); InterfazJuego.abrirModal('cuenta'); });
+        await page.waitForSelector('#inicio-invitado',{state:'visible'});await page.locator('#inicio-invitado').click();
+        await page.evaluate(() => { InterfazJuego.cerrarModal(); InterfazJuego.abrirMiCuenta(); });
+        assert(await page.getByRole('heading',{name:'Iniciar sesión',exact:true}).isVisible());
+        await page.locator('[data-ir="registro"]').click();
         await page.locator('#cta-usuario').fill('piloto_prueba');
         await page.locator('#cta-piloto').fill('Cóndor Prueba');
         await page.locator('#cta-contrasena').fill('ClaveDePrueba-2026');
@@ -178,6 +185,12 @@ test('experiencia nativa: invitado, taller por avión y registro con progreso pe
         const despuesPractica=await perfil();
         for(const campo of ['monedas','xp','comprados','aeronaveEquipada','maestria','contratos','competitivo','partidas'])
             assert.deepEqual(despuesPractica[campo],antesPractica[campo],`la práctica no modifica ${campo} en SQLite`);
+        await page.evaluate(()=>InterfazJuego.cerrarSesion());await page.evaluate(()=>window.__puentePendiente);
+        assert((await perfil()).invitado);await page.waitForSelector('#inicio-acceso',{state:'visible'});await page.locator('#inicio-acceso').click();
+        await page.locator('#cta-usuario').fill('piloto_prueba');await page.locator('#cta-contrasena').fill('ClaveDePrueba-2026');
+        const respuestaAcceso=page.waitForResponse(r=>r.url().endsWith('/accion')&&r.request().postDataJSON()?.accion==='iniciarSesion');
+        await page.locator('#cta-enviar').click();assert((await (await respuestaAcceso).json()).some(m=>m.tipo==='resultadoCuenta'&&m.ok));await page.evaluate(()=>window.__puentePendiente);
+        const recuperado=await perfil();assert.equal(recuperado.invitado,false);assert.equal(recuperado.monedas,despuesPractica.monedas);assert.deepEqual(recuperado.personalizaciones,despuesPractica.personalizaciones);assert.equal(await page.locator('#hud-combate').isVisible(),false);
         assert.deepEqual(errores, []);
         if (process.env.CONDOR_TEST_SCREENSHOT) {
             await page.evaluate(() => InterfazJuego.abrirOperaciones('entrenamiento'));

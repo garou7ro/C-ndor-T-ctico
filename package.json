@@ -1,7 +1,7 @@
 {
   "name": "condor-tactico-validacion",
   "private": true,
-  "version": "5.3.21",
+  "version": "5.3.22",
   "description": "Pruebas de regresión de la interfaz y del motor real de Cóndor Táctico",
   "engines": {
     "node": ">=22"
