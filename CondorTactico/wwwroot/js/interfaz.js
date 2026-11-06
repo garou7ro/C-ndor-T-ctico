@@ -2618,6 +2618,8 @@ window.InterfazJuego = (function () {
             prologo: !!extra.prologo,
             practicaAvion: !!extra.practicaAvion,
             entrenamiento: extra.entrenamiento,
+            control: extra.control,
+            poder: extra.poder,
             expedicion: extra.expedicion,
             variantePoder: estado.config.variantePoder || 'equilibrado',
             colorSkin: extra.colorSkin ?? obtenerColorSkinActual(),
@@ -2643,7 +2645,9 @@ window.InterfazJuego = (function () {
         if (!el) return;
         if(esModoArena(modalidad)&&ultimaConfigPartida.extra?.practicaAvion&&window.FormacionCondor?.nombre(ultimaConfigPartida.extra.entrenamiento?.objetivos)) {el.classList.remove('visible');return;}
         let etiqueta, titulo, detalle;
-        if (modalidad === 'CampanaCasual') {
+        if (modalidad === 'ControlDelCielo') {
+            etiqueta='2 vs 2 · Control del cielo';titulo=window.ControlCielo.mapa(nivel).nombre;detalle='Ocupa el anillo · 1 punto por segundo · derribo +5';
+        } else if (modalidad === 'CampanaCasual') {
             const m = misionesCampana[nivel - 1] || misionesCampana[0];
             etiqueta = `Misión ${m.nivel}`; titulo = m.mapa; detalle = m.momento;
         } else if (modalidad === 'TutorialInteractivo') {
@@ -2688,6 +2692,7 @@ window.InterfazJuego = (function () {
             const m = misionesCampana[nivel - 1] || misionesCampana[0];
             return `Misión ${m.nivel} · ${m.mapa}`;
         }
+        if (modalidad === 'ControlDelCielo') return 'Control del cielo · '+window.ControlCielo.mapa(nivel).nombre;
         if (modalidad === 'TutorialInteractivo') return 'Tutorial';
         if (modalidad === 'BatallaLibre') return 'Batalla libre';
         const m = misionesCampana[nivel - 1] || misionesCampana[0];
@@ -3224,6 +3229,16 @@ window.InterfazJuego = (function () {
         }
     }
 
+    function renderizarControlCielo(cuerpo) {
+        const C=window.ControlCielo,E=window.EquilibrioCondor;
+        cuerpo.innerHTML=`<p class="tarjeta-texto">Dos equipos, un anillo. Ocúpalo para sumar 1 punto por segundo; cada derribo suma 5. Gana con 120 puntos o al terminar seis minutos. Las zonas rotan y el empate lleva a prórroga.</p><div class="panel formulario"><div class="campo-linea"><label for="cielo-nave">Avión<select id="cielo-nave" class="entrada">${window.FlotaCondor.aviones.map(a=>`<option value="${a.id}">${escapar(a.nombre)} · ${E.roles[E.rol(a.id)]}</option>`).join('')}</select></label><label for="cielo-poder">Poder<select id="cielo-poder" class="entrada"><option value="PODER_EMP">EMP · disipa disparos y resta escudo cercano</option><option value="PODER_ESCUDO">Escudo · reduce daño a la mitad durante 2 s</option><option value="PODER_SALTO">Salto · avanza 140 m por un paso libre</option></select></label></div><p class="ayuda">Los 16 aviones están disponibles con valores base. Sin mejoras de compra, variantes de poder ni cambios de inventario. Partidas locales sin MMR.</p><div id="cielo-mapas" class="grilla">${C.mapas.map(m=>`<button class="tarjeta cielo-mapa ${m.id===1?'activa':''}" data-mapa-cielo="${m.id}" style="--cielo-acento:#${m.color.toString(16).padStart(6,'0')}"><span class="cielo-simbolo" aria-hidden="true">${m.id===1?'◈':m.id===2?'❄':'◎'}</span><strong>${escapar(m.nombre)}</strong><small>${m.id===1?'Torres de piedra y valles abiertos':m.id===2?'Agujas de hielo y rutas verticales':'Bastiones y un planeta en el horizonte'}</small></button>`).join('')}</div><button id="cielo-practicar" class="boton primario bloque">Practicar con IA</button><details><summary>Servidor local</summary><p class="ayuda">Conecta cuatro clientes al servicio de combate del mismo equipo. Sin clasificación pública.</p><label for="cielo-servidor">Dirección local<input id="cielo-servidor" class="entrada" value="ws://127.0.0.1:15160" maxlength="120"></label><button id="cielo-conectar" class="boton secundario" ${window.RedControlCondor?'':'disabled'}>Conectar al servidor</button></details><p id="cielo-error" role="status"></p></div>`;
+        let mapa=1;const nave=document.getElementById('cielo-nave');nave.value=estado.aeronaveEquipada;
+        cuerpo.querySelectorAll('[data-mapa-cielo]').forEach(b=>b.onclick=()=>{mapa=Number(b.dataset.mapaCielo);cuerpo.querySelectorAll('[data-mapa-cielo]').forEach(x=>x.classList.toggle('activa',x===b));});
+        const lanzar=servidor=>{if(salaMultijugador)salirDeSala('Saliste de la sala para Control del cielo.');lanzarPartida('ControlDelCielo',mapa,{modeloId:nave.value,poder:document.getElementById('cielo-poder').value,practicaAvion:true,control:{servidor},multijugador:{nombreLocal:estado.nombrePiloto}});};
+        document.getElementById('cielo-practicar').onclick=()=>lanzar('');
+        document.getElementById('cielo-conectar').onclick=()=>{const direccion=document.getElementById('cielo-servidor').value.trim();if(!window.RedControlCondor?.direccionLocal(direccion)){document.getElementById('cielo-error').textContent='Usa ws://127.0.0.1:puerto o ws://localhost:puerto.';return;}lanzar(direccion);};
+    }
+
     function renderizarOperaciones(vista = 'entrenamiento') {
         if (ultimaOperacion === 'loadouts') {
             [1, 2, 3].forEach(slot => {
@@ -3233,11 +3248,12 @@ window.InterfazJuego = (function () {
         }
         ultimaOperacion = vista; datosOperaciones();
         crearPestanas(pestanasModal(), [
-            { id: 'entrenamiento', texto: 'Probar aviones' }, { id: 'loadouts', texto: 'Mis equipos' },
+            { id: 'entrenamiento', texto: 'Probar aviones' }, { id: 'cielo', texto: 'Control del cielo' }, { id: 'loadouts', texto: 'Mis equipos' },
             { id: 'maestria', texto: 'Maestría' }, { id: 'contratos', texto: 'Contratos' }, { id: 'expedicion', texto: 'Expedición' }, { id: 'liga', texto: 'Clasificación' }
         ], vista, renderizarOperaciones);
         const cuerpo = cuerpoModal();
         if (vista === 'liga') return renderizarClasificacion(cuerpo);
+        if (vista === 'cielo') return renderizarControlCielo(cuerpo);
         if (vista === 'entrenamiento') {
             cuerpo.innerHTML = `<p class="tarjeta-texto">Prueba cualquier avión antes de comprarlo. No consume monedas ni modifica tu progreso.</p><div class="campo-linea"><label>Vuelo <select id="prueba-motor" class="entrada"><option value="clasico">Campaña y tiro</option><option value="arena">Mundo 3D libre</option></select></label><label>Dificultad <select id="prueba-dificultad" class="entrada"><option value="facil">Fácil</option><option value="normal" selected>Normal</option><option value="dificil">Difícil</option></select></label><label>Objetivos <select id="prueba-objetivos" class="entrada"><option value="estaticos">Dianas estáticas</option><option value="moviles">Dianas móviles</option><option value="enemigos">Enemigos de práctica</option><option value="energia" data-solo-arena disabled>Gestión de energía (3D)</option><option value="persecucion" data-solo-arena disabled>Persecución táctica (3D)</option><option value="evasion" data-solo-arena disabled>Evasión táctica (3D)</option></select></label><label>Cantidad <input id="prueba-cantidad" class="entrada" type="number" min="1" max="8" value="4"></label></div><p id="prueba-ayuda" class="ayuda"></p><div class="grilla">${IDS_AVIONES.map(id => `<article class="tarjeta">${retratoAvionHtml(id)}<h3>${escapar(nombreAvion(id))}</h3>${fichaAvionHtml(id)}<div class="fila"><button class="boton secundario" data-probar="${id}">Probar vuelo</button><button class="boton fantasma" data-previsualizar="${id}">Vista 360°</button></div></article>`).join('')}</div>`;
             const modo = document.getElementById('prueba-motor'), objetivos = document.getElementById('prueba-objetivos');
@@ -3431,6 +3447,7 @@ window.InterfazJuego = (function () {
     function explicarResultado(res) {
         const precision = res.disparos > 0 ? Math.round(100 * res.impactos / res.disparos) : 0;
         const tipoCausa = String(res.causa || res.causaMuerte || res.motivoDerrota || '').toLowerCase();
+        if(res.controlCielo)return `<h3>Control del cielo</h3><p>${escapar(res.controlCielo.mapa)} · ${escapar(res.marcadorEquipos||'')}</p><p>${res.controlCielo.segundosZona} s dentro del objetivo · ${res.bajas} derribos · ${res.muertes} caídas.</p><p>${escapar(res.controlCielo.autoridad)} · sin cambios de inventario ni MMR.</p>`;
         const causa = res.practicaAvion ? 'Vuelo de prueba: no modifica tu inventario ni otorga monedas o experiencia.' : res.victoria ? 'Objetivo de la misión cumplido.' : /terreno|suelo|terrain|colision/.test(tipoCausa) && !tipoCausa.includes('meteoro') ? 'Tu avión chocó con el terreno. Gana altura antes de un viraje cerrado y reduce la velocidad cerca del relieve.' : res.motivoDerrota === 'COLISION_METEORO' ? 'Tu avión recibió un impacto de meteoro. Un tonel a tiempo permite atravesarlo.' : res.motivoFin === 'ABANDONO_RIVAL' ? 'La partida terminó por desconexión del rival.' : res.empate ? 'Ningún bando logró ventaja al finalizar el tiempo.' : `Tu avión quedó sin casco${res.atacante ? ' por un ataque de ' + res.atacante : ''}. Conserva el escudo y usa el tonel antes del impacto.`;
         const resumenVuelo=res.ejercicioVuelo;
         const consejoVuelo=window.FormacionCondor?.tipos.includes(resumenVuelo?.tipo) ? `${window.FormacionCondor.nombre(resumenVuelo.tipo)}: ${resumenVuelo.recomendacion}` : null;

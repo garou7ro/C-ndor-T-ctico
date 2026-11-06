@@ -82,3 +82,13 @@ El entrenamiento 3D permite elegir Persecución táctica. El instructor usa un G
 ## Evasión · 5.3.14
 
 La práctica de evasión anuncia cada ataque 0,85 segundos antes de disparar y mantiene fija la trayectoria. El vuelo del proyectil dura 0,6 segundos. Se puede salir de la línea o ejecutar un tonel durante el contacto; un tonel demasiado temprano deja de proteger al llegar el ataque. La comprobación usa segmentos relativos para evitar atravesar al avión entre pasos. Tres evasiones completan el ejercicio; los impactos de práctica no quitan vida ni escudo. Avisos y proyectiles se congelan en pausa y se liberan al salir. El informe muestra intentos y evasiones, sin premios ni progreso.
+
+## Control del cielo (5.3.16)
+
+Centro de operaciones → Control del cielo. Dos equipos de dos pilotos, seis minutos y meta de 120 puntos: ocupar una esfera de 180 m suma un punto por segundo al equipo; un derribo suma cinco. Dos aliados no duplican la captura y la presencia rival la detiene. La zona rota cada 70 segundos; se anuncia la siguiente durante los últimos doce. Un empate abre hasta treinta segundos de prórroga. Reaparición en tres segundos, con protección que impide capturar hasta terminar.
+
+Kuntur, Inti y Supay comparten posiciones de objetivos pero tienen coberturas propias y simétricas. La geometría sólida visible procede de los mismos descriptores que las colisiones continuas. El escenario conserva sus coberturas en todas las calidades. El cielo, la señal de captura, los grabados y la cordillera/anillo son procedurales originales; se respetan reducción de movimiento y destellos.
+
+Los dieciséis aviones se reparten entre multirrol, interceptor, asalto y escolta. Todos están disponibles en este modo con estadísticas base, sin otorgar propiedad ni gastar monedas. EMP, escudo y salto usan la misma reserva y variante neutra. El daño se reparte entre los cañones de cada ráfaga; no se multiplica por llevar triple láser. El tiempo teórico de derribo entre cualquier pareja está entre tres y ocho segundos con todos los disparos acertados; esto no sustituye pruebas humanas de equilibrio.
+
+La práctica ejecuta exactamente el núcleo de combate de 60 Hz dentro de un Web Worker, con tres pilotos IA. La pausa detiene esa práctica. Entradas, movimiento, colisiones, poderes, impactos, reapariciones y marcador pertenecen a esa autoridad. El render recibe estados a 20 Hz. Estas partidas no otorgan progreso ni MMR.

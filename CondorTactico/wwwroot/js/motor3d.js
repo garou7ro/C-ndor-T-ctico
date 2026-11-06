@@ -1966,7 +1966,7 @@ window.Motor3D = (function () {
     function diagnosticoRendimiento() {
         const gpu = renderer ? obtenerInfoGpu() : null;
         return {
-            version:'5.3.15', modo:modoEscena, modalidad:estadoJuego.modalidad, mapa:opcionesPartida.nivel || 1,
+            version:'5.3.16', modo:modoEscena, modalidad:estadoJuego.modalidad, mapa:opcionesPartida.nivel || 1,
             perfil:perfilVisual, calidad:calidadGrafica, pixelRatio:renderer ? renderer.getPixelRatio() : null,
             resolucion:renderer ? [renderer.domElement.width,renderer.domElement.height] : null,
             escalaResolucion:Math.round(resolucionDinamica.escala*100)/100,
@@ -2487,7 +2487,7 @@ window.Motor3D = (function () {
         if (elMision) elMision.textContent = config.practicaAvion && window.FormacionCondor?.nombre(config.entrenamiento?.objetivos) ? window.FormacionCondor.nombre(config.entrenamiento.objetivos) : config.modalidad === 'Multijugador_Deathmatch' ? 'Deathmatch 3D' : '2 vs 2 · Mundo 3D';
         const elReserva = document.getElementById('hud-txt-vidas-extra');
         if (elReserva) elReserva.textContent = 'Reapareces a los 3 s';
-        const poder = (window.InterfazJuego && window.InterfazJuego.obtenerPoderEquipado()) || 'PODER_EMP';
+        const poder = config.poder || (window.InterfazJuego && window.InterfazJuego.obtenerPoderEquipado()) || 'PODER_EMP';
         window.Arena3D.iniciar(Object.assign({}, config, { poder }), serviciosArena());
     }
 
@@ -2653,7 +2653,7 @@ window.Motor3D = (function () {
             opcionesPartida = config;
         }
         if (config.prologo) { config = Object.assign({}, config, { modalidad: 'TutorialInteractivo', nivel: 2, modeloId: 'NAVE_CONDOR_X' }); opcionesPartida = config; }
-        if (config.modalidad === 'Multijugador_Deathmatch' || config.modalidad === 'Multijugador_2v2_Arena') {
+        if (config.modalidad === 'ControlDelCielo' || config.modalidad === 'Multijugador_Deathmatch' || config.modalidad === 'Multijugador_2v2_Arena') {
             iniciarArena(config);
             return;
         }

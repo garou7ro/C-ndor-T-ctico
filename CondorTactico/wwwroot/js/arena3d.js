@@ -161,6 +161,7 @@ window.Arena3D = (function () {
     };
 
     // ------------------------------------------------------------------ Estado
+    let control = null;
     let THREE = null;
     let mundo = null;                 // escena construida para el bioma actual
     const cacheMundos = {};
@@ -1184,6 +1185,7 @@ window.Arena3D = (function () {
     }
 
     function sincronizarRed(paquetes) {
+        if(control)return;
         if (!activo || !paquetes) return;
         const ahora = performance.now();
         for (let i = 0; i < paquetes.length; i++) {
@@ -1474,9 +1476,9 @@ window.Arena3D = (function () {
     // ========================================================================
     // ENTRADA DEL JUGADOR
     // ========================================================================
-    function leerEntrada() {
+    function leerEntrada(ignorarEstado=false) {
         const ent = { cabeceo: 0, giro: 0, alabeo: 0, turbo: false, freno: false, disparo: false };
-        if (menuAbierto || terminado || !yo || yo.muerto) return ent;
+        if (!ignorarEstado && (menuAbierto || terminado || !yo || yo.muerto)) return ent;
         const inv = preferencias().invertirCabeceo ? -1 : 1;
         if (E) {
             ent.cabeceo = ((E.accion('abajo') ? 1 : 0) - (E.accion('arriba') ? 1 : 0)) * inv;
@@ -1519,6 +1521,7 @@ window.Arena3D = (function () {
     }
 
     function tonelLocal() {
+        if(control){control.accion('tonel',true);return;}
         if (!yo || yo.muerto || menuAbierto || terminado || yo.tonel > 0 || yo.cooldownTonel > 0) return;
         const ent=leerEntrada();
         if(!intentarTonel(yo,Math.sign(ent.alabeo)||Math.sign(ent.giro)||1)) {
@@ -1530,6 +1533,7 @@ window.Arena3D = (function () {
 
     // Superpoderes adaptados al combate entre pilotos
     function activarSuperpoder() {
+        if(control){control.accion('poder',true);return;}
         if (!yo || yo.muerto || menuAbierto || terminado || (yo.cargaPoder || 0) < 100) return;
         const id = cfg.poder || 'PODER_EMP';
         if (PC && PC.esCargable(id)) { iniciarCargaArena(id); return; }
@@ -2777,6 +2781,11 @@ window.Arena3D = (function () {
     // CICLO DE LA PARTIDA
     // ========================================================================
     function iniciar(config, servicios) {
+        if(config.modalidad==='ControlDelCielo') {
+            detener();S=servicios;if(E)E.modo('arena');
+            opcionesArena=E?(E.lectura?E.lectura():E.configuracion()):{};
+            control=window.ControlCielo3D.crear(config,{...servicios,leerEntrada:()=>leerEntrada(true)});return;
+        }
         S = servicios;
         THREE = S.THREE;
         if (!V) {
@@ -2912,6 +2921,7 @@ window.Arena3D = (function () {
     // un equipo lento (pocos FPS), el anfitrión enviaba el marcador tan de tarde en tarde que los demás
     // creían que se había ido.
     function actualizar(dt, elapsed, dtReloj) {
+        if(control){opcionesArena=E?(E.lectura?E.lectura():E.configuracion()):{};control.actualizar(dt);return;}
         if (!activo) return;
         opcionesArena = E ? (E.lectura ? E.lectura() : E.configuracion()) : {};
         const ahoraReloj = performance.now();
@@ -3095,6 +3105,7 @@ window.Arena3D = (function () {
     }
 
     function detener() {
+        if(control){control.detener();control=null;if(E){E.limpiar();E.modo('clasico');}}
         limpiarAmenazaVuelo();
         if(instructorVuelo){eliminarPiloto(instructorVuelo);instructorVuelo=null;}
         leccionVuelo = null;
@@ -3121,6 +3132,7 @@ window.Arena3D = (function () {
     }
 
     function alPulsarAccion(accion, abajo) {
+        if(control)return control.accion(accion,abajo);
         if (!activo) return false;
         if (accion === 'marcador') { mostrarTabla = abajo; return true; }
         if (!abajo) { if (accion === 'poder') { soltarCargaArena(); return true; } return false; }
@@ -3137,6 +3149,7 @@ window.Arena3D = (function () {
     }
 
     function alternarMenu() {
+        if(control){control.alternarMenu();return;}
         if (!activo || terminado) return;
         menuAbierto = !menuAbierto;
         if (E) E.limpiar(); else Object.keys(S.teclas).forEach(k => { S.teclas[k] = false; });
@@ -3151,14 +3164,14 @@ window.Arena3D = (function () {
         alPulsarTecla,
         alPulsarAccion,
         alternarMenu,
-        finalizarEntrenamiento: () => { if (activo && (cfg.practica || cfg.entrenamiento)) terminarPartida('ENTRENAMIENTO'); },
+        finalizarEntrenamiento: () => { if(control){control.finalizar();return;} if (activo && (cfg.practica || cfg.entrenamiento)) terminarPartida('ENTRENAMIENTO'); },
         activarSuperpoder,
         tonel: tonelLocal,
-        activo: () => activo,
-        terminado: () => terminado,
-        menuAbierto: () => menuAbierto,
+        activo: () => control ? true : activo,
+        terminado: () => control ? control.terminado() : terminado,
+        menuAbierto: () => control ? control.menuAbierto() : menuAbierto,
         // Para pruebas automáticas y diagnóstico
-        diagnostico: () => ({
+        diagnostico: () => control ? control.diagnostico() : ({
             ejercicioVuelo:informeLeccion(),
             activo, terminado, tiempoRestante: Math.round(tiempoRestante), modalidad: cfg && cfg.modalidad,
             yo: yo ? { x: Math.round(yo.pos.x), y: Math.round(yo.pos.y), z: Math.round(yo.pos.z), vel: Math.round(yo.vel), vida: Math.round(yo.vida), escudo: Math.round(yo.escudo), muerto: yo.muerto, equipo: yo.equipo } : null,
