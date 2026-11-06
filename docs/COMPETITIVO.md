@@ -7,7 +7,7 @@ El objetivo es consolidar el combate táctico 2 contra 2: pilotaje consistente, 
 | Etapa | Entrega | Condición para avanzar |
 | :--- | :--- | :--- |
 | Base · 5.3.11 | Medición local acotada, presentación competitiva opcional y banco reproducible. | Regresiones de ambos motores; registrar una referencia en equipos Windows reales antes de afirmar un objetivo de FPS. |
-| Pilotaje | Evaluar conservación de velocidad, altura, turbo y coste de maniobras; ejercicios de persecución y evasión. | Comparar teclado, ratón y mando; verificar independencia de la frecuencia de renderizado y respuestas posibles a cada habilidad. |
+| Pilotaje · primera entrega 5.3.12 | Reserva compartida, recuperación explícita, inercia, giro según velocidad y práctica guiada de energía. | Verificar teclado, ratón, mando y distintas frecuencias de renderizado. Los ejercicios de persecución y evasión quedan para una entrega posterior y requieren evaluación de jugadores. |
 | Equilibrio | Normalizar todo el equipo competitivo y definir funciones de los dieciséis aviones. | Validar estadísticas, poderes y variantes; medir resultados por mapa, nivel y composición con muestras suficientes. |
 | Modo principal | Prototipo local «Control del cielo», 2 contra 2 de unos seis minutos y objetivos anunciados. | Probar rutas, reapariciones y oportunidades de remontada; comenzar con tres mapas y una cola principal. |
 | Autoridad | Extraer la simulación del renderizado y ejecutar un servidor de partida local que resuelva daño y resultado. | Pruebas de clientes manipulados, latencia, pérdida, reordenamiento y reconexión; el cliente no decide sus impactos ni su derribo. |
@@ -34,7 +34,23 @@ En **Ajustes → Gráficos** se puede elegir presentación Cinemática o Competi
 
 El hangar, pausa, menú de arena, pérdida de foco, ventana oculta y pérdida del contexto no producen muestras. Se omite el primer intervalo al reanudar. La medición se reinicia al comenzar partida, redimensionar o cambiar calidad/perfil. El cambio automático de resolución permanece activo; el informe indica la escala y resolución al consultarlo. Al comparar resultados se deben revisar esos valores para evitar atribuir una mejora a una resolución interna menor.
 
-La lectura de configuración de arena ahora reutiliza una referencia inmutable. La API de copia continúa disponible para editar ajustes; los mapas de teclas y botones de la referencia de lectura también están congelados.
+La API inmutable de controles se añadió en 5.3.11. En 5.3.12 se aplica también en el bucle de arena, donde aún quedaba una copia por fotograma. La API de copia continúa disponible para editar ajustes; los mapas de teclas y botones de la referencia de lectura también están congelados.
+
+## Pilotaje 3D · 5.3.12
+
+`pilotaje.js` contiene reglas numéricas independientes de Three.js, utilizadas por jugador e IA de arena. Campaña conserva su sistema de movimiento. Las velocidades base, daños y cadencias de los dieciséis perfiles no cambian; la velocidad efectiva y la autoridad de giro sí dependen de las decisiones de pilotaje.
+
+- Turbo consume 32 % de reserva por segundo. Agotarlo bloquea su encendido hasta soltarlo y recuperar 25 %; mantenerlo pulsado no produce microimpulsos de recarga y consumo.
+- Frenar tiene prioridad y no consume turbo. La recuperación es del 14 % por segundo tras una espera de 0,75 segundos desde el último gasto. Turbo y freno simultáneos permiten frenar y recuperar, pero para rearmar un turbo agotado sigue siendo necesario soltarlo.
+- Tonel consume 24 % de esa misma reserva y reduce la velocidad en un 7 % del crucero del avión, respetando el mínimo. Mantiene duración, enfriamiento e invulnerabilidad; exige energía además de enfriamiento. Sin dirección elegida gira a la derecha; el alabeo explícito tiene prioridad sobre el giro de teclado, cursor o mando.
+- Soltar turbo deja perder el exceso de velocidad gradualmente; el freno actúa de forma más rápida. La gravedad arcade conserva la relación entre ascenso, picado y velocidad. Los giros y el cabeceo tienen un coste de velocidad; la máxima eficiencia de giro está cerca del 85 % de crucero y disminuye hacia los extremos, conservando control a baja velocidad.
+- Reaparecer restaura energía, rearme y enfriamiento del tonel. Una reaparición durante la práctica reinicia la lección a una altura de instrucción segura.
+
+La barra existente muestra energía y el estado del tonel, con texto para agotamiento y recuperación. No se añade una segunda reserva. La presentación competitiva mantiene visibles las mismas señales.
+
+**Gestión de energía** se elige en el entrenamiento de mundo 3D. Usa el avión seleccionado, sin enemigos ni fenómenos aleatorios: un segundo de impulso por encima del 115 % de crucero, soltar hasta recuperar 95 % y completar un tonel. Muestra las teclas reasignadas y confirma el resultado al finalizar. Su pausa detiene vuelo, energía y avance de la lección, sin aplicar esa regla a las partidas de red. No concede progreso ni recompensas y no modifica el inventario; no funciona como certificación de habilidad ni altera el emparejamiento.
+
+La física sigue ejecutándose a 60 pasos por segundo. Las pruebas comparan trayectorias y reservas de los dieciséis modelos con renderizado simulado de 20, 30, 60, 144 y 240 FPS; comprueban teclado reasignado, ratón y mando. La equivalencia matemática no sustituye pruebas físicas de dispositivos o de equilibrio entre jugadores. Las reglas siguen ejecutándose en clientes; el servidor autoritativo continúa siendo una etapa pendiente.
 
 ## Banco de navegador
 

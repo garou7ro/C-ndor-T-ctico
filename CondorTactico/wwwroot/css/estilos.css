@@ -1499,6 +1499,11 @@ input[type="range"].rango::-webkit-slider-thumb {
 .arena-turbo { display: flex; flex-direction: column; gap: 0.3rem; width: 7rem; font-size: 0.72rem; color: var(--texto-2); }
 .arena-turbo .barra { height: 0.4rem; }
 .arena-turbo .barra-relleno { background: linear-gradient(90deg, var(--acento), #9be8ff); }
+.arena-turbo span { display: flex; justify-content: space-between; gap: .3rem; }
+.arena-turbo small { font-size: .65rem; min-height: .9rem; }
+.arena-turbo.agotada .barra-relleno { background: var(--oro); }
+.arena-turbo.agotada small { color: var(--oro); }
+.arena-leccion { position: absolute; left: 50%; top: 10rem; transform: translateX(-50%); max-width: min(30rem, 70vw); padding: .5rem .8rem; border: 1px solid var(--acento); border-radius: var(--radio); background: rgba(6, 13, 26, .9); text-align: center; font-size: .8rem; pointer-events: none; }
 
 .arena-radar { position: absolute; right: 1.2rem; bottom: 1.2rem; width: clamp(8rem, 13vw, 11rem); height: auto; aspect-ratio: 1; }
 

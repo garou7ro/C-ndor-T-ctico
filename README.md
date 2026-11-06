@@ -3,7 +3,7 @@
 
   <h1>Cóndor Táctico 3D</h1>
   <p><strong>Del Lago Titicaca a la Trinchera Apu-Supay.</strong><br>Combate aéreo, identidad andina y una flota que evoluciona contigo.</p>
-  <p>Versión 5.3.11 · Windows · Campaña · Multijugador UDP · Cuentas locales SQLite</p>
+  <p>Versión 5.3.12 · Windows · Campaña · Multijugador UDP · Cuentas locales SQLite</p>
   <p>
     <a href="#primer-despegue">Primer despegue</a> ·
     <a href="#modos-de-juego">Modos de juego</a> ·
@@ -212,6 +212,10 @@ Con el medidor al 100 %, **mantén la tecla de poder y suéltala para lanzar**. 
 | Ver marcador | Mantener `Tab` | — |
 | Abrir menú | `Esc` | `Start` |
 
+En el mundo 3D, **turbo y tonel comparten energía**. El tonel consume 24 %; al agotar el turbo debes soltarlo y recuperar al menos 25 % para volver a impulsarte. La recuperación comienza tras una breve espera. Frenar tiene prioridad y conserva la reserva; soltar el turbo conserva inercia. Los giros cerrados pierden velocidad y frenar hasta el mínimo reduce la autoridad de giro. Subir frena y picar acelera.
+
+En **Centro de operaciones → Probar aviones**, elige **Mundo 3D libre → Gestión de energía** para aprender a acelerar, recuperar reserva y ejecutar un tonel con cualquier avión prestado. La práctica no concede monedas, experiencia ni rango.
+
 En **Ajustes → Controles** puedes cambiar el pilotaje a ratón e invertir el cabeceo. También hay opciones de dificultad, audio, calidad gráfica y sacudida de cámara.
 
 ## Multijugador
@@ -360,7 +364,8 @@ Los recursos necesarios para ejecutar el juego ya están incluidos. Se conservan
 
 | Versión | Hito conservado en el historial |
 | :--- | :--- |
-| **5.3.11** | Presentación competitiva opcional, medición local de fotogramas y respuesta de entrada, banco reproducible y lectura de controles sin clonación por fotograma. |
+| **5.3.12** | Reserva compartida de turbo y tonel en arena, recuperación al soltar, inercia y giro según velocidad; práctica guiada y lectura de controles sin copia en el bucle. |
+| **5.3.11** | Presentación competitiva opcional, medición local de fotogramas y respuesta de entrada, banco reproducible y API inmutable de lectura de controles. |
 | **5.3.10** | Personalización por avión con esquemas, stickers y texto; dieciséis firmas de proyectil y audio, partículas instanciadas y sincronización de acabados en red. |
 | **5.3.9** | Remodela los dieciséis aviones con células propias, destaca el ala volante Eclipse B‑2, renueva materiales y retratos y ajusta el encuadre y zoom del hangar. |
 | **5.3.8** | Cazas futuristas aeronáuticos, facción enemiga coherente, tres capitales de gran escala y diez encuentros con ataques anticipados y contraataques. |

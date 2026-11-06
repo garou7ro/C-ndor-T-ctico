@@ -160,6 +160,19 @@ test('experiencia nativa: invitado, taller por avión y registro con progreso pe
         assert.deepEqual(registradoRestaurado.personalizaciones,antes.personalizaciones,'la cuenta restaurada conserva el taller');
         assert.deepEqual(await page.evaluate(() => InterfazJuego.obtenerPersonalizacionAvion('NAVE_CONDOR_X')),acabado);
         assert.equal(await page.locator('#hud-combate').isVisible(),false,'la cuenta restaurada no reinicia el tutorial');
+        const antesPractica=await perfil();
+        await page.evaluate(()=>InterfazJuego.abrirOperaciones('entrenamiento'));
+        await page.locator('#prueba-motor').selectOption('arena');
+        await page.locator('#prueba-objetivos').selectOption('energia');
+        await page.locator('[data-probar="NAVE_B2"]').click();
+        await page.waitForFunction(()=>Arena3D.diagnostico().ejercicioVuelo?.tipo==='energia');
+        await page.evaluate(()=>Motor3D.finalizarEntrenamiento());
+        await page.waitForSelector('#fin-btn-menu',{state:'visible'});
+        await page.locator('#fin-btn-menu').click();
+        await page.evaluate(()=>window.__puentePendiente);
+        const despuesPractica=await perfil();
+        for(const campo of ['monedas','xp','comprados','aeronaveEquipada','maestria','contratos','competitivo','partidas'])
+            assert.deepEqual(despuesPractica[campo],antesPractica[campo],`la práctica no modifica ${campo} en SQLite`);
         assert.deepEqual(errores, []);
         if (process.env.CONDOR_TEST_SCREENSHOT) {
             await page.evaluate(() => InterfazJuego.abrirOperaciones('entrenamiento'));

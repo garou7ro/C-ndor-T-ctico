@@ -1966,7 +1966,7 @@ window.Motor3D = (function () {
     function diagnosticoRendimiento() {
         const gpu = renderer ? obtenerInfoGpu() : null;
         return {
-            version:'5.3.11', modo:modoEscena, modalidad:estadoJuego.modalidad, mapa:opcionesPartida.nivel || 1,
+            version:'5.3.12', modo:modoEscena, modalidad:estadoJuego.modalidad, mapa:opcionesPartida.nivel || 1,
             perfil:perfilVisual, calidad:calidadGrafica, pixelRatio:renderer ? renderer.getPixelRatio() : null,
             resolucion:renderer ? [renderer.domElement.width,renderer.domElement.height] : null,
             escalaResolucion:Math.round(resolucionDinamica.escala*100)/100,
@@ -2484,7 +2484,7 @@ window.Motor3D = (function () {
         const kbdPoder = document.querySelector('#hud-caja-superpoder kbd');
         if (kbdPoder) kbdPoder.textContent = 'R';
         const elMision = document.getElementById('hud-badge-mision');
-        if (elMision) elMision.textContent = config.modalidad === 'Multijugador_Deathmatch' ? 'Deathmatch 3D' : '2 vs 2 · Mundo 3D';
+        if (elMision) elMision.textContent = config.practicaAvion && config.entrenamiento?.objetivos === 'energia' ? 'Práctica de energía' : config.modalidad === 'Multijugador_Deathmatch' ? 'Deathmatch 3D' : '2 vs 2 · Mundo 3D';
         const elReserva = document.getElementById('hud-txt-vidas-extra');
         if (elReserva) elReserva.textContent = 'Reapareces a los 3 s';
         const poder = (window.InterfazJuego && window.InterfazJuego.obtenerPoderEquipado()) || 'PODER_EMP';

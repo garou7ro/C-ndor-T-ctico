@@ -80,6 +80,8 @@ window.Arena3D = (function () {
 
     // ------------------------------------------------------------------ Constantes
     const E = window.EntradaJuego;
+    const PIL = window.PilotajeCondor;
+    let leccionVuelo = null, ultimoAvisoEnergia = -10;
     let opcionesArena = {};
     const preferencias = () => opcionesArena;
     let acumulado = 0, tiempoSimulacion = 0;
@@ -691,6 +693,7 @@ window.Arena3D = (function () {
             mesh: crearMeshAvion(datos.nave, datos.color, normalizarAcabado(datos.personalizacion))
         };
         p.vida = p.vidaMax;
+        PIL.restablecer(p);
         p.escudo = p.escudoMax;
         p.mesh.position.copy(p.pos);
         p.mesh.quaternion.copy(p.quat);
@@ -742,7 +745,7 @@ window.Arena3D = (function () {
         const fwd = V.fwd.set(0, 0, -1).applyQuaternion(e.quat);
 
         // 1. Giro respecto a la vertical del mundo: A/D siempre giran a la izquierda/derecha en pantalla
-        const agil = e.vel < P.crucero * e.factorVel * 0.75 ? 1.12 : 1.0; // lento = más maniobrable
+        const agil = PIL.factorGiro(e);
         V.q.setFromAxisAngle(V.EJE_Y, -ent.giro * P.giro * agil * dt);
         e.quat.premultiply(V.q);
 
@@ -780,14 +783,8 @@ window.Arena3D = (function () {
         e.quat.normalize();
         fwd.set(0, 0, -1).applyQuaternion(e.quat);
 
-        // 5. Velocidad: turbo, freno y gravedad (subir frena, picar acelera)
-        let objetivo = P.crucero * e.factorVel;
-        if (ent.turbo && e.turbo > 0.02) { objetivo = P.max * e.factorVel; e.turbo = Math.max(0, e.turbo - dt * 0.32); }
-        else { e.turbo = Math.min(1, e.turbo + dt * 0.14); }
-        if (ent.freno) objetivo = P.min * e.factorVel;
-        e.vel += (objetivo - e.vel) * (1 - Math.exp(-(ent.turbo ? 1.4 : 0.9) * dt));
-        e.vel -= fwd.y * 26 * dt;
-        e.vel = limitar(e.vel, P.min * 0.7 * e.factorVel, P.max * 1.2 * e.factorVel);
+        // 5. Energía compartida, conservación de velocidad y coste del giro.
+        PIL.actualizar(e, ent, fwd.y, dt);
 
         // 6. Avance (+ desplazamiento lateral durante el tonel)
         e.pos.addScaledVector(fwd, e.vel * dt);
@@ -1118,7 +1115,9 @@ window.Arena3D = (function () {
         p.vel = p.perfil.crucero * p.factorVel;
         p.vida = p.vidaMax;
         p.escudo = p.escudoMax;
-        p.turbo = 1;
+        PIL.restablecer(p);
+        p.cooldownTonel = 0;
+        if(esLocal&&leccionVuelo) {leccionVuelo=PIL.crearPractica();p.pos.y=Math.max(p.pos.y,700);}
         p.danoLimites = 0;
         p.muerto = false;
         p.invulnerable = SEG_INVULNERABLE;
@@ -1475,7 +1474,7 @@ window.Arena3D = (function () {
             }
         }
         // Tonel evasivo al recibir daño
-        if (b.tiempoAtacante > 5.6 && b.cooldownTonel <= 0 && Math.random() < 0.3) { b.tonel = DURACION_TONEL; b.dirTonel = Math.random() < 0.5 ? -1 : 1; b.cooldownTonel = 3; }
+        if (b.tiempoAtacante > 5.6 && b.cooldownTonel <= 0 && Math.random() < 0.3) intentarTonel(b, Math.random() < .5 ? -1 : 1);
         b.mesh.position.copy(b.pos);
         b.mesh.quaternion.copy(b.quat);
         efectosAvion(b, dt);
@@ -1563,16 +1562,20 @@ window.Arena3D = (function () {
         return null;
     }
 
+    function intentarTonel(p, direccion) {
+        if(p.muerto||p.tonel>0||p.cooldownTonel>0||!PIL.gastarTonel(p)) return false;
+        p.evasionRegistrada=false; p.dirTonel=direccion||1; p.tonel=DURACION_TONEL;
+        p.cooldownTonel=p.perfil.cdTonel+DURACION_TONEL;
+        return true;
+    }
+
     function tonelLocal() {
         if (!yo || yo.muerto || menuAbierto || terminado || yo.tonel > 0 || yo.cooldownTonel > 0) return;
-        let dir = 0;
-        if (E ? E.accion('izquierda') : S.teclas.KeyA) dir -= 1;
-        if (E ? E.accion('derecha') : S.teclas.KeyD) dir += 1;
-        if (S.mando && S.mando.conectado && S.mando.ejeX !== 0) dir = Math.sign(S.mando.ejeX);
-        yo.evasionRegistrada = false;
-        yo.dirTonel = dir || (Math.random() < 0.5 ? -1 : 1);
-        yo.tonel = DURACION_TONEL;
-        yo.cooldownTonel = yo.perfil.cdTonel + DURACION_TONEL;
+        const ent=leerEntrada();
+        if(!intentarTonel(yo,Math.sign(ent.alabeo)||Math.sign(ent.giro)||1)) {
+            if(tiempoPartida-ultimoAvisoEnergia>1.5){avisar('Tonel: necesitas 24 % de energía', 'info',1.5);ultimoAvisoEnergia=tiempoPartida;}
+            return;
+        }
         S.sonar('maniobra');
     }
 
@@ -2397,6 +2400,10 @@ window.Arena3D = (function () {
     // ========================================================================
     // HUD
     // ========================================================================
+    function etiquetaVuelo(accion) {
+        const texto=E?E.etiqueta(accion):accion==='turbo'?'Shift':'F';
+        return [...new Set(texto.replace(/Shift(?:Left|Right)/g,'Shift').split(' / '))].join(' / ');
+    }
     function construirHud() {
         const raiz = document.getElementById('hud-arena');
         if (!raiz) return;
@@ -2413,7 +2420,7 @@ window.Arena3D = (function () {
             <div class="arena-vuelo">
                 <div class="arena-dato"><span>Velocidad</span><strong id="arena-vel">0</strong><small>km/h</small></div>
                 <div class="arena-dato"><span>Altitud</span><strong id="arena-alt">0</strong><small>m</small></div>
-                <div class="arena-turbo"><span>Turbo <kbd>Shift</kbd></span><div class="barra"><div id="arena-turbo" class="barra-relleno"></div></div></div>
+                <div id="arena-reserva" class="arena-turbo" role="progressbar" aria-label="Energía de vuelo" aria-valuemin="0" aria-valuemax="100"><span>Energía <b id="arena-energia-valor">100 %</b></span><div class="barra"><div id="arena-turbo" class="barra-relleno"></div></div><small id="arena-energia-estado">Turbo / tonel</small></div>
             </div>
             <canvas id="arena-radar" class="arena-radar" width="200" height="200"></canvas>
             <div id="arena-alerta" class="arena-alerta oculta"></div>
@@ -2421,9 +2428,11 @@ window.Arena3D = (function () {
             <div id="arena-impacto" class="arena-impacto"></div>
             <div id="arena-tabla" class="arena-tabla oculta"></div>
             <div id="arena-condor" class="arena-condor oculta"><i></i><span>0 m</span></div>
+            <div id="arena-leccion" class="arena-leccion oculta" role="status" aria-live="polite"></div>
             <div class="arena-ayuda">${E ? escapar(E.etiqueta('arriba')) : 'W'} / ${E ? escapar(E.etiqueta('abajo')) : 'S'} morro · ${E ? escapar(E.etiqueta('tonel')) : 'F'} tonel · ${E ? escapar(E.etiqueta('poder')) : 'R'} poder · ${E ? escapar(E.etiqueta('ping')) : 'G'} señalar · ${E ? escapar(E.etiqueta('rescatar')) : 'V'} rescatar</div>`;
-        ['arena-marcadores', 'arena-reticula', 'arena-pip', 'arena-tiempo', 'arena-puntuacion', 'arena-feed', 'arena-vel', 'arena-alt', 'arena-turbo', 'arena-radar', 'arena-alerta', 'arena-reaparicion', 'arena-impacto', 'arena-tabla', 'arena-condor']
+        ['arena-marcadores', 'arena-reticula', 'arena-pip', 'arena-tiempo', 'arena-puntuacion', 'arena-feed', 'arena-vel', 'arena-alt', 'arena-turbo', 'arena-radar', 'arena-alerta', 'arena-reaparicion', 'arena-impacto', 'arena-tabla', 'arena-condor', 'arena-reserva', 'arena-energia-valor', 'arena-energia-estado', 'arena-leccion']
             .forEach(id => { dom[id] = document.getElementById(id); });
+        dom['arena-energia-estado'].dataset.turbo=etiquetaVuelo('turbo');
         raiz.classList.remove('oculta');
     }
 
@@ -2478,6 +2487,7 @@ window.Arena3D = (function () {
 
         // Puntuación: tus derribos y el líder (todos contra todos) o el marcador de equipos
         const yoM = entradaMarcador(cfg.nombreLocal);
+        dom['arena-puntuacion'].classList.toggle('oculta',!!leccionVuelo);
         if (cfg.modalidad === 'Multijugador_2v2_Arena') {
             const a = puntosEquipo(1), b = puntosEquipo(2);
             dom['arena-puntuacion'].innerHTML = `<span class="eq-a ${yo.equipo === 1 ? 'propio' : ''}">Equipo A <strong>${a}</strong></span><small>meta ${cfg.limiteDerribos}</small><span class="eq-b ${yo.equipo === 2 ? 'propio' : ''}"><strong>${b}</strong> Equipo B</span>`;
@@ -2491,7 +2501,21 @@ window.Arena3D = (function () {
             dom['arena-vel'].textContent = Math.round(yo.vel * 3.6);
             dom['arena-alt'].textContent = Math.round(mundo.bioma.espacio ? yo.pos.y : yo.pos.y - Math.min(yo.pos.y, alturaSuelo(yo.pos.x, yo.pos.z)));
             dom['arena-turbo'].style.width = Math.round(yo.turbo * 100) + '%';
+            const reserva=Math.round(yo.turbo*100);
+            dom['arena-reserva'].setAttribute('aria-valuenow',reserva);
+            dom['arena-energia-valor'].textContent=reserva+' %';
+            dom['arena-reserva'].classList.toggle('agotada',yo.turbo<PIL.reglas.costeTonel||yo.bloqueoTurbo);
+            const estado=yo.bloqueoTurbo?(yo.turboSolicitado?'Suelta el turbo':'Recuperando energía'):yo.turbo<PIL.reglas.costeTonel?'Tonel: falta energía':yo.cooldownTonel>0?`Tonel: ${yo.cooldownTonel.toFixed(1)} s`:`Turbo: ${dom['arena-energia-estado'].dataset.turbo}`;
+            if(dom['arena-energia-estado'].textContent!==estado)dom['arena-energia-estado'].textContent=estado;
+            dom['arena-reserva'].setAttribute('aria-valuetext',`${reserva} %. ${estado}`);
             S.actualizarBarras(yo);
+        }
+
+        const leccion=dom['arena-leccion'];
+        leccion.classList.toggle('oculta',!leccionVuelo);
+        if(leccionVuelo&&leccion.dataset.fase!==String(leccionVuelo.fase)){
+            leccion.dataset.fase=String(leccionVuelo.fase);
+            leccion.textContent=[`1 / 3 · Mantén turbo (${etiquetaVuelo('turbo')}) y acelera durante un segundo.`,`2 / 3 · Suelta el turbo y recupera al menos 95 % de energía.`,`3 / 3 · Pulsa tonel (${etiquetaVuelo('tonel')}). Consume 24 % de la misma reserva.`,`Práctica completada · ya puedes combinar impulso y evasión. Finaliza desde la pausa.`][leccionVuelo.fase];
         }
 
         const a11y = preferencias();
@@ -2769,6 +2793,7 @@ window.Arena3D = (function () {
         menuAbierto = false;
         mostrarTabla = false;
         const mp = config.multijugador || {};
+        const entrenamiento = config.entrenamiento || {};
         cfg = {
             modalidad: config.modalidad,
             mapa: config.nivel || 1,
@@ -2833,17 +2858,20 @@ window.Arena3D = (function () {
             yo.perfil = baseRank.perfil;
         }
         yo.cargaPoder = 60;
+        leccionVuelo=cfg.practica&&config.practicaAvion&&entrenamiento.objetivos==='energia'?PIL.crearPractica():null;
+        ultimoAvisoEnergia=-10;
+        if(leccionVuelo) {yo.pos.y=Math.max(yo.pos.y,700);yo.mesh.position.copy(yo.pos);}
         yo.mesh.renderOrder = 10;
         V.camPos.copy(yo.pos).addScaledVector(V.tmp.set(0, 0, 1).applyQuaternion(yo.quat), 30).y += 9;
         V.camUp.set(0, 1, 0);
 
         // Pilotos IA de práctica (todos rivales en deathmatch; aliados/rivales en 2 vs 2)
         let ia = (mp.rivalesIA || []).concat(mp.aliadosIA || []);
-        const entrenamiento = config.entrenamiento || {};
         if (cfg.practica && config.practicaAvion) {
             cfg.entrenamiento = true;
             cfg.dificultadIA = entrenamiento.dificultad || cfg.dificultadIA;
             cfg.objetivosPractica = entrenamiento.objetivos || cfg.objetivosPractica;
+            if(leccionVuelo) cfg.objetivosPractica='vuelo';
             if (cfg.objetivosPractica === 'vuelo') ia = [];
             else if (!ia.length) ia = Array.from({ length: Math.max(1, Math.min(8, Number(entrenamiento.cantidad) || 2)) }, (_, i) => ({ nombre: `Entrenador ${i + 1}`, nave: 'NAVE_CONDOR_X', color: 0xff7540, equipo: 2 }));
         }
@@ -2862,7 +2890,7 @@ window.Arena3D = (function () {
 
         if (cfg.entrenamiento) yo.cargaPoder = 100;
         construirHud();
-        prepararRarezas(window.__rarezasForzadas || null);
+        if(!leccionVuelo) prepararRarezas(window.__rarezasForzadas || null);
         // Las reglas se muestran en el cartel de inicio (interfaz.js → mostrarIntroMision)
     }
 
@@ -2877,8 +2905,9 @@ window.Arena3D = (function () {
     // creían que se había ido.
     function actualizar(dt, elapsed, dtReloj) {
         if (!activo) return;
-        opcionesArena = E ? E.configuracion() : {};
+        opcionesArena = E ? (E.lectura ? E.lectura() : E.configuracion()) : {};
         const ahoraReloj = performance.now();
+        if(leccionVuelo&&menuAbierto) {ultimoReloj=ahoraReloj;S.motorAudio(false,0,false,yo&&yo.nave);return;}
         if (dtReloj === undefined) dtReloj = ultimoReloj ? Math.min(1, (ahoraReloj - ultimoReloj) / 1000) : dt;
         ultimoReloj = ahoraReloj;
         relojRed += Math.min(dtReloj, 0.25);
@@ -2932,6 +2961,7 @@ window.Arena3D = (function () {
                 yo.cargaPoder = Math.min(100, (yo.cargaPoder || 0) + dt * 2.2 * (yo.perfil.factorCarga || 1));
                 const fuera = asistenciaLimites(yo, ent);
                 simularVuelo(yo, ent, dt);
+                if(leccionVuelo&&!menuAbierto) PIL.avanzarPractica(leccionVuelo,yo,dt);
                 const choque = detectarChoque(yo);
                 if (choque && !(yo.invulnerable > 0 && mundo.bioma.espacio)) morirLocal('', choque);
                 else {
@@ -3038,6 +3068,7 @@ window.Arena3D = (function () {
             practica: cfg.entrenamiento || cfg.practica,
             asistencias: yoF.asistencias || 0,
             causaMuerte: yo.causaMuerte || '',
+            ejercicioVuelo: leccionVuelo?{tipo:'energia',completado:leccionVuelo.completada,fase:leccionVuelo.fase}:null,
             metricas: JSON.parse(JSON.stringify(metricas)),
             eventos: eventosCombate.slice()
         };
@@ -3048,6 +3079,7 @@ window.Arena3D = (function () {
     }
 
     function detener() {
+        leccionVuelo = null;
         cancelarTemporizadores();
         if (!activo && !mundo) return;
         activo = false;
@@ -3090,7 +3122,7 @@ window.Arena3D = (function () {
         if (!activo || terminado) return;
         menuAbierto = !menuAbierto;
         if (E) E.limpiar(); else Object.keys(S.teclas).forEach(k => { S.teclas[k] = false; });
-        if (window.InterfazJuego && window.InterfazJuego.mostrarOverlayPausa) window.InterfazJuego.mostrarOverlayPausa(menuAbierto, false, true);
+        if (window.InterfazJuego && window.InterfazJuego.mostrarOverlayPausa) window.InterfazJuego.mostrarOverlayPausa(menuAbierto, false, !leccionVuelo);
     }
 
     return {
@@ -3109,6 +3141,7 @@ window.Arena3D = (function () {
         menuAbierto: () => menuAbierto,
         // Para pruebas automáticas y diagnóstico
         diagnostico: () => ({
+            ejercicioVuelo:leccionVuelo?{tipo:'energia',fase:leccionVuelo.fase,completado:leccionVuelo.completada}:null,
             activo, terminado, tiempoRestante: Math.round(tiempoRestante), modalidad: cfg && cfg.modalidad,
             yo: yo ? { x: Math.round(yo.pos.x), y: Math.round(yo.pos.y), z: Math.round(yo.pos.z), vel: Math.round(yo.vel), vida: Math.round(yo.vida), escudo: Math.round(yo.escudo), muerto: yo.muerto, equipo: yo.equipo } : null,
             remotos: Object.keys(remotos).map(k => ({ nombre: remotos[k].nombre, rival: remotos[k].esRival, muerto: remotos[k].muerto, x: Math.round(remotos[k].pos.x), y: Math.round(remotos[k].pos.y), z: Math.round(remotos[k].pos.z) })),
