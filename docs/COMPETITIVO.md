@@ -7,7 +7,7 @@ El objetivo es consolidar el combate táctico 2 contra 2: pilotaje consistente, 
 | Etapa | Entrega | Condición para avanzar |
 | :--- | :--- | :--- |
 | Base · 5.3.11 | Medición local acotada, presentación competitiva opcional y banco reproducible. | Regresiones de ambos motores; registrar una referencia en equipos Windows reales antes de afirmar un objetivo de FPS. |
-| Pilotaje · primera entrega 5.3.12 | Reserva compartida, recuperación explícita, inercia, giro según velocidad y práctica guiada de energía. | Verificar teclado, ratón, mando y distintas frecuencias de renderizado. Los ejercicios de persecución y evasión quedan para una entrega posterior y requieren evaluación de jugadores. |
+| Pilotaje · primera entrega 5.3.12 | Reserva compartida, recuperación explícita, inercia, giro según velocidad y práctica guiada de energía. | Verificar teclado, ratón, mando y distintas frecuencias de renderizado. Persecución está incorporada en 5.3.13; evasión y evaluación de jugadores son los siguientes pasos. |
 | Equilibrio | Normalizar todo el equipo competitivo y definir funciones de los dieciséis aviones. | Validar estadísticas, poderes y variantes; medir resultados por mapa, nivel y composición con muestras suficientes. |
 | Modo principal | Prototipo local «Control del cielo», 2 contra 2 de unos seis minutos y objetivos anunciados. | Probar rutas, reapariciones y oportunidades de remontada; comenzar con tres mapas y una cola principal. |
 | Autoridad | Extraer la simulación del renderizado y ejecutar un servidor de partida local que resuelva daño y resultado. | Pruebas de clientes manipulados, latencia, pérdida, reordenamiento y reconexión; el cliente no decide sus impactos ni su derribo. |
@@ -74,3 +74,7 @@ El modo predeterminado fuerza SwiftShader para una comprobación portable. `--gp
 4. Objetivo inicial propuesto: 60 FPS a 1080p/Media en el equipo de referencia. Evaluar también P95/P99, resolución interna, cierres y crecimiento de recursos entre partidas. La compilación cruzada y los resultados de SwiftShader no certifican ese objetivo.
 
 Las pruebas automatizadas cubren aritmética, límites de memoria, exclusión de pausas y respuestas pendientes; Chromium comprueba ambos modos, render, persistencia del perfil y conservación de controles y mundo al cambiar la presentación.
+
+## Persecución · 5.3.13
+
+El entrenamiento 3D permite elegir Persecución táctica. El instructor usa un GLB real y un aro de referencia de shader propio, con ruta circular segura. Exige dos segundos dentro de la mira a 100–550 m y después cuatro segundos continuos a 150–350 m, diferencia de velocidad de hasta 30 m/s y al menos 25 % de energía. Perder el criterio reinicia el tramo continuo y se registra en el informe. La pausa congela al instructor y la simulación; al salir se libera su modelo y el aro. No otorga monedas, XP ni rango.

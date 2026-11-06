@@ -3,7 +3,7 @@
 
   <h1>Cóndor Táctico 3D</h1>
   <p><strong>Del Lago Titicaca a la Trinchera Apu-Supay.</strong><br>Combate aéreo, identidad andina y una flota que evoluciona contigo.</p>
-  <p>Versión 5.3.12 · Windows · Campaña · Multijugador UDP · Cuentas locales SQLite</p>
+  <p>Versión 5.3.13 · Windows · Campaña · Multijugador UDP · Cuentas locales SQLite</p>
   <p>
     <a href="#primer-despegue">Primer despegue</a> ·
     <a href="#modos-de-juego">Modos de juego</a> ·
@@ -364,6 +364,7 @@ Los recursos necesarios para ejecutar el juego ya están incluidos. Se conservan
 
 | Versión | Hito conservado en el historial |
 | :--- | :--- |
+| **5.3.13** | Práctica de persecución con instructor 3D, criterios de orientación/distancia/energía e informe de seguimiento sin premios. |
 | **5.3.12** | Reserva compartida de turbo y tonel en arena, recuperación al soltar, inercia y giro según velocidad; práctica guiada y lectura de controles sin copia en el bucle. |
 | **5.3.11** | Presentación competitiva opcional, medición local de fotogramas y respuesta de entrada, banco reproducible y API inmutable de lectura de controles. |
 | **5.3.10** | Personalización por avión con esquemas, stickers y texto; dieciséis firmas de proyectil y audio, partículas instanciadas y sincronización de acabados en red. |

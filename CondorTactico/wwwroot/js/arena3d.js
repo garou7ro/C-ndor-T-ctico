@@ -81,6 +81,8 @@ window.Arena3D = (function () {
     // ------------------------------------------------------------------ Constantes
     const E = window.EntradaJuego;
     const PIL = window.PilotajeCondor;
+    const FOR = window.FormacionCondor;
+    let instructorVuelo = null;
     let leccionVuelo = null, ultimoAvisoEnergia = -10;
     let opcionesArena = {};
     const preferencias = () => opcionesArena;
@@ -1117,7 +1119,7 @@ window.Arena3D = (function () {
         p.escudo = p.escudoMax;
         PIL.restablecer(p);
         p.cooldownTonel = 0;
-        if(esLocal&&leccionVuelo) {leccionVuelo=PIL.crearPractica();p.pos.y=Math.max(p.pos.y,700);}
+        if(esLocal&&leccionVuelo) reiniciarLeccion(p,leccionVuelo.tipo||'energia');
         p.danoLimites = 0;
         p.muerto = false;
         p.invulnerable = SEG_INVULNERABLE;
@@ -2404,6 +2406,35 @@ window.Arena3D = (function () {
         const texto=E?E.etiqueta(accion):accion==='turbo'?'Shift':'F';
         return [...new Set(texto.replace(/Shift(?:Left|Right)/g,'Shift').split(' / '))].join(' / ');
     }
+    function reiniciarLeccion(p,tipo){
+        leccionVuelo=tipo==='energia'?PIL.crearPractica():FOR.crear(tipo);
+        p.pos.y=Math.max(p.pos.y,700);
+        if(instructorVuelo){
+            instructorVuelo.tiempo=0;
+            p.pos.set(Math.cos(-.55)*420,700,Math.sin(-.55)*420);
+            p.quat.setFromUnitVectors(V.tmp.set(0,0,-1),V.obj.set(-Math.sin(-.55),0,Math.cos(-.55)));
+            actualizarInstructor(0);
+        }
+    }
+    function crearInstructor(){
+        const mesh=crearMeshAvion('NAVE_GRIPEN_E',0x5cf4d7);
+        const geo=new THREE.TorusGeometry(18,.5,6,64);
+        const mat=new THREE.ShaderMaterial({uniforms:{uTiempo:{value:0}},transparent:true,depthWrite:false,toneMapped:false,
+            vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+            fragmentShader:'varying vec2 vUv;uniform float uTiempo;void main(){float f=step(.2,fract(vUv.x*12.-uTiempo*.08));gl_FragColor=vec4(mix(vec3(.1,.6,.6),vec3(.6,1.,.8),f),.8);}' });
+        const aro=new THREE.Mesh(geo,mat);mesh.add(aro);mundo.grupo.add(mesh);
+        instructorVuelo={mesh,pos:new THREE.Vector3(),quat:new THREE.Quaternion(),tiempo:0,vel:yo.perfil.crucero*.9,material:mat};
+    }
+    function actualizarInstructor(dt){
+        if(!instructorVuelo)return;
+        const i=instructorVuelo;i.tiempo+=dt;
+        const a=i.tiempo*i.vel/420;
+        i.pos.set(Math.cos(a)*420,700+Math.sin(a*2)*15,Math.sin(a)*420);
+        i.quat.setFromUnitVectors(V.tmp.set(0,0,-1),V.obj.set(-Math.sin(a),Math.cos(a*2)*30/420,Math.cos(a)).normalize());
+        i.mesh.position.copy(i.pos);i.mesh.quaternion.copy(i.quat);
+        i.material.uniforms.uTiempo.value=preferencias().reducirMovimiento?0:i.tiempo;
+    }
+    function informeLeccion(){return !leccionVuelo?null:leccionVuelo.tipo?FOR.resumen(leccionVuelo):{tipo:'energia',completado:leccionVuelo.completada,fase:leccionVuelo.fase};}
     function construirHud() {
         const raiz = document.getElementById('hud-arena');
         if (!raiz) return;
@@ -2515,7 +2546,7 @@ window.Arena3D = (function () {
         leccion.classList.toggle('oculta',!leccionVuelo);
         if(leccionVuelo&&leccion.dataset.fase!==String(leccionVuelo.fase)){
             leccion.dataset.fase=String(leccionVuelo.fase);
-            leccion.textContent=[`1 / 3 · Mantén turbo (${etiquetaVuelo('turbo')}) y acelera durante un segundo.`,`2 / 3 · Suelta el turbo y recupera al menos 95 % de energía.`,`3 / 3 · Pulsa tonel (${etiquetaVuelo('tonel')}). Consume 24 % de la misma reserva.`,`Práctica completada · ya puedes combinar impulso y evasión. Finaliza desde la pausa.`][leccionVuelo.fase];
+            leccion.textContent=leccionVuelo.tipo==='persecucion'?['1 / 2 · Sigue al instructor verde: mira alineada y distancia de 100–550 m durante 2 s.','2 / 2 · Mantén 150–350 m y al menos 25 % de energía durante 4 s.','Persecución completada · conservaste posición y reserva. Finaliza desde la pausa.'][leccionVuelo.fase]:[`1 / 3 · Mantén turbo (${etiquetaVuelo('turbo')}) y acelera durante un segundo.`,`2 / 3 · Suelta el turbo y recupera al menos 95 % de energía.`,`3 / 3 · Pulsa tonel (${etiquetaVuelo('tonel')}). Consume 24 % de la misma reserva.`,`Práctica completada · ya puedes combinar impulso y evasión. Finaliza desde la pausa.`][leccionVuelo.fase];
         }
 
         const a11y = preferencias();
@@ -2858,9 +2889,11 @@ window.Arena3D = (function () {
             yo.perfil = baseRank.perfil;
         }
         yo.cargaPoder = 60;
-        leccionVuelo=cfg.practica&&config.practicaAvion&&entrenamiento.objetivos==='energia'?PIL.crearPractica():null;
+        const tipoLeccion=entrenamiento.objetivos;
+        leccionVuelo=cfg.practica&&config.practicaAvion&&['energia','persecucion'].includes(tipoLeccion)?(tipoLeccion==='energia'?PIL.crearPractica():FOR.crear(tipoLeccion)):null;
         ultimoAvisoEnergia=-10;
         if(leccionVuelo) {yo.pos.y=Math.max(yo.pos.y,700);yo.mesh.position.copy(yo.pos);}
+        if(leccionVuelo?.tipo==='persecucion'){crearInstructor();reiniciarLeccion(yo,'persecucion');yo.mesh.position.copy(yo.pos);yo.mesh.quaternion.copy(yo.quat);}
         yo.mesh.renderOrder = 10;
         V.camPos.copy(yo.pos).addScaledVector(V.tmp.set(0, 0, 1).applyQuaternion(yo.quat), 30).y += 9;
         V.camUp.set(0, 1, 0);
@@ -2960,8 +2993,15 @@ window.Arena3D = (function () {
                 if (yo.poder && yo.poder.tiempo > 0) { yo.poder.tiempo -= dt; if (yo.poder.tiempo <= 0) S.sonar('fin_poder'); }
                 yo.cargaPoder = Math.min(100, (yo.cargaPoder || 0) + dt * 2.2 * (yo.perfil.factorCarga || 1));
                 const fuera = asistenciaLimites(yo, ent);
+                if(instructorVuelo)actualizarInstructor(dt);
                 simularVuelo(yo, ent, dt);
-                if(leccionVuelo&&!menuAbierto) PIL.avanzarPractica(leccionVuelo,yo,dt);
+                if(leccionVuelo&&!menuAbierto){
+                    if(leccionVuelo.tipo==='persecucion'){
+                        const distancia=yo.pos.distanceTo(instructorVuelo.pos);
+                        const alineacion=V.fwd.set(0,0,-1).applyQuaternion(yo.quat).dot(V.tmp.copy(instructorVuelo.pos).sub(yo.pos).normalize());
+                        FOR.persecucion(leccionVuelo,dt,distancia,alineacion,yo.vel-instructorVuelo.vel,yo.turbo);
+                    }else PIL.avanzarPractica(leccionVuelo,yo,dt);
+                }
                 const choque = detectarChoque(yo);
                 if (choque && !(yo.invulnerable > 0 && mundo.bioma.espacio)) morirLocal('', choque);
                 else {
@@ -3068,7 +3108,7 @@ window.Arena3D = (function () {
             practica: cfg.entrenamiento || cfg.practica,
             asistencias: yoF.asistencias || 0,
             causaMuerte: yo.causaMuerte || '',
-            ejercicioVuelo: leccionVuelo?{tipo:'energia',completado:leccionVuelo.completada,fase:leccionVuelo.fase}:null,
+            ejercicioVuelo: informeLeccion(),
             metricas: JSON.parse(JSON.stringify(metricas)),
             eventos: eventosCombate.slice()
         };
@@ -3079,6 +3119,7 @@ window.Arena3D = (function () {
     }
 
     function detener() {
+        if(instructorVuelo){eliminarPiloto(instructorVuelo);instructorVuelo=null;}
         leccionVuelo = null;
         cancelarTemporizadores();
         if (!activo && !mundo) return;
@@ -3141,7 +3182,7 @@ window.Arena3D = (function () {
         menuAbierto: () => menuAbierto,
         // Para pruebas automáticas y diagnóstico
         diagnostico: () => ({
-            ejercicioVuelo:leccionVuelo?{tipo:'energia',fase:leccionVuelo.fase,completado:leccionVuelo.completada}:null,
+            ejercicioVuelo:informeLeccion(),
             activo, terminado, tiempoRestante: Math.round(tiempoRestante), modalidad: cfg && cfg.modalidad,
             yo: yo ? { x: Math.round(yo.pos.x), y: Math.round(yo.pos.y), z: Math.round(yo.pos.z), vel: Math.round(yo.vel), vida: Math.round(yo.vida), escudo: Math.round(yo.escudo), muerto: yo.muerto, equipo: yo.equipo } : null,
             remotos: Object.keys(remotos).map(k => ({ nombre: remotos[k].nombre, rival: remotos[k].esRival, muerto: remotos[k].muerto, x: Math.round(remotos[k].pos.x), y: Math.round(remotos[k].pos.y), z: Math.round(remotos[k].pos.z) })),

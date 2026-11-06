@@ -2641,7 +2641,7 @@ window.InterfazJuego = (function () {
     function mostrarIntroMision(modalidad, nivel) {
         const el = document.getElementById('hud-intro-mision');
         if (!el) return;
-        if(esModoArena(modalidad)&&ultimaConfigPartida.extra?.practicaAvion&&ultimaConfigPartida.extra.entrenamiento?.objetivos==='energia') {el.classList.remove('visible');return;}
+        if(esModoArena(modalidad)&&ultimaConfigPartida.extra?.practicaAvion&&window.FormacionCondor?.nombre(ultimaConfigPartida.extra.entrenamiento?.objetivos)) {el.classList.remove('visible');return;}
         let etiqueta, titulo, detalle;
         if (modalidad === 'CampanaCasual') {
             const m = misionesCampana[nivel - 1] || misionesCampana[0];
@@ -2682,7 +2682,7 @@ window.InterfazJuego = (function () {
     }
 
     function etiquetaPartidaActual() {
-        if(ultimaConfigPartida.extra?.practicaAvion&&ultimaConfigPartida.extra.entrenamiento?.objetivos==='energia') return 'Práctica de energía';
+        if(ultimaConfigPartida.extra?.practicaAvion&&window.FormacionCondor?.nombre(ultimaConfigPartida.extra.entrenamiento?.objetivos)) return window.FormacionCondor.nombre(ultimaConfigPartida.extra.entrenamiento.objetivos);
         const { modalidad, nivel } = ultimaConfigPartida;
         if (modalidad === 'CampanaCasual') {
             const m = misionesCampana[nivel - 1] || misionesCampana[0];
@@ -3239,16 +3239,16 @@ window.InterfazJuego = (function () {
         const cuerpo = cuerpoModal();
         if (vista === 'liga') return renderizarClasificacion(cuerpo);
         if (vista === 'entrenamiento') {
-            cuerpo.innerHTML = `<p class="tarjeta-texto">Prueba cualquier avión antes de comprarlo. No consume monedas ni modifica tu progreso.</p><div class="campo-linea"><label>Vuelo <select id="prueba-motor" class="entrada"><option value="clasico">Campaña y tiro</option><option value="arena">Mundo 3D libre</option></select></label><label>Dificultad <select id="prueba-dificultad" class="entrada"><option value="facil">Fácil</option><option value="normal" selected>Normal</option><option value="dificil">Difícil</option></select></label><label>Objetivos <select id="prueba-objetivos" class="entrada"><option value="estaticos">Dianas estáticas</option><option value="moviles">Dianas móviles</option><option value="enemigos">Enemigos de práctica</option><option value="energia" data-solo-arena disabled>Gestión de energía (3D)</option></select></label><label>Cantidad <input id="prueba-cantidad" class="entrada" type="number" min="1" max="8" value="4"></label></div><p id="prueba-ayuda" class="ayuda"></p><div class="grilla">${IDS_AVIONES.map(id => `<article class="tarjeta">${retratoAvionHtml(id)}<h3>${escapar(nombreAvion(id))}</h3>${fichaAvionHtml(id)}<div class="fila"><button class="boton secundario" data-probar="${id}">Probar vuelo</button><button class="boton fantasma" data-previsualizar="${id}">Vista 360°</button></div></article>`).join('')}</div>`;
+            cuerpo.innerHTML = `<p class="tarjeta-texto">Prueba cualquier avión antes de comprarlo. No consume monedas ni modifica tu progreso.</p><div class="campo-linea"><label>Vuelo <select id="prueba-motor" class="entrada"><option value="clasico">Campaña y tiro</option><option value="arena">Mundo 3D libre</option></select></label><label>Dificultad <select id="prueba-dificultad" class="entrada"><option value="facil">Fácil</option><option value="normal" selected>Normal</option><option value="dificil">Difícil</option></select></label><label>Objetivos <select id="prueba-objetivos" class="entrada"><option value="estaticos">Dianas estáticas</option><option value="moviles">Dianas móviles</option><option value="enemigos">Enemigos de práctica</option><option value="energia" data-solo-arena disabled>Gestión de energía (3D)</option><option value="persecucion" data-solo-arena disabled>Persecución táctica (3D)</option></select></label><label>Cantidad <input id="prueba-cantidad" class="entrada" type="number" min="1" max="8" value="4"></label></div><p id="prueba-ayuda" class="ayuda"></p><div class="grilla">${IDS_AVIONES.map(id => `<article class="tarjeta">${retratoAvionHtml(id)}<h3>${escapar(nombreAvion(id))}</h3>${fichaAvionHtml(id)}<div class="fila"><button class="boton secundario" data-probar="${id}">Probar vuelo</button><button class="boton fantasma" data-previsualizar="${id}">Vista 360°</button></div></article>`).join('')}</div>`;
             const modo = document.getElementById('prueba-motor'), objetivos = document.getElementById('prueba-objetivos');
             const actualizarPractica = () => {
                 const arena = modo.value === 'arena';
                 objetivos.querySelectorAll('[data-solo-arena]').forEach(o => { o.disabled = !arena; });
-                if (!arena && objetivos.value === 'energia') objetivos.value = 'estaticos';
-                const energia = arena && objetivos.value === 'energia';
+                if (!arena && !['estaticos','moviles','enemigos'].includes(objetivos.value)) objetivos.value = 'estaticos';
+                const energia = arena && !!window.FormacionCondor.nombre(objetivos.value);
                 document.getElementById('prueba-cantidad').disabled = energia;
                 document.getElementById('prueba-dificultad').disabled = energia;
-                document.getElementById('prueba-ayuda').textContent = energia ? 'Tres pasos sin enemigos: acelera, recupera energía y ejecuta un tonel. Usa el avión que elijas; no concede recompensas.' : '';
+                document.getElementById('prueba-ayuda').textContent = energia ? (objetivos.value==='persecucion'?'Sigue al instructor verde y conserva distancia, orientación y reserva. Sin recompensas ni enemigos.':'Tres pasos sin enemigos: acelera, recupera energía y ejecuta un tonel. Usa el avión que elijas; no concede recompensas.') : '';
             };
             modo.onchange = objetivos.onchange = actualizarPractica;
             cuerpo.querySelectorAll('[data-previsualizar]').forEach(b => { b.onclick = () => abrirGaleriaFlota(b.dataset.previsualizar, 'entrenamiento'); });
@@ -3432,8 +3432,10 @@ window.InterfazJuego = (function () {
         const precision = res.disparos > 0 ? Math.round(100 * res.impactos / res.disparos) : 0;
         const tipoCausa = String(res.causa || res.causaMuerte || res.motivoDerrota || '').toLowerCase();
         const causa = res.practicaAvion ? 'Vuelo de prueba: no modifica tu inventario ni otorga monedas o experiencia.' : res.victoria ? 'Objetivo de la misión cumplido.' : /terreno|suelo|terrain|colision/.test(tipoCausa) && !tipoCausa.includes('meteoro') ? 'Tu avión chocó con el terreno. Gana altura antes de un viraje cerrado y reduce la velocidad cerca del relieve.' : res.motivoDerrota === 'COLISION_METEORO' ? 'Tu avión recibió un impacto de meteoro. Un tonel a tiempo permite atravesarlo.' : res.motivoFin === 'ABANDONO_RIVAL' ? 'La partida terminó por desconexión del rival.' : res.empate ? 'Ningún bando logró ventaja al finalizar el tiempo.' : `Tu avión quedó sin casco${res.atacante ? ' por un ataque de ' + res.atacante : ''}. Conserva el escudo y usa el tonel antes del impacto.`;
+        const resumenVuelo=res.ejercicioVuelo;
+        const consejoVuelo=resumenVuelo?.tipo==='persecucion' ? `${window.FormacionCondor.nombre(resumenVuelo.tipo)}: ${resumenVuelo.recomendacion}` : null;
         const eventos = (res.eventos || []).slice(-5).map(e => `<li>${Math.round(e.segundo || 0)} s · ${escapar(e.tipo || 'combate')} · ${escapar(e.categoria || '')}${e.cantidad ? ' · ' + e.cantidad : ''}</li>`).join('');
-        return `<h3>Tu informe de vuelo</h3><p>${escapar(causa)}</p><p>Precisión: ${precision} % · ${res.impactos || 0} impactos de ${res.disparos || 0} disparos.</p><p>${res.practicaAvion ? (res.ejercicioVuelo?.tipo === 'energia' ? (res.ejercicioVuelo.completado ? 'Práctica de energía completada: combinaste impulso, recuperación y tonel.' : 'Práctica de energía: acelera con turbo, suéltalo hasta recuperar 95 % y termina un tonel.') : 'Puedes probar otra aeronave en el Centro de operaciones.') : 'La recompensa suma resultado, derribos y suministros; tus mejoras de economía se aplican al total. Los contratos, rarezas y medallas se indican aparte.'}</p>${eventos ? '<details><summary>Momentos clave</summary><ol>' + eventos + '</ol></details>' : ''}`;
+        return `<h3>Tu informe de vuelo</h3><p>${escapar(causa)}</p><p>Precisión: ${precision} % · ${res.impactos || 0} impactos de ${res.disparos || 0} disparos.</p><p>${res.practicaAvion ? (consejoVuelo ? escapar(consejoVuelo) : res.ejercicioVuelo?.tipo === 'energia' ? (res.ejercicioVuelo.completado ? 'Práctica de energía completada: combinaste impulso, recuperación y tonel.' : 'Práctica de energía: acelera con turbo, suéltalo hasta recuperar 95 % y termina un tonel.') : 'Puedes probar otra aeronave en el Centro de operaciones.') : 'La recompensa suma resultado, derribos y suministros; tus mejoras de economía se aplican al total. Los contratos, rarezas y medallas se indican aparte.'}</p>${eventos ? '<details><summary>Momentos clave</summary><ol>' + eventos + '</ol></details>' : ''}`;
     }
 
     return {
