@@ -78,3 +78,7 @@ Las pruebas automatizadas cubren aritmética, límites de memoria, exclusión de
 ## Persecución · 5.3.13
 
 El entrenamiento 3D permite elegir Persecución táctica. El instructor usa un GLB real y un aro de referencia de shader propio, con ruta circular segura. Exige dos segundos dentro de la mira a 100–550 m y después cuatro segundos continuos a 150–350 m, diferencia de velocidad de hasta 30 m/s y al menos 25 % de energía. Perder el criterio reinicia el tramo continuo y se registra en el informe. La pausa congela al instructor y la simulación; al salir se libera su modelo y el aro. No otorga monedas, XP ni rango.
+
+## Evasión · 5.3.14
+
+La práctica de evasión anuncia cada ataque 0,85 segundos antes de disparar y mantiene fija la trayectoria. El vuelo del proyectil dura 0,6 segundos. Se puede salir de la línea o ejecutar un tonel durante el contacto; un tonel demasiado temprano deja de proteger al llegar el ataque. La comprobación usa segmentos relativos para evitar atravesar al avión entre pasos. Tres evasiones completan el ejercicio; los impactos de práctica no quitan vida ni escudo. Avisos y proyectiles se congelan en pausa y se liberan al salir. El informe muestra intentos y evasiones, sin premios ni progreso.
