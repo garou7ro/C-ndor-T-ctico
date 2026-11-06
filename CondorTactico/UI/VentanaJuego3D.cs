@@ -28,7 +28,8 @@ namespace CondorTactico.UI
         private readonly WebView2 _vista3D = new WebView2();
         // 40 ms: en el mundo 3D los aviones remotos se ven más fluidos (el envío se omite si no hay nada nuevo)
         private readonly System.Windows.Forms.Timer _timerRed = new System.Windows.Forms.Timer { Interval = 40 };
-        private readonly ControladorDatosJuego _datos = new ControladorDatosJuego();
+        private readonly ControladorDatosJuego _datos;
+        private readonly string? _directorioDatosAislados;
         private readonly PuenteRedJuego _red;
         private readonly ClienteClasificacion _clasificacion = new ClienteClasificacion();
 
@@ -38,8 +39,13 @@ namespace CondorTactico.UI
         private SelectorGpuAltoRendimiento.AdaptadorGpu? _gpuDedicada;
         private int _totalGpus;
 
-        public VentanaJuego3D()
+        public VentanaJuego3D(string? directorioDatosAislados = null)
         {
+            _directorioDatosAislados = directorioDatosAislados;
+            string directorio = directorioDatosAislados ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CondorTactico");
+            Directory.CreateDirectory(directorio);
+            _rutaDiagnostico = Path.Combine(directorio, "diagnostico_arranque.log");
+            _datos = directorioDatosAislados == null ? new ControladorDatosJuego() : new ControladorDatosJuego(Path.Combine(directorio, "pruebas.db"), Path.Combine(directorio, "sesion.token"));
             _red = new PuenteRedJuego(() => _datos.NombrePiloto);
             try { File.Delete(_rutaDiagnostico + ".parcial"); } catch { }
             MarcarArranque("Constructor de ventana");
@@ -47,8 +53,7 @@ namespace CondorTactico.UI
             InicializarMotor3DAsincrono();
         }
 
-        private static readonly string _rutaDiagnostico = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CondorTactico", "diagnostico_arranque.log");
+        private readonly string _rutaDiagnostico;
 
         private void MarcarArranque(string fase)
         {
@@ -161,10 +166,10 @@ namespace CondorTactico.UI
         {
             try
             {
-                string carpetaDatosWeb = Path.Combine(
+                string carpetaDatosWeb = _directorioDatosAislados == null ? Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                     "CondorTactico",
-                    "WebView2Cache");
+                    "WebView2Cache") : Path.Combine(_directorioDatosAislados, "WebView2Cache");
 
                 // Aceleración por GPU: rasterizado y WebGL en hardware aunque el driver esté en la lista negra
                 // de Chromium, y sin que la detección de oclusión de Windows frene el renderizado.
@@ -235,7 +240,7 @@ namespace CondorTactico.UI
                     _recursosMemoria = await RecursosEmpaquetados.ObtenerAsync();
                     if (_recursosMemoria == null) throw new InvalidOperationException("No se encontraron los recursos del juego.");
                     MarcarArranque($"Recursos descifrados en memoria ({_recursosMemoria.Count} archivos)");
-                    _vista3D.CoreWebView2.AddWebResourceRequestedFilter("https://condor.local/*", CoreWebView2WebResourceContext.All);
+                    _vista3D.CoreWebView2.AddWebResourceRequestedFilter("https://condor.local/*", CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.All);
                     _vista3D.CoreWebView2.WebResourceRequested += ServirRecursoDesdeMemoria;
                     LimpiarCacheAntiguaUnaVez(carpetaDatosWeb);
                 }
@@ -253,6 +258,7 @@ namespace CondorTactico.UI
             }
             catch (Exception ex)
             {
+                if (_directorioDatosAislados != null) { RegistrarError("inicializar WebView2", ex); Close(); return; }
                 MessageBox.Show(
                     this,
                     $"No se pudo inicializar el motor gráfico 3D WebView2: {ex.Message}",
@@ -387,7 +393,7 @@ namespace CondorTactico.UI
             Uri.TryCreate(origen, UriKind.Absolute, out var uri) &&
             uri.Scheme == Uri.UriSchemeHttps && uri.Host == "condor.local" && uri.IsDefaultPort;
 
-        private static void RegistrarError(string contexto, Exception error)
+        private void RegistrarError(string contexto, Exception error)
         {
             // No registrar el cuerpo del mensaje: puede contener contraseñas o tokens.
             try
@@ -423,7 +429,7 @@ namespace CondorTactico.UI
                         sb.AppendLine($"{prop.Name}: {prop.Value}");
                     }
                 }
-                string carpeta = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CondorTactico");
+                string carpeta = Path.GetDirectoryName(_rutaDiagnostico)!;
                 Directory.CreateDirectory(carpeta);
                 File.WriteAllText(Path.Combine(carpeta, "diagnostico_arranque.log"), sb.ToString(), Encoding.UTF8);
             }

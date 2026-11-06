@@ -1966,7 +1966,7 @@ window.Motor3D = (function () {
     function diagnosticoRendimiento() {
         const gpu = renderer ? obtenerInfoGpu() : null;
         return {
-            version:'5.3.18', modo:modoEscena, modalidad:estadoJuego.modalidad, mapa:opcionesPartida.nivel || 1,
+            version:'5.3.19', modo:modoEscena, modalidad:estadoJuego.modalidad, mapa:opcionesPartida.nivel || 1,
             perfil:perfilVisual, calidad:calidadGrafica, pixelRatio:renderer ? renderer.getPixelRatio() : null,
             resolucion:renderer ? [renderer.domElement.width,renderer.domElement.height] : null,
             escalaResolucion:Math.round(resolucionDinamica.escala*100)/100,

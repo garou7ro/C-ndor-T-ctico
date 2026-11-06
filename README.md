@@ -3,7 +3,7 @@
 
   <h1>Cóndor Táctico 3D</h1>
   <p><strong>Del Lago Titicaca a la Trinchera Apu-Supay.</strong><br>Combate aéreo, identidad andina y una flota que evoluciona contigo.</p>
-  <p>Versión 5.3.18 · Windows · Campaña · Multijugador UDP · Cuentas locales SQLite</p>
+  <p>Versión 5.3.19 · Windows · Campaña · Multijugador · Combate autoritativo local · SQLite</p>
   <p>
     <a href="#primer-despegue">Primer despegue</a> ·
     <a href="#modos-de-juego">Modos de juego</a> ·
@@ -90,6 +90,9 @@ La música se genera localmente y comienza después de una interacción; no desc
 | Cooperativo | Combate compartido contra oleadas enemigas. |
 | Deathmatch 3D | Todos contra todos en un mundo abierto, con reapariciones y marcador. |
 | 2 vs 2 · Mundo 3D | Combate por equipos con vuelo libre en tres dimensiones. |
+| Control del cielo | Dos equipos, zonas rotatorias, seis minutos y tres mapas originales; práctica con IA o servidor autoritativo local. |
+
+Control del cielo está en **Centro de operaciones → Control del cielo**. Los 16 aviones están disponibles con valores base y tres poderes comunes. Las partidas no alteran inventario ni MMR. La práctica usa un trabajador independiente; para conectar cuatro clientes, consulta el [servidor local de combate](tools/ServidorCombate/README.md).
 
 Las salas permiten pilotos IA para practicar cuando no hay otros humanos. En partidas de red, abrir el menú no detiene la simulación.
 
@@ -364,6 +367,7 @@ Los recursos necesarios para ejecutar el juego ya están incluidos. Se conservan
 
 | Versión | Hito conservado en el historial |
 | :--- | :--- |
+| **5.3.19** | Automatiza seis escenarios en WinForms y WebView2 reales, aislando los datos y comprobando recursos de trabajadores en Release. |
 | **5.3.18** | Refina escenarios con materiales PBR, prismas de colisión exactos, señales de equipo y medición de carga. |
 | **5.3.17** | Conecta Control del cielo a un servidor autoritativo local, con estados binarios, predicción y reconexión. |
 | **5.3.16** | Añade Control del cielo 2v2, tres mapas originales y práctica con IA en un trabajador independiente. |

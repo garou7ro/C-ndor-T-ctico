@@ -59,3 +59,21 @@ jobs:
           dotnet-version: '8.0.x'
       - run: dotnet build CondorTactico/CondorTactico.csproj -c Debug --nologo
       - run: dotnet build CondorTactico/CondorTactico.csproj -c Release --nologo
+  experiencia-windows:
+    name: Experiencia nativa Windows y recursos cifrados
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Ventana real en Debug y Release
+        shell: pwsh
+        run: ./tools/validar-windows.ps1 -Configuracion Ambas -Segundos 5 -DirectorioInforme "$env:RUNNER_TEMP/condor-windows"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experiencia-windows
+          path: ${{ runner.temp }}/condor-windows/*.json
+          if-no-files-found: warn
