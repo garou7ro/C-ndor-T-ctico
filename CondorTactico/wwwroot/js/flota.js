@@ -9,7 +9,7 @@
     'use strict';
     // Identidades de ciencia ficción. Los ID históricos se conservan para el progreso.
     const modelos = [
-        ['NAVE_CONDOR_X','Cóndor Áureo','Caza multirrol de flecha compuesta','SF · Multirrol','Equilibrio y resistencia','Condor_X.glb'],
+        ['NAVE_CONDOR_X','Cóndor Áureo','Interceptor monomotor de ala recortada','SF · Multirrol','Equilibrio y resistencia','Condor_X.glb'],
         ['NAVE_F35','Prisma NX','Caza compacto de motor único','SF · Interceptor','Respuesta ágil y cadencia sostenida','F35_Lightning_II.glb'],
         ['NAVE_F22','Espectro V','Caza furtivo de ala lambda','SF · Superioridad','Velocidad punta y estabilidad','F22_Raptor.glb'],
         ['NAVE_B2','Eclipse B‑2','Ala volante de gran envergadura','SF · Bombardero','Triple láser y escudo reforzado','B2_Spirit.glb'],

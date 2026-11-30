@@ -509,7 +509,7 @@ namespace CondorTactico.Datos
 
             int mmrDespues = Math.Max(0, antes[0] + delta);
             if (!Enum.TryParse<ModalidadPartida>(modalidad, out var modo) || !Enum.IsDefined(modo)) throw new ArgumentException("Modalidad desconocida.");
-            int nivelMision = Math.Clamp(Entero(res, "nivelCampana", 1), 1, 10);
+            int nivelMision = modo == ModalidadPartida.CampanaIntercepcion ? 2 : Math.Clamp(Entero(res, "nivelCampana", 1), 1, 10);
             int bajas = Math.Clamp(Entero(res, "bajas", 0), 0, 10000);
             int extrasMonedas = Math.Clamp(Entero(res, "monedasExtra", 0), 0, 100000);
             int nivelEconomia = _bd.Escalar<int>("SELECT nivel FROM mejoras_nave WHERE usuario_id=$p0 AND nave_id='PILOTO' AND mejora_id='MEJORA_ECONOMIA';", id);
@@ -564,6 +564,15 @@ namespace CondorTactico.Datos
                     ON CONFLICT(usuario_id,nivel) DO UPDATE SET estrellas=MAX(estrellas,excluded.estrellas);", id, nivelMision, estrellas);
             }
             var extras = ParsearObjeto(_bd.Escalar<string>("SELECT extras_json FROM perfiles WHERE usuario_id=$p0;", id) ?? "{}");
+            if (modo == ModalidadPartida.CampanaIntercepcion && victoria)
+            {
+                var anterior = extras.TryGetValue("operacionTiticaca", out var operacion)
+                    ? JsonSerializer.SerializeToElement(operacion) : JsonSerializer.SerializeToElement(new { });
+                extras["operacionTiticaca"] = new {
+                    estrellas = Math.Max(Entero(anterior, "estrellas", 0), Math.Clamp(Entero(res, "estrellas", 1), 1, 3)),
+                    mejorPuntaje = Math.Max(Entero(anterior, "mejorPuntaje", 0), Math.Clamp(Entero(res, "puntaje", 0), 0, 1000000))
+                };
+            }
             if (InfoModalidad.EsMultijugador(modalidad)) extras["jugoMultijugador"] = true;
             if (Entero(res, "cargasMaximas", 0) > 0) extras["cargaMaximaLograda"] = true;
             if (res.TryGetProperty("rarezas", out var rarezas) && rarezas.ValueKind == JsonValueKind.Array)

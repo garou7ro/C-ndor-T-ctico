@@ -77,6 +77,27 @@ var pruebas = new (string Nombre, Action Ejecutar)[]
         servicio.GuardarEstado(id, Json("""{"nivelMaxCampana":1,"estrellasNivel":{},"partidas":0}"""));
         Check(db.Escalar<int>("SELECT partidas FROM perfiles WHERE usuario_id=$p0;", id) == 1, "snapshot borró estadísticas");
     })),
+    ("operación Titicaca guarda mejores marcas separadas, fija recompensa y conserva campaña y MMR", () => ConDatos((db, servicio, id, _) =>
+    {
+        var resultado = Json(JsonSerializer.Serialize(new { partidaId = Guid.NewGuid(), modalidad = "CampanaIntercepcion", nivelCampana = 10, victoria = true, estrellas = 3, puntaje = 2200, tiempoMisionSegundos = 240, monedasGanadas = 999999, competitivo = new { clasificatoria = true } }));
+        var respuesta = JsonSerializer.SerializeToElement(servicio.RegistrarPartida(id, resultado));
+        Check(respuesta.GetProperty("monedasGanadas").GetInt32() == 480, "se aceptó recompensa de nivel ajeno");
+        Check(respuesta.GetProperty("xpGanada").GetInt32() == 212, "experiencia de vuelo incorrecta");
+        Check(db.Escalar<int>("SELECT nivel_max_campana FROM perfiles WHERE usuario_id=$p0;", id) == 1, "operación saltó campaña clásica");
+        Check(db.Escalar<int>("SELECT COUNT(*) FROM progreso_campana WHERE usuario_id=$p0;", id) == 0, "operación ocupó estrellas clásicas");
+        Check(db.Escalar<int>("SELECT mmr FROM perfiles WHERE usuario_id=$p0;", id) == 1000, "operación alteró MMR");
+        var mejor = JsonSerializer.SerializeToElement(servicio.ObtenerPerfil(id)["operacionTiticaca"]);
+        Check(mejor.GetProperty("estrellas").GetInt32() == 3 && mejor.GetProperty("mejorPuntaje").GetInt32() == 2200, "mejor marca perdida");
+        int saldo = db.Escalar<int>("SELECT monedas FROM perfiles WHERE usuario_id=$p0;", id);
+        servicio.RegistrarPartida(id, resultado);
+        Check(db.Escalar<int>("SELECT monedas FROM perfiles WHERE usuario_id=$p0;", id) == saldo, "premio duplicado");
+        servicio.RegistrarPartida(id, Json(JsonSerializer.Serialize(new { partidaId = Guid.NewGuid(), modalidad = "CampanaIntercepcion", victoria = true, estrellas = 1, puntaje = 1200 })));
+        mejor = JsonSerializer.SerializeToElement(servicio.ObtenerPerfil(id)["operacionTiticaca"]);
+        Check(mejor.GetProperty("estrellas").GetInt32() == 3 && mejor.GetProperty("mejorPuntaje").GetInt32() == 2200, "repetir empeoró la marca");
+        servicio.RegistrarPartida(id, Json(JsonSerializer.Serialize(new { partidaId = Guid.NewGuid(), modalidad = "CampanaIntercepcion", victoria = false, estrellas = 3, puntaje = 9999 })));
+        mejor = JsonSerializer.SerializeToElement(servicio.ObtenerPerfil(id)["operacionTiticaca"]);
+        Check(mejor.GetProperty("mejorPuntaje").GetInt32() == 2200, "derrota actualizó marca");
+    })),
     ("fallo de persistencia revierte también los premios", () => ConDatos((db, servicio, id, _) =>
     {
         db.Ejecutar("CREATE TRIGGER fallo BEFORE INSERT ON resultados_procesados BEGIN SELECT RAISE(ABORT,'fallo simulado'); END;");

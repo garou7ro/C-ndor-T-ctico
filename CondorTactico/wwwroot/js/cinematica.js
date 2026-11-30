@@ -35,7 +35,9 @@ window.CinematicaCondor = (function () {
             c+=tinte*(1.-smoothstep(.08,.65,l))*.018*intensidad;
             vec2 p=vUv-.5; float borde=smoothstep(.16,.57,dot(p,p));
             c*=1.-borde*.12*intensidad;
-            gl_FragColor=vec4(clamp(c,0.,1.),1.);}`;
+            gl_FragColor=vec4(clamp(c,0.,1.),1.);
+            #include <encodings_fragment>
+        }`;
 
     function crear(renderer) {
         const T = window.THREE;

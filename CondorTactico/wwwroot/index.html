@@ -6,6 +6,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Cóndor Táctico 3D</title>
     <link rel="stylesheet" href="css/estilos.css" />
+    <link rel="stylesheet" href="css/hud-vuelo.css" />
+    <link rel="stylesheet" href="css/direccion-arte.css" />
 </head>
 <body>
     <!-- Escena 3D (WebGL acelerado por GPU) -->
@@ -37,13 +39,10 @@
 
     <!-- 2. MENÚ PRINCIPAL SOBRE EL HANGAR 3D -->
     <div id="capa-menu-principal" class="oculta">
-        <div class="trama-altiplano" aria-hidden="true">
-            <svg viewBox="0 0 1440 900" preserveAspectRatio="none"><g fill="none" stroke="currentColor"><path d="M0 720L180 680 280 710 420 610 630 660 800 550 980 600 1220 470 1440 540M0 746L180 706 280 736 420 636 630 686 800 576 980 626 1220 496 1440 566M0 772L180 732 280 762 420 662 630 712 800 602 980 652 1220 522 1440 592M0 798L180 758 280 788 420 688 630 738 800 628 980 678 1220 548 1440 618"/></g></svg>
-        </div>
-        <div class="hangar-manifiesto" aria-hidden="true"><span class="manifiesto-sello">Escuadrón Cóndor · Altiplano</span><span class="manifiesto-titulo">El cielo nos pertenece.</span><span class="manifiesto-linea"></span></div>
+        <div class="menu-atmosfera" aria-hidden="true"></div>
         <header class="menu-cabecera">
             <div class="marca">
-                <img src="assets/logo.png" alt="" class="marca-logo" />
+                <svg class="marca-insignia" viewBox="0 0 60 60" aria-hidden="true"><path d="M30 4 51 16v25L30 56 9 41V16Z" fill="none" stroke="currentColor" stroke-width="1"/><path d="m14 20 13 8 3-11 3 11 13-8-9 16-7 8-7-8Z" fill="currentColor"/><path d="M17 44h7m12 0h7" stroke="currentColor"/></svg>
                 <div class="marca-textos">
                     <span class="marca-nombre">Cóndor Táctico</span>
                     <span class="marca-sub">Comando aéreo · Combate 3D</span>
@@ -69,29 +68,28 @@
         </header>
 
         <main class="menu-cuerpo">
+            <div class="menu-titulo-bloque"><p class="menu-pretitulo">Escuadrón Cóndor <span> / </span> Base Kuntur</p><h1>CÓNDOR<span>TÁCTICO</span></h1><p class="menu-lema">DOMINIO DEL CIELO</p></div>
             <nav class="menu-nav" aria-label="Menú principal">
-                <button class="nav-principal" data-testid="jugar-ahora" onclick="InterfazJuego.continuarVuelo()">
-                    <span class="nav-principal-etiqueta">Tu próximo vuelo</span>
-                    <span id="menu-cta-texto" class="nav-principal-titulo">Jugar ahora</span>
-                    <span id="menu-siguiente-mision" class="nav-principal-detalle">Misión 1 · Valle Sagrado</span>
-                    <span class="nav-principal-icono" data-ico="jugar"></span>
+                <button class="nav-principal seleccionada" data-menu-item data-menu-descripcion="Tres enlaces enemigos. Una salida. Intercepta y regresa a la base." data-testid="jugar-ahora" onclick="InterfazJuego.prepararVuelo3D()">
+                    <span class="nav-numero">01</span><span id="menu-cta-texto" class="nav-principal-titulo">Iniciar operación</span><span class="nav-flecha" aria-hidden="true">›</span>
                 </button>
-
-                <div class="objetivo-menu" id="menu-objetivo" aria-live="polite"></div>
                 <div class="nav-lista">
-                    <button class="nav-item" onclick="InterfazJuego.abrirGaleriaFlota()"><span class="nav-item-icono" data-ico="avion"></span><span class="nav-item-texto"><strong>Flota</strong><small>Elige tu nave y su apariencia</small></span></button>
-                    <button class="nav-item" onclick="InterfazJuego.abrirModal('multijugador')"><span class="nav-item-icono" data-ico="multijugador"></span><span class="nav-item-texto"><strong>Multijugador</strong><small>Crea una sala o únete a tus amigos</small></span></button>
-                    <button class="nav-item" onclick="InterfazJuego.abrirOperaciones('expedicion')"><span class="nav-item-icono" data-ico="mapa"></span><span class="nav-item-texto"><strong>Operaciones</strong><small>Expedición, contratos y entrenamiento</small></span></button>
+                    <button class="nav-item" data-menu-item data-menu-descripcion="Inspecciona tu aeronave, elige el fuselaje y prepara tu equipo." onclick="InterfazJuego.abrirGaleriaFlota()"><span class="nav-numero">02</span><span class="nav-item-texto"><strong>Hangar</strong></span><span class="nav-flecha" aria-hidden="true">›</span></button>
+                    <button class="nav-item" data-menu-item data-menu-descripcion="Diez misiones. Consulta la campaña y continúa tu avance." onclick="InterfazJuego.abrirModal('casual')"><span class="nav-numero">03</span><span class="nav-item-texto"><strong>Campaña clásica</strong></span><span class="nav-flecha" aria-hidden="true">›</span></button>
+                    <button class="nav-item" data-menu-item data-menu-descripcion="Crea una sala, reúne a tu escuadrón y entra en combate." onclick="InterfazJuego.abrirModal('multijugador')"><span class="nav-numero">04</span><span class="nav-item-texto"><strong>Multijugador</strong></span><span class="nav-flecha" aria-hidden="true">›</span></button>
+                    <button class="nav-item" data-menu-item data-menu-descripcion="Entrenamiento, contratos y expediciones. Define tu siguiente objetivo." onclick="InterfazJuego.abrirOperaciones('expedicion')"><span class="nav-numero">05</span><span class="nav-item-texto"><strong>Centro táctico</strong></span><span class="nav-flecha" aria-hidden="true">›</span></button>
                 </div>
+                <p id="menu-contexto" class="menu-contexto">Tres enlaces enemigos. Una salida. Intercepta y regresa a la base.</p>
+                <div class="objetivo-menu" id="menu-objetivo" aria-live="polite"></div>
             </nav>
-
+            <div class="hangar-localizador" aria-hidden="true"><span>BAHÍA <b>07</b></span><span>BASE KUNTUR / 3 825 M S. N. M.</span><i></i></div>
             <aside class="panel panel-avion" aria-label="Avión equipado">
                 <div class="panel-avion-cabecera">
-                    <span class="etiqueta">Aeronave en servicio</span>
+                    <span class="etiqueta"><i class="estado-aeronave"></i> Aeronave en servicio</span>
                     <span id="hangar-codigo-serie" class="codigo-serie">CT-01</span>
                 </div>
                 <h2 id="hangar-nombre-nave" class="panel-avion-nombre">Cóndor Áureo</h2>
-                <p id="hangar-sub-nave" class="panel-avion-detalle">Azul Cielo Eléctrico · Onda Paralizante</p>
+                <p id="hangar-sub-nave" class="panel-avion-detalle">Titanio satinado · Onda Paralizante</p>
 
                 <details class="detalle-rendimiento"><summary>Características</summary><div class="lista-stats">
                     <div class="stat">
@@ -113,8 +111,9 @@
                 </div>
 
                 </details>
-                <button class="boton secundario flota-personalizar" onclick="InterfazJuego.abrirGaleriaFlota()"><span data-ico="hangar"></span><span>Personalizar nave</span></button>
+                <button class="boton fantasma flota-personalizar" onclick="InterfazJuego.abrirGaleriaFlota()"><span>Inspeccionar aeronave</span><span aria-hidden="true">↗</span></button>
             </aside>
+            <div class="menu-operacion"><span class="menu-operacion-id">OP. 01 / TITICACA</span><span id="menu-siguiente-mision">Intercepción sobre el Titicaca</span><span>INTERCEPCIÓN AÉREA <i> / </i> 07:00</span></div>
         </main>
 
         <footer class="menu-pie">
@@ -128,6 +127,7 @@
                 <button class="boton fantasma pequeno" onclick="InterfazJuego.salirDelJuego()"><span data-ico="salir"></span>Salir del juego</button>
                 </div></details>
             </div>
+            <span class="menu-controles"><span><kbd>↑</kbd><kbd>↓</kbd> Seleccionar</span><span><kbd>Enter</kbd> Confirmar</span></span>
             <span class="estado-guardado"><span class="punto-estado"></span>Progreso guardado</span>
         </footer>
     </div>
@@ -136,7 +136,7 @@
         <header class="galeria-cabecera"><div><span class="etiqueta">Tu flota</span><h2 id="galeria-nombre"></h2><p id="galeria-ficha"></p></div><div class="galeria-cabecera-acciones"><span id="galeria-saldo" class="galeria-saldo"></span><button id="galeria-volver" class="boton secundario">Volver <kbd>Esc</kbd></button></div></header>
         <div class="galeria-selector"><button id="galeria-anterior" class="boton secundario" aria-label="Aeronave anterior">← Anterior</button><span id="galeria-indice" aria-live="polite"></span><button id="galeria-siguiente" class="boton secundario" aria-label="Aeronave siguiente">Siguiente →</button></div>
         <aside id="galeria-taller" class="galeria-personalizar" aria-label="Personalizar aeronave">
-            <div class="pinturas-cabecera"><strong>Taller de vuelo</strong></div>
+            <div class="pinturas-cabecera"><strong>Libreas y acabados</strong></div>
             <div class="taller-pestanas" role="tablist" aria-label="Personalización">
                 <button id="tab-taller-pintura" data-taller-panel="pintura" role="tab" aria-controls="taller-pintura" aria-selected="true">Pintura</button>
                 <button id="tab-taller-esquema" data-taller-panel="esquema" role="tab" aria-controls="taller-esquema" aria-selected="false">Esquema</button>
@@ -283,6 +283,7 @@
     <script src="js/escenarios.js"></script>
     <script src="js/poderes.js"></script>
     <script src="js/musica.js"></script>
+    <script src="js/sonido.js"></script>
     <script src="js/entrada.js"></script>
     <script src="js/flota.js"></script>
     <script src="js/tienda-preview.js"></script>
@@ -290,6 +291,11 @@
     <script src="js/arsenal.js"></script>
     <script src="js/particulas.js"></script>
     <script src="js/pilotaje.js"></script>
+    <script src="js/blancos.js"></script>
+    <script src="js/campana-vuelo.js"></script>
+    <script src="js/atmosfera.js"></script>
+    <script src="js/paisaje-realista.js"></script>
+    <script src="js/cielo-volumetrico.js"></script>
     <script src="js/formacion.js"></script>
     <script src="js/equilibrio.js"></script>
     <script src="js/vuelo3d.js"></script>
@@ -306,6 +312,7 @@
     <script src="js/rendimiento.js"></script>
     <script src="js/motor3d.js"></script>
     <script src="js/interfaz.js"></script>
+    <script src="js/presentacion.js"></script>
     <script>
         window.addEventListener('DOMContentLoaded', async () => {
             const tiemposArranque = { scriptsListosMs: Math.round(performance.now()) };
@@ -373,9 +380,8 @@
                 clearInterval(rotarConsejos);
                 pantallaCarga.classList.add('oculta');
                 menuPrincipal.classList.remove('oculta');
-                if (window.Motor3D) Motor3D.sonarEfecto('poder');
-                // La elección de entrada aparece antes de que se pueda iniciar un vuelo.
-                if (window.InterfazJuego && InterfazJuego.comprobarPrimerInicio) InterfazJuego.comprobarPrimerInicio();
+                // Iniciar sesión o crear la cuenta (o, en el navegador, pedir el nombre)
+                if (window.InterfazJuego && InterfazJuego.comprobarPrimerInicio) setTimeout(InterfazJuego.comprobarPrimerInicio, 450);
             }
 
             function marcarListo() {

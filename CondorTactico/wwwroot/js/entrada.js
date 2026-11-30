@@ -5,9 +5,9 @@ window.EntradaJuego = (function () {
         arriba: ['KeyW', 'ArrowUp'], abajo: ['KeyS', 'ArrowDown'], izquierda: ['KeyA', 'ArrowLeft'], derecha: ['KeyD', 'ArrowRight'],
         disparar: ['Space', 'Enter'], tonel: ['KeyF'], poder: ['KeyR'], pausa: ['Escape', 'KeyP'],
         turbo: ['ShiftLeft', 'ShiftRight'], frenar: ['ControlLeft', 'ControlRight'], alabeoIzq: ['KeyQ'], alabeoDer: ['KeyE'],
-        marcador: ['Tab'], ping: ['KeyG'], ayuda: ['KeyH'], retirada: ['KeyB'], rescatar: ['KeyV']
+        marcador: ['Tab'], objetivo: ['KeyT'], ping: ['KeyG'], ayuda: ['KeyH'], retirada: ['KeyB'], rescatar: ['KeyV']
     });
-    const BOTONES = Object.freeze({ disparar: [0, 7], tonel: [2, 4], poder: [1, 5], pausa: [9], turbo: [3], frenar: [6], marcador: [8], ping: [12], ayuda: [13], retirada: [14], rescatar: [15] });
+    const BOTONES = Object.freeze({ disparar: [0, 7], tonel: [2, 4], poder: [1, 5], pausa: [9], turbo: [3], frenar: [6], marcador: [8], objetivo: [10], ping: [12], ayuda: [13], retirada: [14], rescatar: [15] });
     const pulsadas = new Set();
     let opciones = {}, perfil = 'clasico';
     const clamp = (n, a, b, def) => Number.isFinite(Number(n)) ? Math.max(a, Math.min(b, Number(n))) : def;

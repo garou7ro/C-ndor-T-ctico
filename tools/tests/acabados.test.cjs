@@ -21,9 +21,9 @@ function shader(mat){
 }
 
 test('catálogo cosmético: precios finitos, identidades únicas y opciones gratuitas',()=>{
-    assert.equal(A.catalogo.length,17);assert.equal(new Set(A.catalogo.map(a=>a.id)).size,17);
+    assert.equal(A.catalogo.length,22);assert.equal(new Set(A.catalogo.map(a=>a.id)).size,22);
     assert(Object.isFrozen(A.catalogo));assert(A.catalogo.every(a=>Object.isFrozen(a)&&Number.isInteger(a.precio)&&a.precio>=0));
-    assert.equal(A.catalogo.filter(a=>a.categoria==='Apariencia').length,6);
+    assert.equal(A.catalogo.filter(a=>a.categoria==='Apariencia').length,11);
     assert.equal(A.catalogo.find(a=>a.id==='ESQUEMA_LISO').precio,0);
     assert.equal(A.catalogo.find(a=>a.id==='STICKER_NINGUNO').precio,0);
     assert.deepEqual(A.normalizar({esquema:'<desconocido>',sticker:{id:'STICKER_RAYO'},texto:null}),A.porDefecto);

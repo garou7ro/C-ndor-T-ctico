@@ -14,7 +14,7 @@ function tutorial({ nativo = true, almacenamiento = new Map() } = {}) {
             id, className: '', hidden: false, disabled: false, dataset: {}, value: '', textContent: '', innerHTML: '',
             classList: { contains: c => clases.has(c), add: (...cs) => cs.forEach(c => clases.add(c)), remove: (...cs) => cs.forEach(c => clases.delete(c)), toggle(c, activo) { const poner = activo ?? !clases.has(c); if (poner) clases.add(c); else clases.delete(c); return poner; } },
             style: { setProperty() {} }, setAttribute() {}, appendChild(hijo) { if (hijo.id) elementos.set(hijo.id, hijo); },
-            insertAdjacentHTML() {}, focus() { document.activeElement = el; }, querySelectorAll: () => [], querySelector: () => elemento()
+            insertAdjacentHTML() {}, contains(nodo) { return nodo === el; }, focus() { document.activeElement = el; }, querySelectorAll: () => [], querySelector: () => elemento()
         };
         return el;
     }
@@ -32,6 +32,7 @@ function tutorial({ nativo = true, almacenamiento = new Map() } = {}) {
     if (nativo) window.chrome = { webview: { postMessage: s => mensajes.push(JSON.parse(s)), addEventListener() {} } };
     const contexto = vm.createContext({ window, document, crypto: { randomUUID }, localStorage: { getItem: k => almacenamiento.get(k) || null, setItem: (k, v) => almacenamiento.set(k, v) }, console, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {}, Date });
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../../CondorTactico/wwwroot/js/flota.js'), 'utf8'), contexto);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../../CondorTactico/wwwroot/js/acabados.js'), 'utf8'), contexto);
     let codigo = fs.readFileSync(path.join(__dirname, '../../CondorTactico/wwwroot/js/interfaz.js'), 'utf8');
     codigo = codigo.replace('    return {\n        empezarPrologo,', '    window.auditoriaTutorial = { sesion, estado: () => estado, procesarMensajeNativo, puedeIniciarPrologoAutomatico, aplicarPerfil };\n    return {\n        empezarPrologo,');
     vm.runInContext(codigo, contexto);

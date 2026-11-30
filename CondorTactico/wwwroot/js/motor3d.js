@@ -263,6 +263,7 @@ window.Motor3D = (function () {
     }
 
     const COLOR_AMENAZA_DEFECTO = 0xff2bd6;
+    const COLOR_PINTURA_DEFECTO = 0x87939d;
 
     function colorAmenazaActual() {
         return (escenarioActivo && escenarioActivo.colorAmenaza) || COLOR_AMENAZA_DEFECTO;
@@ -270,7 +271,7 @@ window.Motor3D = (function () {
 
     // El núcleo conserva siempre la pintura; los rivales añaden un contorno de amenaza.
     function colorDisparoAmistoso(colorHex) {
-        return Number.isInteger(colorHex) ? colorHex & 0xffffff : 0x00dcff;
+        return Number.isInteger(colorHex) ? colorHex & 0xffffff : COLOR_PINTURA_DEFECTO;
     }
 
     // Solo liberar recursos de propiedad exclusiva; los modelos GLTF y cachés se comparten.
@@ -364,7 +365,7 @@ window.Motor3D = (function () {
         escudoMax: 50,
         cooldownDisparo: 0,
         modeloId: 'NAVE_CONDOR_X',
-        colorSkin: 0x00dcff,
+        colorSkin: COLOR_PINTURA_DEFECTO,
         personalizacion: null,
         velocidadBase: 20,
         cadenciaFactor: 1.0,
@@ -492,40 +493,25 @@ window.Motor3D = (function () {
 
     // Bus maestro con compresor: evita saturación cuando coinciden muchas explosiones
     let busMaestro = null;
-    let bufferRuido = null;
-    let motorAudio = null;
+    let sonidoCondor = null;
     let audioFirmas = null;
     let arsenalVisual = null;
     let audioFueraDeFoco = false;
     let secuenciaEscucha = 0;
     let temporizadorAlarma = 0;
+    window.addEventListener('pagehide',()=>{audioFirmas?.destruir();sonidoCondor?.destruir();});
+
+    function detenerAudioEfectos() { audioFirmas?.detener(); sonidoCondor?.detener(); }
 
     function inicializarAudio() {
-        if (!audioCtx) {
-            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-            if (AudioContextClass) audioCtx = new AudioContextClass();
-            if (audioCtx) {
-                const compresor = audioCtx.createDynamicsCompressor();
-                compresor.threshold.value = -16;
-                compresor.knee.value = 12;
-                compresor.ratio.value = 5;
-                compresor.attack.value = 0.004;
-                compresor.release.value = 0.22;
-                busMaestro = audioCtx.createGain();
-                busMaestro.gain.value = 1.0;
-                busMaestro.connect(compresor);
-                compresor.connect(audioCtx.destination);
-                if (window.ArsenalCondor) audioFirmas = window.ArsenalCondor.crearAudio(audioCtx, busMaestro);
-
-                // Ruido blanco precalculado (1 s) para explosiones, impactos y viento
-                bufferRuido = audioCtx.createBuffer(1, audioCtx.sampleRate, audioCtx.sampleRate);
-                const datos = bufferRuido.getChannelData(0);
-                for (let i = 0; i < datos.length; i++) datos[i] = Math.random() * 2 - 1;
-            }
-        }
-        if (audioCtx && audioCtx.state === 'suspended') {
-            const reanudacion = audioCtx.resume();
-            if (reanudacion && reanudacion.catch) reanudacion.catch(() => {});
+        if (!window.SonidoCondor) return;
+        if(sonidoCondor?.diagnostico().destruido){audioFirmas=null;audioCtx=busMaestro=null;sonidoCondor=null;}
+        if (!sonidoCondor) sonidoCondor = window.SonidoCondor.crear();
+        sonidoCondor.configurar(volumenEfectos, audioSilenciado || audioFueraDeFoco || contextoGraficoPerdido);
+        audioCtx = sonidoCondor.activar();
+        if (audioCtx && !audioFirmas && window.ArsenalCondor) {
+            busMaestro = sonidoCondor.bus();
+            audioFirmas = window.ArsenalCondor.crearAudio(audioCtx, busMaestro);
         }
     }
 
@@ -534,7 +520,7 @@ window.Motor3D = (function () {
         try {
             inicializarAudio();
             if (audioFirmas) audioFirmas.disparar(modeloId, { ...opciones,
-                volumen: Math.min(.3, volumenEfectos * .22 * (opciones.volumen ?? 1)) });
+                volumen: Math.min(.3, .22 * (opciones.volumen ?? 1)) });
             else sonarEfecto(opciones.sobrecarga ? 'disparo_overdrive' : 'disparo');
         } catch (_) { /* El combate sigue disponible si el dispositivo de audio no responde. */ }
     }
@@ -573,285 +559,21 @@ window.Motor3D = (function () {
         if (acabado && acabado.liberar) instancia.userData.liberarPersonalizacion = () => acabado.liberar();
     }
 
-    // Ráfaga de ruido filtrado con barrido de frecuencia (cuerpo de explosiones e impactos)
-    function rafagaRuido(now, duracion, volumen, tipoFiltro, freqIni, freqFin, q = 0.8) {
-        if (!bufferRuido) return;
-        const src = audioCtx.createBufferSource();
-        src.buffer = bufferRuido;
-        src.playbackRate.value = 0.8 + Math.random() * 0.4;
-        const filtro = audioCtx.createBiquadFilter();
-        filtro.type = tipoFiltro;
-        filtro.Q.value = q;
-        filtro.frequency.setValueAtTime(freqIni, now);
-        filtro.frequency.exponentialRampToValueAtTime(Math.max(20, freqFin), now + duracion);
-        const g = audioCtx.createGain();
-        g.gain.setValueAtTime(volumen, now);
-        g.gain.exponentialRampToValueAtTime(0.0008, now + duracion);
-        src.connect(filtro);
-        filtro.connect(g);
-        g.connect(busMaestro);
-        src.start(now, Math.random() * 0.5);
-        src.stop(now + duracion + 0.02);
-    }
-
-    // Zumbido continuo de turbinas: dos sierras desafinadas + ruido de viento, modulados por la velocidad
-    function asegurarMotorAudio() {
-        if (motorAudio || !audioCtx || !busMaestro) return;
-        const salida = audioCtx.createGain();
-        salida.gain.value = 0;
-        const filtro = audioCtx.createBiquadFilter();
-        filtro.type = 'lowpass';
-        filtro.frequency.value = 420;
-        filtro.Q.value = 1.4;
-        const osc1 = audioCtx.createOscillator();
-        const osc2 = audioCtx.createOscillator();
-        osc1.type = 'sawtooth';
-        osc2.type = 'sawtooth';
-        osc1.frequency.value = 62;
-        osc2.frequency.value = 62.9;
-        const viento = audioCtx.createBufferSource();
-        viento.buffer = bufferRuido;
-        viento.loop = true;
-        const filtroViento = audioCtx.createBiquadFilter();
-        filtroViento.type = 'bandpass';
-        filtroViento.frequency.value = 900;
-        filtroViento.Q.value = 0.6;
-        const gViento = audioCtx.createGain();
-        gViento.gain.value = 0.35;
-        osc1.connect(filtro);
-        osc2.connect(filtro);
-        filtro.connect(salida);
-        viento.connect(filtroViento);
-        filtroViento.connect(gViento);
-        gViento.connect(salida);
-        salida.connect(busMaestro);
-        osc1.start();
-        osc2.start();
-        viento.start();
-        motorAudio = { salida, filtro, osc1, osc2, filtroViento };
-    }
-
+    // Mezcla compartida: efectos, firmas y turbinas pasan por el mismo bus y limitador.
     function actualizarMotorAudio(activo, factorVelocidad, enManiobra, modeloId = jugador.modeloId) {
-        if (!audioCtx) return;
-        activo = activo && !audioFueraDeFoco && !contextoGraficoPerdido;
-        if (activo && !audioSilenciado && volumenEfectos > 0.01) asegurarMotorAudio();
-        if (!motorAudio) return;
-        const now = audioCtx.currentTime;
-        const objetivo = (activo && !audioSilenciado) ? Math.min(0.11, volumenEfectos * 0.075) * (0.75 + factorVelocidad * 0.35) : 0;
-        motorAudio.salida.gain.setTargetAtTime(objetivo, now, 0.12);
-        const firma = window.ArsenalCondor && window.ArsenalCondor.obtenerPerfil(modeloId).motor;
-        const tono = (firma ? firma.frecuencia : 58) + factorVelocidad * 22 + (enManiobra ? 18 : 0);
-        if (firma && motorAudio.modeloId !== modeloId) {
-            motorAudio.osc1.type = firma.tipo; motorAudio.osc2.type = firma.tipo;
-            motorAudio.modeloId = modeloId;
-        }
-        motorAudio.osc1.frequency.setTargetAtTime(tono, now, 0.08);
-        motorAudio.osc2.frequency.setTargetAtTime(tono * (firma ? firma.relacion : 1.013), now, 0.08);
-        motorAudio.filtro.frequency.setTargetAtTime((firma ? firma.filtro : 380) + factorVelocidad * 520 + (enManiobra ? 600 : 0), now, 0.1);
-        motorAudio.filtroViento.frequency.setTargetAtTime(700 + factorVelocidad * 900, now, 0.15);
+        if (!sonidoCondor) return;
+        sonidoCondor.motor(activo && !audioFueraDeFoco && !contextoGraficoPerdido && !audioSilenciado && volumenEfectos > .01,
+            factorVelocidad, enManiobra, modeloId);
     }
 
     function sonarEfecto(tipo) {
-        if (audioSilenciado || audioFueraDeFoco || contextoGraficoPerdido || volumenEfectos <= 0.01) return;
-        try {
-            inicializarAudio();
-            if (!audioCtx || audioCtx.state !== 'running' || !busMaestro) return;
-            const now = audioCtx.currentTime;
-            const vol = Math.min(0.35, volumenEfectos * 0.3);
-
-            // Capas de ruido: dan cuerpo físico a explosiones, impactos y maniobras
-            if (tipo === 'explosion') {
-                rafagaRuido(now, 0.55, vol * 1.25, 'lowpass', 2400, 90, 0.7);
-            } else if (tipo === 'explosion_grande') {
-                rafagaRuido(now, 1.3, vol * 1.6, 'lowpass', 1800, 40, 0.9);
-                tipo = 'explosion';
-            } else if (tipo === 'impacto') {
-                rafagaRuido(now, 0.07, vol * 0.45, 'highpass', 3200, 1800, 0.6);
-                return;
-            } else if (tipo === 'dano_jugador') {
-                rafagaRuido(now, 0.22, vol * 0.95, 'bandpass', 1400, 260, 1.2);
-                tipo = 'peligro';
-            } else if (tipo === 'trueno') {
-                rafagaRuido(now, 2.2, vol * 1.15, 'lowpass', 700, 45, 0.5);
-                return;
-            } else if (tipo === 'maniobra') {
-                rafagaRuido(now, 0.42, vol * 0.7, 'bandpass', 500, 2600, 1.6);
-                return;
-            } else if (tipo === 'laser_enemigo') {
-                tipo = 'fin_poder';
-            } else if (tipo === 'alarma') {
-                tipo = 'alarma_tono';
-            }
-
-            const osc = audioCtx.createOscillator();
-            const gain = audioCtx.createGain();
-            osc.connect(gain);
-            gain.connect(busMaestro);
-
-            if (tipo === 'disparo') {
-                osc.type = 'sawtooth';
-                osc.frequency.setValueAtTime(560, now);
-                osc.frequency.exponentialRampToValueAtTime(125, now + 0.085);
-                gain.gain.setValueAtTime(vol * 0.55, now);
-                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
-                osc.start(now);
-                osc.stop(now + 0.085);
-            } else if (tipo === 'disparo_overdrive') {
-                osc.type = 'triangle';
-                osc.frequency.setValueAtTime(780, now);
-                osc.frequency.exponentialRampToValueAtTime(190, now + 0.09);
-                gain.gain.setValueAtTime(vol * 0.65, now);
-                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
-                osc.start(now);
-                osc.stop(now + 0.09);
-            } else if (tipo === 'explosion') {
-                osc.type = 'triangle';
-                osc.frequency.setValueAtTime(135, now);
-                osc.frequency.exponentialRampToValueAtTime(26, now + 0.34);
-                gain.gain.setValueAtTime(vol, now);
-                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
-                osc.start(now);
-                osc.stop(now + 0.34);
-            } else if (tipo === 'item' || tipo === 'item_vida') {
-                osc.type = 'sine';
-                osc.frequency.setValueAtTime(523.25, now);
-                osc.frequency.setValueAtTime(659.25, now + 0.07);
-                osc.frequency.exponentialRampToValueAtTime(1046.5, now + 0.22);
-                gain.gain.setValueAtTime(vol * 0.85, now);
-                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
-                osc.start(now);
-                osc.stop(now + 0.22);
-            } else if (tipo === 'item_escudo') {
-                osc.type = 'triangle';
-                osc.frequency.setValueAtTime(440, now);
-                osc.frequency.exponentialRampToValueAtTime(880, now + 0.24);
-                gain.gain.setValueAtTime(vol * 0.85, now);
-                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
-                osc.start(now);
-                osc.stop(now + 0.24);
-            } else if (tipo === 'item_fuego' || tipo === 'poder_overdrive') {
-                osc.type = 'sawtooth';
-                osc.frequency.setValueAtTime(293.66, now);
-                osc.frequency.exponentialRampToValueAtTime(880, now + 0.32);
-                gain.gain.setValueAtTime(vol * 0.9, now);
-                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
-                osc.start(now);
-                osc.stop(now + 0.32);
-            } else if (tipo === 'poder_emp') {
-                osc.type = 'sine';
-                osc.frequency.setValueAtTime(920, now);
-                osc.frequency.exponentialRampToValueAtTime(140, now + 0.42);
-                gain.gain.setValueAtTime(vol, now);
-                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
-                osc.start(now);
-                osc.stop(now + 0.42);
-            } else if (tipo === 'poder_escudo') {
-                osc.type = 'sine';
-                osc.frequency.setValueAtTime(392, now);
-                osc.frequency.setValueAtTime(523.25, now + 0.1);
-                osc.frequency.exponentialRampToValueAtTime(783.99, now + 0.38);
-                gain.gain.setValueAtTime(vol * 0.95, now);
-                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
-                osc.start(now);
-                osc.stop(now + 0.38);
-            } else if (tipo === 'poder' || tipo === 'poder_solar') {
-                osc.type = 'sine';
-                osc.frequency.setValueAtTime(220, now);
-                osc.frequency.exponentialRampToValueAtTime(880, now + 0.38);
-                gain.gain.setValueAtTime(vol, now);
-                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
-                osc.start(now);
-                osc.stop(now + 0.38);
-            } else if (tipo === 'fin_poder') {
-                osc.type = 'sine';
-                osc.frequency.setValueAtTime(580, now);
-                osc.frequency.exponentialRampToValueAtTime(280, now + 0.16);
-                gain.gain.setValueAtTime(vol * 0.45, now);
-                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
-                osc.start(now);
-                osc.stop(now + 0.16);
-            } else if (tipo === 'click') {
-                osc.type = 'sine';
-                osc.frequency.setValueAtTime(680, now);
-                osc.frequency.exponentialRampToValueAtTime(880, now + 0.05);
-                gain.gain.setValueAtTime(vol * 0.4, now);
-                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
-                osc.start(now);
-                osc.stop(now + 0.05);
-            } else if (tipo === 'peligro') {
-                osc.type = 'sine';
-                osc.frequency.setValueAtTime(540, now);
-                osc.frequency.exponentialRampToValueAtTime(320, now + 0.12);
-                gain.gain.setValueAtTime(vol * 0.45, now);
-                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
-                osc.start(now);
-                osc.stop(now + 0.12);
-            } else if (tipo === 'alarma_tono') {
-                osc.type = 'square';
-                osc.frequency.setValueAtTime(880, now);
-                osc.frequency.setValueAtTime(660, now + 0.09);
-                gain.gain.setValueAtTime(vol * 0.22, now);
-                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-                osc.start(now);
-                osc.stop(now + 0.18);
-            } else {
-                osc.disconnect();
-                gain.disconnect();
-            }
-        } catch (e) { }
+        if (audioSilenciado || audioFueraDeFoco || contextoGraficoPerdido || volumenEfectos <= .01) return;
+        try { inicializarAudio(); sonidoCondor?.efecto(tipo); } catch (_) { /* Audio opcional. */ }
     }
 
-    // v5.3: sonidos de los poderes cargables y de las rarezas (param = nivel de carga 0..1)
     function sonarEspecial(tipo, param = 0) {
-        if (audioSilenciado || volumenEfectos <= 0.01) return;
-        try {
-            inicializarAudio();
-            if (!audioCtx || !busMaestro) return;
-            const now = audioCtx.currentTime;
-            const vol = Math.min(0.35, volumenEfectos * 0.3);
-            const tono = (tipoOnda, f0, f1, dur, v, retraso = 0) => {
-                const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-                o.type = tipoOnda;
-                o.connect(g); g.connect(busMaestro);
-                const t = now + retraso;
-                o.frequency.setValueAtTime(f0, t);
-                o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
-                g.gain.setValueAtTime(0.0001, t);
-                g.gain.exponentialRampToValueAtTime(Math.max(0.0002, v), t + Math.min(0.03, dur * 0.3));
-                g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-                o.start(t); o.stop(t + dur + 0.02);
-            };
-            if (tipo === 'carga') {
-                // Pulso que sube de tono con la carga (se repite mientras se mantiene la tecla)
-                const f = 220 + param * 660;
-                tono('triangle', f, f * 1.06, 0.07, vol * 0.25);
-            } else if (tipo === 'carga_llena') {
-                tono('sine', 880, 1320, 0.12, vol * 0.4);
-                tono('sine', 1320, 1760, 0.12, vol * 0.3, 0.08);
-            } else if (tipo === 'lanza') {
-                rafagaRuido(now, 0.5 + param * 0.4, vol * (0.9 + param), 'bandpass', 3200, 300, 1.4);
-                tono('sawtooth', 1400, 90, 0.45 + param * 0.3, vol * (0.5 + param * 0.4));
-            } else if (tipo === 'singularidad') {
-                tono('sine', 140, 38, 1.6, vol * 0.9);
-                tono('sawtooth', 70, 30, 1.4, vol * 0.35);
-                rafagaRuido(now, 1.4, vol * 0.6, 'lowpass', 900, 60, 0.6);
-            } else if (tipo === 'implosion') {
-                tono('sine', 40, 220, 0.25, vol * 0.9);
-                rafagaRuido(now + 0.2, 0.9, vol * 1.3, 'lowpass', 2600, 60, 0.8);
-            } else if (tipo === 'misil') {
-                rafagaRuido(now, 0.35, vol * 0.45, 'highpass', 900, 3600, 0.7);
-                tono('square', 300, 900, 0.18, vol * 0.18);
-            } else if (tipo === 'salto') {
-                tono('sine', 300, 2400, 0.22, vol * 0.6);
-                tono('sine', 2400, 600, 0.3, vol * 0.4, 0.2);
-                rafagaRuido(now, 0.3, vol * 0.4, 'highpass', 2000, 6000, 0.5);
-            } else if (tipo === 'rareza') {
-                // Arpegio brillante: algo poco común acaba de aparecer
-                [659.25, 830.6, 987.8, 1318.5].forEach((f, i) => tono('sine', f, f, 0.32, vol * 0.4, i * 0.09));
-            } else if (tipo === 'rareza_captura') {
-                [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98].forEach((f, i) => tono('triangle', f, f * 1.01, 0.3, vol * 0.45, i * 0.07));
-            }
-        } catch (e) { }
+        if (audioSilenciado || audioFueraDeFoco || contextoGraficoPerdido || volumenEfectos <= .01) return;
+        try { inicializarAudio(); sonidoCondor?.efecto(tipo,{carga:param}); } catch (_) { /* Audio opcional. */ }
     }
 
     // ========================================================================
@@ -884,26 +606,26 @@ window.Motor3D = (function () {
             pmremGenerator.compileEquirectangularShader();
 
             const envScene = new THREE.Scene();
-            envScene.background = new THREE.Color(0x050b16);
+            envScene.background = new THREE.Color(0x19212a);
 
             // Domo atmosférico controlado
             const hemi = new THREE.HemisphereLight(0x6fa8dc, 0x08101c, 0.52);
             envScene.add(hemi);
 
             // Bandas especulares compactas para reflejos definidos en cúpulas y bordes de ataque
-            const matKey = new THREE.MeshBasicMaterial({ color: 0xffe8c8 });
-            const panelKey = new THREE.Mesh(new THREE.PlaneGeometry(12, 8), matKey);
+            const matKey = new THREE.MeshBasicMaterial({ color: 0xf4eee1 });
+            const panelKey = new THREE.Mesh(new THREE.PlaneGeometry(25, 12), matKey);
             panelKey.position.set(32, 38, 24);
             panelKey.lookAt(0, 0, 0);
             envScene.add(panelKey);
 
-            const matRim = new THREE.MeshBasicMaterial({ color: 0x00dcff });
-            const panelRim = new THREE.Mesh(new THREE.PlaneGeometry(14, 7), matRim);
+            const matRim = new THREE.MeshBasicMaterial({ color: 0xb8cddf });
+            const panelRim = new THREE.Mesh(new THREE.PlaneGeometry(20, 9), matRim);
             panelRim.position.set(-34, 24, -28);
             panelRim.lookAt(0, 0, 0);
             envScene.add(panelRim);
 
-            const matGold = new THREE.MeshBasicMaterial({ color: 0xffb800 });
+            const matGold = new THREE.MeshBasicMaterial({ color: 0x73716b });
             const panelGold = new THREE.Mesh(new THREE.PlaneGeometry(10, 6), matGold);
             panelGold.position.set(0, -28, 30);
             panelGold.lookAt(0, 0, 0);
@@ -1226,6 +948,7 @@ window.Motor3D = (function () {
 
     function calibrarMaterialesInstanciaGLB(instancia, modeloId, colorSkinHex, esEnemigo, esElite) {
         instancia.traverse(node => {
+            if (node.name === 'tren_aterrizaje') node.visible = false;
             if (!node.isMesh || !node.material) return;
             node.castShadow = true; node.receiveShadow = true;
             const calibrar = original => {
@@ -1249,7 +972,10 @@ window.Motor3D = (function () {
                     // Casco amplio y bandas contrastantes: la pintura se reconoce a distancia.
                     // Paneles, ópticas y metal conservan sus materiales originales.
                     mat.color.setHex(colorSkinHex & 0xffffff);
-                    if (nombre.startsWith('trim_')) mat.color.lerp(new THREE.Color(0xffffff), .32);
+                    if(moderno) mat.color.convertSRGBToLinear();
+                    if (nombre.startsWith('trim_')) mat.color.lerp(new THREE.Color(0xffffff), .08);
+                    const pintura=window.AcabadosCondor?.pinturaPorColor?.(colorSkinHex & 0xffffff);
+                    if(casco&&pintura){mat.roughness=pintura.rugosidad;mat.metalness=pintura.metalizado;}
                     if (!moderno && mat.emissive && mat.emissiveIntensity > 0) mat.emissive.setHex(colorSkinHex & 0xffffff);
                 }
                 if (esEnemigo && esElite && /crimson|amber|trim/.test(nombre)) {
@@ -1639,7 +1365,7 @@ window.Motor3D = (function () {
         });
         canvasElement.addEventListener('webglcontextlost', evento => {
             evento.preventDefault(); contextoGraficoPerdido = true; acumuladorFisica = 0;
-            if (audioFirmas) audioFirmas.detener();
+            detenerAudioEfectos();
             actualizarMotorAudio(false, 0, false);
             enemigos.filter(e => e.esJefe).forEach(en => {
                 limpiarAmenazasJefe(en); limpiarProyectilesJefe(en);
@@ -1653,6 +1379,7 @@ window.Motor3D = (function () {
         renderer.setSize(window.innerWidth, window.innerHeight);
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.outputEncoding = THREE.sRGBEncoding;
         renderer.toneMappingExposure = 0.96;
         renderer.shadowMap.enabled = true;
         renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -1983,7 +1710,7 @@ window.Motor3D = (function () {
         grupoHangar = bahiaHangar.grupo;
         anilloHangar1 = bahiaHangar.anillo1;
         anilloHangar2 = bahiaHangar.anillo2;
-        actualizarNaveHangar3D('NAVE_CONDOR_X', 0x00dcff);
+        actualizarNaveHangar3D('NAVE_CONDOR_X', COLOR_PINTURA_DEFECTO);
         scene.add(grupoHangar);
     }
 
@@ -1993,14 +1720,34 @@ window.Motor3D = (function () {
         if (naveHangarMesh) retirarTemporal(naveHangarMesh);
         naveHangarMesh = crearModeloAeronave3D(modeloId, colorSkinHex, false, false, false, personalizacion);
         // Galería de materiales: el escudo jugable no debe teñir el fuselaje ni la cabina.
-        naveHangarMesh.traverse(n => { if (n.name === 'burbujaEscudo') n.visible = false; });
+        naveHangarMesh.traverse(n => { if (n.name === 'burbujaEscudo') n.visible = false; if(n.name === 'tren_aterrizaje') n.visible = true; });
+        // Las células anteriores no traen tren exportado. Equipo de estacionamiento
+        // exclusivo del hangar: tres apoyos, sin añadir mallas al avión en combate.
+        if(!naveHangarMesh.getObjectByName('tren_aterrizaje')) {
+            const caja = new THREE.Box3().setFromObject(naveHangarMesh), tam = caja.getSize(new THREE.Vector3());
+            const radio = Math.max(.12,Math.min(.21,tam.x*.033)), fondo=caja.min.y-.55;
+            const goma = recursoTemporal(new THREE.MeshStandardMaterial({color:0x111315,roughness:.96}));
+            const acero = recursoTemporal(new THREE.MeshStandardMaterial({color:0x808b93,roughness:.36,metalness:.65}));
+            const ruedas = new THREE.InstancedMesh(recursoTemporal(new THREE.CylinderGeometry(radio,radio,radio*.85,18)),goma,3);
+            const puntales = new THREE.InstancedMesh(recursoTemporal(new THREE.CylinderGeometry(.035,.045,.56,8)),acero,3);
+            const grupo = new THREE.Group();grupo.name='tren_hangar';
+            const matriz = new THREE.Matrix4(), giro = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),Math.PI/2);
+            [[0,caja.min.z+tam.z*.24],[-tam.x*.16,caja.min.z+tam.z*.61],[tam.x*.16,caja.min.z+tam.z*.61]].forEach(([x,z],i)=>{
+                matriz.compose(new THREE.Vector3(x,fondo,z),giro,new THREE.Vector3(1,1,1));ruedas.setMatrixAt(i,matriz);
+                matriz.compose(new THREE.Vector3(x,fondo+.28,z),new THREE.Quaternion(),new THREE.Vector3(1,1,1));puntales.setMatrixAt(i,matriz);
+            });
+            ruedas.castShadow=puntales.castShadow=true;grupo.add(ruedas,puntales);naveHangarMesh.add(grupo);
+        }
         naveHangarMesh.scale.setScalar(1.08);
         const original = cacheModelosGLTF[modeloId];
         if (original) {
             const dimensiones = new THREE.Box3().setFromObject(original).getSize(new THREE.Vector3());
             radioEncuadreHangar = dimensiones.length() * .5 * (ESCALAS_MODELOS_GLB[modeloId] || .70) * 1.08;
         } else radioEncuadreHangar = 3.8;
-        naveHangarMesh.position.set(.05, .35, 0);
+        // Apoyar las ruedas en hormigón; una aeronave estacionada no levita.
+        const apoyo = new THREE.Box3().setFromObject(naveHangarMesh);
+        naveHangarMesh.userData.alturaEstacionada = -1.5 - apoyo.min.y;
+        naveHangarMesh.position.set(.05, naveHangarMesh.userData.alturaEstacionada, 0);
         naveHangarMesh.rotation.y = Math.PI * .78;
         grupoHangar.add(naveHangarMesh);
         return true;
@@ -2009,17 +1756,17 @@ window.Motor3D = (function () {
     function actualizarNaveHangar3D(modeloId, colorSkinHex, personalizacion) {
         if (!PERFILES_VUELO[modeloId]) modeloId = 'NAVE_CONDOR_X';
         jugador.modeloId = modeloId;
-        jugador.colorSkin = Number.isInteger(colorSkinHex) ? colorSkinHex & 0xffffff : 0x00dcff;
+        jugador.colorSkin = Number.isInteger(colorSkinHex) ? colorSkinHex & 0xffffff : COLOR_PINTURA_DEFECTO;
         jugador.personalizacion = normalizarPersonalizacion(personalizacion);
         if (!previsualizacionHangar) mostrarAvionHangar(jugador.modeloId, jugador.colorSkin, jugador.personalizacion);
     }
     function reiniciarVistaHangar() {
         vistaHangar.yaw = vistaHangar.pitch = vistaHangar.zoom = 0; vistaHangar.manual = false;
     }
-    function previsualizarAvionHangar(modeloId, colorSkinHex = 0x00dcff, personalizacion) {
+    function previsualizarAvionHangar(modeloId, colorSkinHex = COLOR_PINTURA_DEFECTO, personalizacion) {
         if (modoEscena !== 'HANGAR' || !PERFILES_VUELO[modeloId] || !grupoHangar) return false;
         const mismoModelo = previsualizacionHangar && previsualizacionHangar.modeloId === modeloId;
-        previsualizacionHangar = { modeloId, personalizacion: normalizarPersonalizacion(personalizacion), color: Number.isInteger(colorSkinHex) ? colorSkinHex & 0xffffff : 0x00dcff };
+        previsualizacionHangar = { modeloId, personalizacion: normalizarPersonalizacion(personalizacion), color: Number.isInteger(colorSkinHex) ? colorSkinHex & 0xffffff : COLOR_PINTURA_DEFECTO };
         // Comparar pinturas desde el mismo ángulo y distancia de inspección.
         if (!mismoModelo) reiniciarVistaHangar();
         return mostrarAvionHangar(modeloId, previsualizacionHangar.color, previsualizacionHangar.personalizacion);
@@ -2059,7 +1806,7 @@ window.Motor3D = (function () {
         modoEscena = 'HANGAR';
         actualizarPresentacionCombate();
         if (medidorRendimiento) medidorRendimiento.interrumpir();
-        if (audioFirmas) audioFirmas.detener();
+        detenerAudioEfectos();
         proyectiles.forEach(p => retirarTemporal(p.mesh)); proyectiles = [];
         estadoJuego.enCurso = false;
         limpiarBarrasSaludEnemigosDOM();
@@ -2071,29 +1818,31 @@ window.Motor3D = (function () {
         actualizarOverlayDanoDOM(0, 1);
         escalaTiempo = 1.0;
         tiempoCamaraSlowMo = 0;
-        if (camera && camera.fov !== 50) {
-            camera.fov = 50;
+        if (camera && camera.fov !== 39) {
+            camera.fov = 39;
             camera.updateProjectionMatrix();
         }
         if (grupoHangar) grupoHangar.visible = true;
         if (grupoMundoCombate) grupoMundoCombate.visible = false;
-        scene.background = new THREE.Color(0x040915);
-        scene.fog = new THREE.FogExp2(0x040915, 0.020);
-        renderer.toneMappingExposure = 0.96;
+        scene.background = new THREE.Color(0x0d141d);
+        scene.fog = new THREE.FogExp2(0x101925, 0.009);
+        renderer.toneMappingExposure = 0.85;
         if (luzAmbiente) {
-            luzAmbiente.color.setHex(0xd8ecff);
-            luzAmbiente.groundColor.setHex(0x0a1424);
-            luzAmbiente.intensity = 0.82;
+            luzAmbiente.color.setHex(0xc1d0dc);
+            luzAmbiente.groundColor.setHex(0x242527);
+            luzAmbiente.intensity = 0.34;
         }
         if (luzSol) {
-            luzSol.color.setHex(0xfff6e8);
-            luzSol.intensity = 1.35;
-            luzSol.position.set(18, 36, 22);
+            luzSol.color.setHex(0xf4e7d3);
+            luzSol.intensity = 1.2;
+            luzSol.position.set(-8, 10, 8);
             luzSol.target.position.set(0, 0, 0);
             configurarSombrasAeronaves(true);
         }
         if (luzRellenoAeronaves) {
-            luzRellenoAeronaves.intensity = 0.60;
+            luzRellenoAeronaves.intensity = 0.42;
+            luzRellenoAeronaves.color.setHex(0xb3c9db);
+            luzRellenoAeronaves.position.set(10, 6, -8);
         }
     }
 
@@ -2496,9 +2245,9 @@ window.Motor3D = (function () {
         const kbdPoder = document.querySelector('#hud-caja-superpoder kbd');
         if (kbdPoder) kbdPoder.textContent = 'R';
         const elMision = document.getElementById('hud-badge-mision');
-        if (elMision) elMision.textContent = config.practicaAvion && window.FormacionCondor?.nombre(config.entrenamiento?.objetivos) ? window.FormacionCondor.nombre(config.entrenamiento.objetivos) : config.modalidad === 'Multijugador_Deathmatch' ? 'Deathmatch 3D' : '2 vs 2 · Mundo 3D';
+        if (elMision) elMision.textContent = config.modalidad==='CampanaIntercepcion'?'Intercepción · Titicaca':config.practicaAvion && window.FormacionCondor?.nombre(config.entrenamiento?.objetivos) ? window.FormacionCondor.nombre(config.entrenamiento.objetivos) : config.modalidad === 'Multijugador_Deathmatch' ? 'Deathmatch 3D' : '2 vs 2 · Mundo 3D';
         const elReserva = document.getElementById('hud-txt-vidas-extra');
-        if (elReserva) elReserva.textContent = 'Reapareces a los 3 s';
+        if (elReserva) elReserva.textContent = config.modalidad==='CampanaIntercepcion'?'Una salida · sin reaparición':'Reapareces a los 3 s';
         const poder = config.poder || (window.InterfazJuego && window.InterfazJuego.obtenerPoderEquipado()) || 'PODER_EMP';
         window.Arena3D.iniciar(Object.assign({}, config, { poder }), serviciosArena());
     }
@@ -2666,7 +2415,7 @@ window.Motor3D = (function () {
             opcionesPartida = config;
         }
         if (config.prologo) { config = Object.assign({}, config, { modalidad: 'TutorialInteractivo', nivel: 2, modeloId: 'NAVE_CONDOR_X' }); opcionesPartida = config; }
-        if (config.modalidad === 'ControlDelCielo' || config.modalidad === 'Multijugador_Deathmatch' || config.modalidad === 'Multijugador_2v2_Arena') {
+        if (config.modalidad === 'CampanaIntercepcion' || config.modalidad === 'ControlDelCielo' || config.modalidad === 'Multijugador_Deathmatch' || config.modalidad === 'Multijugador_2v2_Arena') {
             iniciarArena(config);
             return;
         }
@@ -2787,7 +2536,7 @@ window.Motor3D = (function () {
             estadoJuego.vidasReserva = 0; // igualdad: nadie tiene una vida extra que el rival no ve
         }
         jugador.modeloId = config.modeloId || 'NAVE_CONDOR_X';
-        jugador.colorSkin = Number.isInteger(config.colorSkin) ? config.colorSkin & 0xffffff : 0x00dcff;
+        jugador.colorSkin = Number.isInteger(config.colorSkin) ? config.colorSkin & 0xffffff : COLOR_PINTURA_DEFECTO;
         jugador.personalizacion = normalizarPersonalizacion(config.personalizacion);
         jugador.perfil = PERFILES_VUELO[jugador.modeloId] || PERFILES_VUELO.NAVE_CONDOR_X;
         jugador.velocidadBase = (config.velocidad || 21) * jugador.perfil.factorVelocidad;
@@ -2840,7 +2589,7 @@ window.Motor3D = (function () {
     // Avión de otro piloto con su modelo y pintura; el anillo inferior indica el bando (verde aliado, rojo rival)
     function crearAeronaveDePiloto(naveId, colorHex, esRival, personalizacion) {
         const raiz = new THREE.Group();
-        const modelo = crearModeloAeronave3D(PERFILES_VUELO[naveId] ? naveId : 'NAVE_CONDOR_X', colorHex ?? 0x00dcff, false, false, false, personalizacion);
+        const modelo = crearModeloAeronave3D(PERFILES_VUELO[naveId] ? naveId : 'NAVE_CONDOR_X', colorHex ?? COLOR_PINTURA_DEFECTO, false, false, false, personalizacion);
         if (esRival) modelo.rotation.y = Math.PI;
         raiz.add(modelo);
         asegurarRecursosCompartidos3D();
@@ -4481,6 +4230,7 @@ window.Motor3D = (function () {
         if (modoEscena === 'HANGAR') {
             actualizarEscenaHangar(dtReal, elapsed);
         } else if (modoEscena === 'COMBATE') {
+            if (luzPuntoJugador) luzPuntoJugador.visible = true;
             leerMando();
             procesarBotonesMando();
             // Cámara lenta cinemática (derribo de jefe): recupera la velocidad normal suavemente
@@ -4533,26 +4283,30 @@ window.Motor3D = (function () {
         if (accesibilidadJuego.reducirMovimiento) elapsed = 0;
         // Vista de estudio 3/4 superior-frontal centrada entre los paneles de interfaz
         if (vistaHangar.manual) elapsed = 0;
-        const anguloShowcase = Math.sin(elapsed * 0.38) * 0.22 + 0.08;
+        const anguloShowcase = Math.sin(elapsed * 0.055) * 0.045 + 0.06;
         // El ala del bombardero y las colas altas caben al restablecer la vista.
         // El zoom desplaza toda la cámara, incluso cuando la órbita está quieta.
         const inspeccion = !!previsualizacionHangar;
-        const distanciaBase = inspeccion ? Math.max(9.0, radioEncuadreHangar * 2.35) : Math.max(10.75, radioEncuadreHangar * 2.7);
+        const distanciaBase = inspeccion ? Math.max(10.0, radioEncuadreHangar * 2.6) : Math.max(10.0, radioEncuadreHangar * 2.35);
         const distanciaVista = distanciaBase + vistaHangar.zoom;
+        const compacto = window.innerWidth < 650;
+        const fovHangar = inspeccion ? 43 : 39;
+        if(camera.fov !== fovHangar) { camera.fov = fovHangar; camera.updateProjectionMatrix(); }
         camera.position.set(
             Math.sin(anguloShowcase) * distanciaVista + 0.15,
-            .5 + distanciaVista * (inspeccion ? .68 : 2.90 / 10.75) + Math.sin(elapsed * 0.70) * 0.10,
+            .4 + distanciaVista * Math.max(.08, Math.min(1.25,(inspeccion ? .52 : .12)+vistaHangar.pitch)),
             Math.cos(anguloShowcase) * distanciaVista
         );
-        camera.lookAt(0.05, 0.5, 0.0);
+        camera.lookAt(inspeccion || compacto ? .05 : -2.6, -.5, 0.0);
 
         if (naveHangarMesh) {
-            naveHangarMesh.position.y = 0.38 + Math.sin(elapsed * 2.0) * 0.10;
-            naveHangarMesh.rotation.y = Math.PI * 0.78 + vistaHangar.yaw + Math.sin(elapsed * 0.45) * 0.14;
-            naveHangarMesh.rotation.z = Math.sin(elapsed * 1.2) * 0.08;
-            naveHangarMesh.rotation.x = vistaHangar.pitch + Math.cos(elapsed * 1.0) * 0.04;
+            naveHangarMesh.position.y = naveHangarMesh.userData.alturaEstacionada;
+            naveHangarMesh.rotation.y = Math.PI * .74 + vistaHangar.yaw;
+            naveHangarMesh.rotation.z = 0;
+            naveHangarMesh.rotation.x = 0;
         }
         if(vistaArticulo)vistaArticulo.actualizar(dt,accesibilidadJuego);
+        if (luzPuntoJugador) luzPuntoJugador.visible = false;
         if (anilloHangar1) anilloHangar1.rotation.z = elapsed * 0.5;
         if (anilloHangar2) anilloHangar2.rotation.z = -elapsed * 0.8;
     }
@@ -6099,8 +5853,9 @@ window.Motor3D = (function () {
         // Pausa automática al perder el foco (Alt+Tab, minimizar): estándar de juegos comerciales
         const pausarPorFoco = () => {
             audioFueraDeFoco = true;
+            sonidoCondor?.pausar();
             if (medidorRendimiento) medidorRendimiento.interrumpir();
-            if (audioFirmas) audioFirmas.detener();
+            detenerAudioEfectos();
             actualizarMotorAudio(false, 0, false);
             if (window.EntradaJuego) window.EntradaJuego.limpiar(); else Object.keys(teclas).forEach(k => { teclas[k] = false; });
             ratonDisparando = false;
@@ -6112,7 +5867,7 @@ window.Motor3D = (function () {
             }
         };
         window.addEventListener('blur', pausarPorFoco);
-        window.addEventListener('focus', () => { audioFueraDeFoco = false; });
+        window.addEventListener('focus', () => { audioFueraDeFoco = false; sonidoCondor?.continuar(); sonidoCondor?.configurar(volumenEfectos,audioSilenciado); });
         document.addEventListener('visibilitychange', () => { if (document.hidden) pausarPorFoco(); });
 
         window.addEventListener('mousemove', e => {
@@ -6200,7 +5955,7 @@ window.Motor3D = (function () {
             return;
         }
         estadoJuego.pausado = !estadoJuego.pausado;
-        if (estadoJuego.pausado && audioFirmas) audioFirmas.detener();
+        if (estadoJuego.pausado) detenerAudioEfectos();
         if (window.InterfazJuego && window.InterfazJuego.mostrarOverlayPausa) {
             window.InterfazJuego.mostrarOverlayPausa(estadoJuego.pausado, estadoJuego.checkpointJefe);
         }
@@ -6488,7 +6243,8 @@ window.Motor3D = (function () {
                 }
             }
             actualizarPresentacionCombate();
-            if (audioSilenciado || volumenEfectos <= .01) { actualizarMotorAudio(false, 0, false); if (audioFirmas) audioFirmas.detener(); }
+            sonidoCondor?.configurar(volumenEfectos, audioSilenciado || audioFueraDeFoco);
+            if (audioSilenciado || volumenEfectos <= .01) detenerAudioEfectos();
         },
         ejecutarManiobraEvasiva: () => (modoEscena === 'ARENA' ? window.Arena3D.tonel() : ejecutarManiobraEvasiva()),
         modoEscena: () => modoEscena,

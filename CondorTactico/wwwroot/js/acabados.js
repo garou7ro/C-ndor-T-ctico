@@ -7,17 +7,22 @@
 })(typeof window !== 'undefined' ? window : globalThis, function () {
     'use strict';
     const catalogo = Object.freeze([
-        { id:'SKIN_GLACIAR',nombre:'Glaciar polar',categoria:'Apariencia',precio:180,color:0x94fcff,desc:'Azul hielo para una célula de alta visibilidad.' },
-        { id:'SKIN_COBRE',nombre:'Cobre solar',categoria:'Apariencia',precio:240,color:0xc56c39,desc:'Pintura de cobre cálido con acabado metálico.' },
-        { id:'SKIN_OCASO',nombre:'Ocaso andino',categoria:'Apariencia',precio:260,color:0xff764e,desc:'Naranja coral que conserva el panelado del avión.' },
-        { id:'SKIN_AMATISTA',nombre:'Amatista',categoria:'Apariencia',precio:360,color:0x9568f5,desc:'Violeta claro para alas y estelas.' },
-        { id:'SKIN_LAGUNA',nombre:'Laguna turquesa',categoria:'Apariencia',precio:300,color:0x23bbaa,desc:'Turquesa profundo de escuadrón.' },
-        { id:'SKIN_OBSIDIANA',nombre:'Titanio nocturno',categoria:'Apariencia',precio:320,color:0x576579,desc:'Azul grafito con reflejos fríos.' },
-        { id:'ESQUEMA_LISO',nombre:'Pintura limpia',categoria:'Esquema',precio:0,simbolo:'●',desc:'Conserva el diseño de fábrica y el color elegido.' },
-        { id:'ESQUEMA_VECTOR',nombre:'Vector',categoria:'Esquema',precio:220,simbolo:'❯',desc:'Franjas diagonales y bordes claros sobre la pintura.' },
-        { id:'ESQUEMA_CAMUFLAJE',nombre:'Quebrada',categoria:'Esquema',precio:280,simbolo:'▰',desc:'Camuflaje angular en tres tonos del color equipado.' },
-        { id:'ESQUEMA_CIRCUITO',nombre:'Circuito',categoria:'Esquema',precio:360,simbolo:'⌁',desc:'Trazos técnicos con nodos y canales oscuros.' },
-        { id:'ESQUEMA_AURORA',nombre:'Aurora',categoria:'Esquema',precio:420,simbolo:'≈',desc:'Bandas curvas de contraste suave, sin destellos.' },
+        { id:'SKIN_ESTANDAR',nombre:'Titanio satinado',categoria:'Apariencia',precio:0,color:0x87939d,acabado:'Satinado',rugosidad:.64,metalizado:.18,desc:'Gris titanio de escuadrón. Reflejos suaves y paneles de grafito.' },
+        { id:'SKIN_ORO_IMPERIAL',nombre:'Bronce cepillado',categoria:'Apariencia',precio:500,color:0x9f9177,acabado:'Metal satinado',rugosidad:.56,metalizado:.34,desc:'Bronce desaturado con brillo contenido y acabado de metal cepillado.' },
+        { id:'SKIN_CARMESI',nombre:'Acero azul',categoria:'Apariencia',precio:350,color:0x52697a,acabado:'Satinado',rugosidad:.66,metalizado:.16,desc:'Azul acero profundo con matiz frío y superficies satinadas.' },
+        { id:'SKIN_ARTICO_ANDINO',nombre:'Porcelana ártica',categoria:'Apariencia',precio:300,color:0xc5c8c1,acabado:'Cerámico',rugosidad:.72,metalizado:.06,desc:'Blanco mineral ligeramente cálido, con recubrimiento cerámico mate.' },
+        { id:'SKIN_FURTIVO_NOCTURNO',nombre:'Grafito furtivo',categoria:'Apariencia',precio:400,color:0x303840,acabado:'Mate',rugosidad:.79,metalizado:.08,desc:'Grafito oscuro de baja reflectancia; conserva la lectura de bordes y paneles.' },
+        { id:'SKIN_GLACIAR',nombre:'Plata polar',categoria:'Apariencia',precio:180,color:0xa5b0b7,acabado:'Metal satinado',rugosidad:.58,metalizado:.30,desc:'Plata fría satinada con reflejos amplios y sin acabado de espejo.' },
+        { id:'SKIN_COBRE',nombre:'Cobre envejecido',categoria:'Apariencia',precio:240,color:0x88705c,acabado:'Metal satinado',rugosidad:.61,metalizado:.32,desc:'Cobre oscuro y desaturado con carácter industrial.' },
+        { id:'SKIN_OCASO',nombre:'Arena mineral',categoria:'Apariencia',precio:260,color:0xa39983,acabado:'Mate',rugosidad:.75,metalizado:.09,desc:'Arena grisácea para una librea de reconocimiento discreta.' },
+        { id:'SKIN_AMATISTA',nombre:'Pizarra ahumada',categoria:'Apariencia',precio:360,color:0x676979,acabado:'Satinado',rugosidad:.69,metalizado:.15,desc:'Pizarra gris con un matiz violáceo suave y contraste moderado.' },
+        { id:'SKIN_LAGUNA',nombre:'Oliva mineral',categoria:'Apariencia',precio:300,color:0x657166,acabado:'Mate',rugosidad:.76,metalizado:.09,desc:'Oliva frío de baja saturación, inspirado en acabados de servicio.' },
+        { id:'SKIN_OBSIDIANA',nombre:'Azul medianoche',categoria:'Apariencia',precio:320,color:0x2f4655,acabado:'Mate',rugosidad:.74,metalizado:.12,desc:'Azul naval oscuro, sobrio y de reflejo reducido.' },
+        { id:'ESQUEMA_LISO',nombre:'Monocromo',categoria:'Esquema',precio:0,simbolo:'●',desc:'Una superficie uniforme que conserva el detalle del fuselaje.' },
+        { id:'ESQUEMA_VECTOR',nombre:'Línea de escuadrón',categoria:'Esquema',precio:220,simbolo:'❯',desc:'Bandas diagonales discretas en dos tonos de la pintura.' },
+        { id:'ESQUEMA_CAMUFLAJE',nombre:'Bicolor táctico',categoria:'Esquema',precio:280,simbolo:'▰',desc:'Camuflaje angular de contraste contenido y tonos minerales.' },
+        { id:'ESQUEMA_CIRCUITO',nombre:'Panelado técnico',categoria:'Esquema',precio:360,simbolo:'⌁',desc:'Juntas y registros de mantenimiento finos sobre la librea.' },
+        { id:'ESQUEMA_AURORA',nombre:'Flujo aerodinámico',categoria:'Esquema',precio:420,simbolo:'≈',desc:'Dos tonos satinados unidos por bandas curvas de bajo contraste.' },
         { id:'STICKER_NINGUNO',nombre:'Sin sticker',categoria:'Sticker',precio:0,simbolo:'—',desc:'Deja las alas libres de emblemas.' },
         { id:'STICKER_CONDOR',nombre:'Ala del Cóndor',categoria:'Sticker',precio:180,simbolo:'◇',desc:'Emblema de alas extendidas dibujado para la flota.' },
         { id:'STICKER_RAYO',nombre:'Rayo',categoria:'Sticker',precio:160,simbolo:'ϟ',desc:'Un trazo afilado para ambos planos alares.' },
@@ -151,7 +156,7 @@
         float acabadoHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
         float acabadoRect(vec2 uv){return step(0.,uv.x)*step(uv.x,1.)*step(0.,uv.y)*step(uv.y,1.);}
         vec3 acabadoPatron(vec3 base,vec2 p){
-            vec3 oscuro=base*.27,claro=mix(base,vec3(.75),.34);
+            vec3 oscuro=base*.68,claro=mix(base,vec3(.55),.10);
             float a=0.;float b=0.;
             if(uAcabadoEsquema<.5)return base;
             if(uAcabadoEsquema<1.5){
@@ -167,7 +172,7 @@
                 vec2 q=vec2(abs(p.x)*1.8+p.y*.20,p.y*2.0),f=fract(q);
                 float canal=(1.-smoothstep(.035,.065,min(f.x,f.y)));
                 float nodo=1.-smoothstep(.075,.12,length(f-vec2(.12,.12)));
-                a=canal*.72;b=max(nodo,(1.-smoothstep(.012,.028,abs(f.x-.16)))*step(.12,f.y)*step(f.y,.72));
+                a=canal*.35;b=max(nodo,(1.-smoothstep(.012,.028,abs(f.x-.16)))*step(.12,f.y)*step(f.y,.72))*.30;
             }else{
                 float ola=sin(p.y*2.5+sin(abs(p.x)*2.8)*1.15+abs(p.x)*.65);
                 a=smoothstep(.40,.76,ola)*.62;b=(1.-smoothstep(-.86,-.72,ola))*.35;
@@ -259,5 +264,6 @@
         if(cache)for(const e of cache.values())referencias+=e.referencias;
         return {texturas:cache?cache.size:0,referencias,limiteCache:MAX_CACHE};
     }
-    return Object.freeze({catalogo,porDefecto,normalizar,limpiarTexto,aplicar,metricas});
+    const pinturasPorColor=new Map(catalogo.filter(a=>a.categoria==='Apariencia').map(a=>[a.color,a]));
+    return Object.freeze({catalogo,porDefecto,normalizar,limpiarTexto,aplicar,metricas,pinturaPorColor:color=>pinturasPorColor.get(color)||null});
 });

@@ -30,13 +30,15 @@ namespace CondorTactico
         Multijugador_Cooperativo = 5,
         // Mundo 3D abierto (vuelo libre en todas las direcciones)
         Multijugador_Deathmatch = 6,
-        Multijugador_2v2_Arena = 7
+        Multijugador_2v2_Arena = 7,
+        CampanaIntercepcion = 8
     }
 
     public static class InfoModalidad
     {
         public static int MaxJugadores(ModalidadPartida m) => m switch
         {
+            ModalidadPartida.CampanaIntercepcion => 1,
             ModalidadPartida.Multijugador_1v1 => 2,
             ModalidadPartida.Multijugador_Deathmatch => 8,
             _ => 4

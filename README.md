@@ -66,6 +66,8 @@ El inventario inicial incluye el Cóndor Áureo y Prisma NX, la pintura estánda
 
 ## Una partida, un objetivo y algo que dominar
 
+**Intercepción sobre el Titicaca** se abre en **Campaña → Preparar operación**. Incluye briefing, vuelo libre 3D, tres enlaces móviles con escoltas y regreso obligatorio a una zona segura. Dispone de siete minutos, pausa completa y una sola salida sin reaparición. Guarda sus mejores estrellas y puntos por separado de las diez misiones clásicas y otorga recompensas locales; no cambia el MMR. El [plan de evolución](docs/REFERENCIA_ACE_COMBAT_7.md) describe sus pruebas y lo que falta evaluar.
+
 - **Aprender jugando:** prólogo asistido de hasta dos minutos, comunicaciones de Torre Killa y Ala Inti y entrenamiento configurable con dianas estáticas, móviles o enemigos. Los aviones prestados no generan monedas ni progreso.
 - **Campaña con objetivos:** escolta de un transporte que recibe daño, intercepción de mensajeros antes de que escapen, asalto a baterías, rescate de balizas, supervivencia y caza de un as. Los jefes anuncian fases y alternan blindaje y puntos débiles.
 - **Expediciones:** tres misiones enlazadas con una elección entre etapas: reparar, mejorar o aceptar riesgo a cambio de más recompensa.
@@ -116,6 +118,10 @@ Las salas permiten pilotos IA para practicar cuando no hay otros humanos. En par
 Los escenarios se construyen en [escenarios.js](CondorTactico/wwwroot/js/escenarios.js). El relieve, la decoración, el clima y los colores de amenaza distinguen cada misión.
 
 ## Dirección visual
+
+El acceso principal **Despegar** prepara ahora el vuelo libre sobre el Titicaca. Las arenas terrestres usan relieve continuo con costa, agua con reflejo solar, sombras del terreno y cielo con nubes calculadas por raymarching; el HUD se organiza como instrumentación periférica. Se corrigió la salida sRGB del renderizado y de la composición. La [auditoría visual con REA](docs/AUDITORIA_VISUAL_REA.md) conserva el método de comparación, evidencias y límites del resultado.
+
+La [evaluación con Ace Combat 7 como referencia](docs/REFERENCIA_ACE_COMBAT_7.md) documenta la primera entrega de seguimiento persistente de objetivos, solución de interceptación y bancos de nubes atravesables para la arena, sus pruebas y las siguientes etapas. En mundo 3D, `T` cambia el blanco; el panel muestra distancia y cierre o separación.
 
 La **bahía Kuntur** abre el hangar hacia una cordillera en tres planos. Su plataforma de obsidiana, costillas de metal, friso escalonado y luces de cobre y verde mineral se construyen en [hangar.js](CondorTactico/wwwroot/js/hangar.js); no utilizan imágenes de catálogo.
 

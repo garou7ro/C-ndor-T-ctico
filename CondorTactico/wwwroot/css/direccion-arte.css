@@ -1,0 +1,181 @@
+/* Dirección de arte Kuntur: aviación militar, superficies mates y tipografía instrumental. */
+:root {
+    --fondo: #090d12; --superficie: rgba(14,20,27,.95); --superficie-2: #19222b; --superficie-3: #26323c;
+    --velo: rgba(5,9,14,.84); --borde: #b8c8d524; --borde-2: #b8c8d54d;
+    --texto: #edf0f0; --texto-2: #b3bdc6; --texto-3: #8f9ba7;
+    --acento: #b7d4e4; --acento-suave: #b7d4e418; --oro: #d5b778; --exito: #b2c8a0;
+    --radio: 2px; --radio-sm: 1px;
+    --fuente: 'Bahnschrift','Rajdhani','Segoe UI',sans-serif;
+    --fuente-display: 'Bahnschrift','Arial Narrow','Rajdhani',sans-serif;
+    --instrumental: 'Consolas','Courier New',monospace;
+}
+button, a, summary { touch-action: manipulation; }
+button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #e0c694; outline-offset: 4px; }
+.boton { border-radius: 1px; letter-spacing: .035em; box-shadow: none; transition: background 140ms, color 140ms, border-color 140ms; }
+.boton.primario { background: #d5b778; color: #131719; border: 1px solid #d5b778; box-shadow: none; }
+.boton.primario:hover:not(:disabled) { background: #ead1a0; border-color: #ead1a0; box-shadow: none; transform: none; }
+.boton:active:not(:disabled) { transform: translateY(1px); }
+.boton.secundario { background: #d2e3ef08; }
+.panel, .tarjeta, .campo, .insignia, .pestana, kbd { border-radius: 1px; }
+.barra { border-radius: 0; height: 3px; }.barra-relleno { border-radius: 0; }
+.etiqueta { font-family: var(--instrumental); letter-spacing: .13em; }
+
+/* La escena ocupa el encuadre; el velo reserva contraste para los instrumentos. */
+#capa-menu-principal {
+    padding: 3.2vh 4.4vw 2.4vh; background: none; display: flex; flex-direction: column; gap: 0;
+    isolation: isolate; overflow: hidden;
+}
+.menu-atmosfera { position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background: linear-gradient(90deg,#060b13fa 0%,#080e17e0 25%,#0a111977 42%,transparent 65%),linear-gradient(0deg,#060b13f5 0%,transparent 27%,transparent 76%,#060b1399 100%); }
+.menu-cabecera { flex: 0 0 auto; padding: 0 0 16px; border-bottom: 1px solid #d6e1e129; align-items: center; min-height: 58px; }
+.marca { gap: 12px; }.marca-insignia { width: 41px; height: 41px; color: #e2e8e9; }
+.marca-textos { gap: 5px; }.marca-nombre { font-family: var(--fuente); font-size: 14px; letter-spacing: .2em; font-weight: 600; }
+.marca-sub { font-family: var(--instrumental); font-size: 9px; color: #9baab7; letter-spacing: .04em; text-transform: uppercase; }
+.cabecera-acciones { gap: 24px; }
+.chip-piloto,.chip-monedas,.chip-mmr { background: none; border: 0; border-radius: 0; box-shadow: none; padding: 0; }
+.chip-piloto-avatar { width: 26px; height: 28px; background: none; color: #c4ccd2; border: 0; }
+.chip-piloto-datos { gap: 3px; }.chip-piloto-nombre { font-size: 12px; letter-spacing: .09em; }.chip-piloto-rango { font-size: 10px; color: #a6b2bd; }
+.chip-piloto .barra-mini { height: 1px; margin-top: 3px; }.chip-piloto .barra-relleno { background: #d5b778; }
+.chip-monedas { font-family: var(--instrumental); font-size: 13px; gap: 8px; color: #dac491; }
+.menu-cuerpo { position: relative; flex: 1; min-height: 0; display: block; padding: 0; }
+.menu-titulo-bloque { position: absolute; top: 3.5vh; left: 0; }
+.menu-pretitulo { font-family: var(--instrumental); font-size: clamp(9px,.72vw,12px); color: #afbdc8; letter-spacing: .12em; text-transform: uppercase; margin-bottom: 17px; }
+.menu-pretitulo span { color: #d5b778; margin: 0 7px; }
+.menu-titulo-bloque h1 { font-family: var(--fuente-display); font-size: clamp(48px,5.5vw,106px); line-height: .94; font-weight: 600; letter-spacing: -.035em; color: #f3f3ee; }
+.menu-titulo-bloque h1 span { display: block; font-weight: 300; letter-spacing: .015em; }
+.menu-lema { margin-top: 14px; font-size: clamp(9px,.78vw,13px); letter-spacing: .48em; color: #a3b2c0; }
+.menu-nav { position: absolute; top: 30vh; left: 0; width: clamp(294px,29vw,480px); gap: 0; max-height: none; overflow: visible; }
+.nav-lista { display: block; border: 0; border-radius: 0; background: none; overflow: visible; padding: 0; backdrop-filter: none; }
+.nav-principal,.nav-item { width: 100%; position: relative; display: flex; flex-direction: row; align-items: center; gap: 15px; min-height: clamp(40px,5.8vh,66px); padding: 0 15px; border: 0; border-radius: 0; background: none; box-shadow: none; text-align: left; color: #b3bfc9; transition: color 130ms, background 130ms; }
+.menu-nav .nav-principal,.menu-nav .nav-item { min-height: clamp(40px,5.8vh,66px); height: auto; }
+.nav-principal::before,.nav-principal::after,.nav-item::after { content: none; }
+.nav-principal-titulo,.nav-item-texto strong { font-family: var(--fuente); font-weight: 500; font-size: clamp(16px,1.5vw,26px); line-height: 1.12; letter-spacing: .04em; text-transform: uppercase; }
+.nav-numero { flex: 0 0 20px; font-family: var(--instrumental); font-size: 10px; opacity: .55; }
+.nav-flecha { margin-left: auto; font-size: 25px; line-height: 1; opacity: 0; }
+.nav-principal:hover,.nav-item:hover,.nav-item:focus-visible,.nav-principal:focus-visible { background: #e1e9ed12; color: white; box-shadow: none; transform: none; }
+.menu-nav [data-menu-item].seleccionada { background: linear-gradient(90deg,#c3d4e52e,#c3d4e50a); color: white; box-shadow: inset 3px 0 #d5b778; }
+.menu-nav .seleccionada .nav-numero { color: #e7c990; opacity: 1; }.menu-nav .seleccionada .nav-flecha { opacity: 1; color: #e2c38e; }
+.menu-contexto { min-height: 36px; margin: 15px 4px 0; max-width: 310px; font-size: clamp(11px,.87vw,14px); line-height: 1.6; color: #a6b4c1; }
+.objetivo-menu { padding: 0; margin: 10px 4px 0; background: none; border: 0; border-radius: 0; display: block; font-size: 10px; line-height: 1.6; color: #94a2ae; }
+.objetivo-menu strong { display: none; }.objetivo-menu small { display: none; }
+.hangar-localizador { position: absolute; top: 5vh; right: 0; display: flex; flex-direction: column; gap: 9px; font-family: var(--instrumental); color: #ccd5dc; font-size: 9px; letter-spacing: .07em; text-align: right; text-shadow: 0 2px 6px #000; }
+.hangar-localizador > span:first-child { font-size: 13px; letter-spacing: .18em; }.hangar-localizador b { font-weight: 400; font-size: 34px; margin-left: 9px; vertical-align: middle; }
+.hangar-localizador i { align-self: flex-end; width: 82px; height: 1px; background: #cdd6df66; }
+.panel-avion { position: absolute; right: 0; bottom: 15px; padding: 13px 0 0; width: clamp(235px,24vw,390px); gap: 8px; background: none; border: 0; border-top: 1px solid #c7d6df66; box-shadow: none; backdrop-filter: none; }
+.panel-avion::before { content: none; }.panel-avion-cabecera { border: 0; padding: 0; gap: 10px; }
+.panel-avion-cabecera .etiqueta { color: #c4d1d9; font-size: 9px; letter-spacing: .08em; display: flex; align-items: center; gap: 7px; }
+.estado-aeronave { display: inline-block; width: 4px; height: 4px; background: #bad3ad; }.codigo-serie { color: #9baab4; font-size: 9px; }
+.panel-avion-nombre { font-family: var(--fuente); font-size: clamp(23px,2.25vw,37px); line-height: 1; letter-spacing: -.01em; text-transform: uppercase; font-weight: 400; }
+.panel-avion-detalle { color: #b0bdc7; font-size: 11px; margin: 0; }
+.detalle-rendimiento { position: relative; border: 0; padding: 0; margin: 0; font-size: 10px; }
+.detalle-rendimiento summary { color: #c1cbd1; min-height: 24px; display: flex; align-items: center; cursor: pointer; }
+.detalle-rendimiento summary::before { content: '+ '; margin-right: 6px; }.detalle-rendimiento[open] summary::before { content: '− '; }
+.detalle-rendimiento[open] .lista-stats { position: absolute; right: 0; bottom: 30px; width: 270px; background: #0b131df5; border: 1px solid #c7d6df44; padding: 20px; box-shadow: 0 12px 45px #0009; z-index: 5; }
+.flota-personalizar { justify-content: space-between; min-height: 24px; padding: 0; color: #dfc48e !important; font-size: 10px; text-transform: uppercase; letter-spacing: .1em; border: 0 !important; background: none !important; }
+.menu-operacion { position: absolute; bottom: 9px; left: 0; display: flex; flex-direction: column; gap: 5px; padding-left: 12px; border-left: 1px solid #d3b781; }
+.menu-operacion-id { font-family: var(--instrumental); color: #d9bc80; font-size: 9px; letter-spacing: .13em; }
+.menu-operacion #menu-siguiente-mision { font-size: 13px; color: #d6dfe4; }
+.menu-operacion > span:last-child { font-family: var(--instrumental); color: #94a5b2; font-size: 8px; letter-spacing: .09em; }.menu-operacion i { color: #d5b778; padding: 0 8px; }
+.menu-pie { display: flex; flex: 0 0 auto; min-height: 42px; padding: 12px 0 0; border-top: 1px solid #d6e1e129; font-size: 10px; }
+.menu-secundario { gap: 18px; }.menu-secundario .boton { min-height: 24px; padding: 0; font-size: 10px; }.menu-mas summary { font-size: 10px; }
+.menu-controles { display: flex; gap: 23px; color: #aebdc8; }.menu-controles > span { display: flex; align-items: center; gap: 5px; }
+kbd { border: 1px solid #b4c4d54a; background: #c1d2e00a; font-family: var(--instrumental); font-size: 9px; font-weight: 400; padding: 2px 4px; }
+.estado-guardado { color: #96a7b5; font-size: 9px; }.punto-estado { width: 3px; height: 3px; background: #bdcca8; box-shadow: none; }
+.menu-mas-panel { background: #101922f5; border-radius: 0; border-color: #b8c8d54d; }
+
+/* Las secciones comparten cabecera, línea de navegación y pie del centro de operaciones. */
+#contenedor-modal { padding: 4vh 4.4vw; background: #080e17ed; backdrop-filter: blur(10px); }
+.ventana-modal { width: 100%; height: 100%; max-height: none; min-height: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; animation: desvanecer 180ms ease-out both; }
+.modal-cabecera { padding: 0 0 20px; border-bottom: 1px solid #b7c9d549; background: none; min-height: 55px; }
+.modal-titulo { font-family: var(--fuente); font-size: clamp(21px,2vw,34px); font-weight: 400; text-transform: uppercase; letter-spacing: .07em; }
+.modal-titulo .ico-svg { width: 20px; height: 20px; color: #bdcdd9; margin-right: 8px; }
+.modal-cabecera .boton-icono { width: auto; min-width: 44px; height: 34px; border: 0; background: none; border-radius: 0; }
+.pestanas { padding: 13px 0; gap: 20px; border-bottom: 1px solid #b7c9d529; min-height: 52px; }
+.pestana { background: none; padding: 0 8px; font-weight: 500; border: 0; border-bottom: 2px solid transparent; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; }
+.pestana.activa { color: #e5cb9c; background: none; border-bottom-color: #d5b778; }
+.modal-cuerpo { padding: 24px 0; }.tarjeta { background: #d4e4ed05; box-shadow: none; border-color: #b9cbd52c; }
+.tarjeta:hover { transform: none; border-color: #b9cbd578; box-shadow: none; }
+.tarjeta h3 { font-family: var(--fuente); font-weight: 500; }.tarjeta-pie { border-color: #b9cbd52c; }
+.insignia { font-family: var(--instrumental); font-size: .68rem; letter-spacing: .04em; }
+.campo { background: #040a10b0; border-color: #b7c9d54d; }.campo:focus { border-color: #d5b778; box-shadow: none; }
+.galeria-cabecera h2 { font-weight: 400; text-transform: uppercase; letter-spacing: .02em; }
+#galeria-flota { background: linear-gradient(90deg,#06101ad9,transparent 42%),linear-gradient(0deg,#050d17fa,transparent 35%,transparent 76%,#050d17e8); }
+.galeria-personalizar { background: #0b151ef0; border-radius: 0; border-color: #b7c9d52f; }
+.galeria-personalizar { width: clamp(245px,25vw,370px); }
+.selector-pinturas { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; scrollbar-width: thin; scrollbar-color: #aebfcd66 transparent; }
+.pintura-opcion { position: relative; display: grid; grid-template-columns: 28px minmax(0,1fr); grid-template-rows: auto auto; gap: 5px 8px; align-items: center; padding: 9px 7px; min-height: 67px; border: 1px solid #aebfcd20; border-radius: 0; text-align: left; background: #d3e3ed03; }
+.pintura-opcion:hover { background: #c4d6e00d; border-color: #b5c8d357; }
+.pintura-opcion.seleccionada { background: #d4bb8710; border-color: #c8b186; box-shadow: inset 2px 0 #c8b186; }
+.pintura-muestra { grid-row: 1/3; width: 28px; height: 32px; border-radius: 1px; background: linear-gradient(125deg,#ffffff36,transparent 40%,#00000026),var(--pintura); border: 1px solid #d0dbe528; box-shadow: none; }
+.pintura-opcion-datos { display: flex; flex-direction: column; min-width: 0; gap: 4px; }
+.pintura-opcion-nombre { font-size: 10px; line-height: 1.25; text-align: left; overflow-wrap: normal; color: #c7d2da; }
+.pintura-opcion.seleccionada .pintura-opcion-nombre { color: #f0eee8; }
+.pintura-acabado { color: #93a6b5; font-size: 8px; text-transform: uppercase; letter-spacing: .04em; }
+.pintura-opcion small { grid-column: 2; color: #b6a381; font-family: var(--instrumental); font-size: 8px; }
+.taller-panel .selector-pinturas { max-height: min(30vh,345px); }
+@media(max-height:650px){.pintura-opcion{min-height:57px;padding:6px;gap:3px 6px;}.taller-panel .selector-pinturas{max-height:22vh;}.pintura-opcion-nombre{font-size:9px;}}
+.galeria-selector > span { background: #0b151ec0; border: 0; border-bottom: 1px solid #b7c9d54a; font-family: var(--instrumental); }
+
+/* Briefing: mapa de la ruta jugable, órdenes y carga actual. */
+#contenedor-modal[data-vista="briefing"] { background: radial-gradient(ellipse at 30% 50%,#183242d9,#060e17fa 70%); }
+[data-vista="briefing"] .modal-cuerpo { overflow: auto; padding-bottom: 0; }
+.briefing-vuelo { display: grid; grid-template-columns: minmax(0,1.65fr) minmax(310px,1fr); grid-template-rows: minmax(0,1fr) auto; gap: 28px; min-height: 0; height: 100%; max-width: none; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+.briefing-vuelo ol { padding-left: 0; }
+.briefing-cartografia { position: relative; display: flex; flex-direction: column; min-height: 360px; overflow: hidden; background: radial-gradient(ellipse at 50% 50%,#28526332,transparent 70%); border: 1px solid #b5cad522; }
+.briefing-mapa-cabecera { display: flex; justify-content: space-between; padding: 17px 20px; font-family: var(--instrumental); font-size: 9px; letter-spacing: .07em; color: #afc4d0; z-index: 1; }
+.briefing-mapa { flex: 1; width: 100%; min-height: 270px; max-height: 59vh; }
+.mapa-topografia { fill: #b5c9d208; stroke: #8cabb42b; stroke-width: 1; }.mapa-relieve { fill: none; stroke: #9bb9c321; stroke-width: 1; }
+.mapa-ruta { fill: none; stroke: #b7d4e4; stroke-width: 1.6; stroke-dasharray: 6 8; }.mapa-sector { fill: #d6b57009; stroke: #d6b5707a; stroke-width: 1; stroke-dasharray: 3 5; }
+.mapa-punto { fill: #102330; stroke: #ddbf88; stroke-width: 1.5; }.mapa-etiqueta { font: 13px var(--instrumental); fill: #d9e5eb; letter-spacing: .04em; }.mapa-subetiqueta { font: 10px var(--instrumental); fill: #b0c5d0; }
+.briefing-mapa-pie { display: flex; justify-content: space-between; gap: 15px; padding: 12px 20px; border-top: 1px solid #b5cad522; color: #a9beca; font-family: var(--instrumental); font-size: 9px; }
+.briefing-ordenes { display: flex; flex-direction: column; padding: 7px 10px 7px 0; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #c2d3df55 transparent; }
+.briefing-ordenes:focus-visible { outline: 1px solid #d5b778; outline-offset: -1px; }
+.briefing-indice { color: #d5b778; font: 10px var(--instrumental); letter-spacing: .15em; margin-bottom: 15px; }
+.briefing-ordenes h3 { font-size: clamp(27px,3vw,48px); font-weight: 400; line-height: 1.05; text-transform: uppercase; letter-spacing: -.025em; margin: 0 0 15px; }
+.briefing-resumen { color: #b9c8d1; font-size: 13px; line-height: 1.7; max-width: 420px; }
+.briefing-datos { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 20px 0; margin-top: 10px; border-bottom: 1px solid #b7c9d529; }
+.briefing-datos div { display: flex; flex-direction: column; gap: 7px; }.briefing-datos dt { color: #9caebd; font: 9px var(--instrumental); letter-spacing: .1em; text-transform: uppercase; }.briefing-datos dd { font-size: 20px; font-weight: 400; }
+.briefing-secuencia { list-style: none; display: grid; gap: 16px; padding: 20px 0; counter-reset: orden; }
+.briefing-secuencia li { display: flex; gap: 13px; color: #b6c6d0; font-size: 12px; line-height: 1.55; }.briefing-secuencia li::before { counter-increment: orden; content: '0' counter(orden); color: #dbc191; font: 11px var(--instrumental); margin-top: 2px; }
+.briefing-secuencia strong { display: block; color: #ecf1f2; font-weight: 500; margin-bottom: 3px; text-transform: uppercase; letter-spacing: .06em; }
+.briefing-carga { display: flex; justify-content: space-between; align-items: center; gap: 20px; border-top: 1px solid #b7c9d529; padding: 14px 20px; flex-shrink: 0; margin-top: auto; background: #070f182b; }
+.briefing-carga > div { display: flex; flex-direction: column; gap: 6px; }.briefing-carga > small { max-width: 40%; text-align: right; }
+.briefing-carga span { color: #9caebd; font: 9px var(--instrumental); letter-spacing: .1em; }.briefing-carga strong { font-size: 17px; font-weight: 400; text-transform: uppercase; }.briefing-carga small { color: #9fb1bf; font-size: 10px; line-height: 1.5; }
+.briefing-pie { grid-column: 1/-1; display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #b7c9d54d; padding-top: 17px; gap: 24px; }
+.briefing-controles { font-size: 10px; color: #a9bdca; line-height: 1.9; max-width: 60%; }.briefing-controles strong { font-weight: 400; color: #d5c094; }.briefing-controles kbd { margin: 0 3px; }
+.briefing-acciones { display: flex; gap: 12px; }.briefing-acciones .boton { min-width: 120px; min-height: 44px; font-size: 12px; text-transform: uppercase; }.briefing-acciones .primario { min-width: 180px; justify-content: space-between; padding: 0 18px; }
+
+/* Carga, pausa y resultados pertenecen a la misma presentación. */
+#pantalla-carga { background: radial-gradient(ellipse at 50% 42%,#1a2a37,#080d14 68%); }
+.carga-logo { display: none; }.carga-anillo { border-radius: 0; border: 1px solid #aebfcb38; transform: rotate(45deg); width: 72px; height: 72px; inset: auto; animation: none; }
+.carga-anillo::after { inset: 10px; border: 1px solid #d5b778; border-radius: 0; animation: none; }
+.carga-emblema { width: 90px; margin-bottom: 30px; }.carga-titulo { color: #ecf0ed; background: none; letter-spacing: .12em; font-weight: 500; }.carga-subtitulo { color: #a9bdca; font: 10px var(--instrumental); letter-spacing: .3em; text-transform: uppercase; }
+.barra-carga { height: 2px; background: #b7c9d529; }.barra-carga .barra-relleno { background: #d5b778; box-shadow: none; }.carga-porcentaje { font-family: var(--instrumental); color: #d5b778; }
+.resultado-ventana,.pausa-ventana { border-radius: 0; border-color: #bdcfda44; background: #0b1520f5; box-shadow: none; }
+#overlay-resultado { background: linear-gradient(90deg,#030a14f2,#07111db3 55%,#07111d66); backdrop-filter: blur(4px); padding: 5vh 6vw; }
+.overlay-panel { border-radius: 0; background: #101c28f2; border: 1px solid #b6c8d53b; box-shadow: 0 20px 90px #0005; gap: 22px; padding: 28px; animation: desvanecer 160ms ease-out both; }
+.overlay-cabecera { align-items: flex-start; text-align: left; gap: 12px; padding-bottom: 18px; border-bottom: 1px solid #b6c8d535; }
+.overlay-cabecera > .etiqueta { font-size: 10px; color: #d5bd91; }
+.overlay-titulo { font-size: clamp(30px,3.3vw,58px); font-weight: 400; letter-spacing: -.02em; text-transform: uppercase; }
+.overlay-acciones { gap: 8px; }.overlay-acciones .boton { min-height: 42px; }
+.overlay-pista { text-align: left; font-size: 11px; }
+.recompensas { justify-content: flex-start; gap: 18px; }.recompensa { border: 0; border-radius: 0; background: none; padding: 0; font-family: var(--instrumental); font-size: 13px; }.recompensa.xp { border: 0; background: none; }
+.datos-grandes { border-top: 1px solid #b6c8d535; border-bottom: 1px solid #b6c8d535; padding: 15px 0; }.dato-grande { background: none; border-radius: 0; }
+#overlay-resultado[data-vista="pausa"] { place-items: center start; }
+[data-vista="pausa"] .overlay-panel { width: min(430px,100%); background: transparent; border: 0; border-left: 1px solid #bdcdda66; padding: 0 0 0 30px; box-shadow: none; }
+[data-vista="pausa"] .overlay-titulo { font-size: clamp(44px,5vw,76px); }
+[data-vista="pausa"] .overlay-acciones .boton { justify-content: flex-start; min-height: 48px; border: 0; background: none; color: #bac7d0; padding: 0 14px; }
+[data-vista="pausa"] .overlay-acciones .primario { background: #b4cddd24; box-shadow: inset 2px 0 #d5b778; color: white; }
+[data-vista="pausa"] .overlay-acciones .boton:hover { background: #b4cddd18; color: white; }
+#toast-notificacion { border-radius: 0; border-color: #b6c8d54a; background: #0d1823f5; box-shadow: none; font-size: 12px; }
+.alto-contraste .menu-atmosfera { background: linear-gradient(90deg,#000 10%,#000e 42%,transparent 80%); }.alto-contraste .menu-contexto,.alto-contraste .menu-pretitulo,.alto-contraste .objetivo-menu { color: #fff; }
+@media (min-width:1800px) { .menu-contexto { max-width: 390px; }.menu-operacion #menu-siguiente-mision { font-size: 16px; }.panel-avion-detalle { font-size: 13px; } }
+@media (max-height:760px) { .menu-titulo-bloque h1 { font-size: clamp(46px,8.8vh,76px); }.menu-nav { top: 30vh; }.nav-principal,.nav-item { min-height: 5.8vh; }.menu-contexto { margin-top: 12px; }.objetivo-menu { margin-top: 3px; }.briefing-secuencia { gap: 11px; padding: 13px 0; }.briefing-datos { padding: 13px 0; }.briefing-ordenes h3 { font-size: 31px; }.briefing-resumen { font-size: 12px; }.briefing-carga { padding-top: 10px; } }
+@media (max-height:650px) { #capa-menu-principal { padding-top: 2vh; }.menu-cabecera { min-height: 48px; padding-bottom: 10px; }.menu-titulo-bloque { top: 3vh; }.menu-titulo-bloque h1 { font-size: 8.3vh; }.menu-pretitulo { margin-bottom: 12px; }.menu-lema { margin-top: 10px; }.menu-nav { top: 29vh; }.nav-principal,.nav-item { min-height: 6.3vh; }.menu-contexto { margin-top: 8px; min-height: 26px; font-size: 10px; }.objetivo-menu { display: none; }.menu-operacion { bottom: 5px; }.panel-avion { bottom: 32px; gap: 8px; }.menu-pie { min-height: 35px; padding-top: 8px; }.briefing-ordenes h3 { font-size: 26px; }.briefing-resumen { font-size: 11px; }.briefing-secuencia li { font-size: 11px; }.briefing-cartografia { min-height: 290px; }.briefing-datos dd { font-size: 17px; } }
+@media (max-width:900px) { .menu-controles { display: none; }.cabecera-acciones { gap: 13px; }.marca-sub { font-size: 8px; }.menu-nav { width: 290px; }.panel-avion { width: 210px; }.hangar-localizador { font-size: 8px; }.briefing-vuelo { gap: 20px; grid-template-columns: minmax(0,1.1fr) minmax(265px,1fr); }.briefing-mapa-cabecera { padding: 12px; font-size: 8px; }.briefing-pie { gap: 12px; }.briefing-controles { max-width: 50%; }.briefing-acciones .boton { min-width: 90px; }.briefing-acciones .primario { min-width: 140px; } }
+@media (max-width:650px) { .marca-sub,.chip-piloto-avatar,.chip-mmr,.hangar-localizador,.estado-guardado { display: none; }.marca-insignia { width: 30px; }.marca-nombre { font-size: 11px; }.chip-piloto-nombre { font-size: 10px; }.chip-piloto-rango { font-size: 8px; }.chip-monedas { font-size: 11px; }.menu-nav { width: min(90%,340px); }.menu-titulo-bloque h1 { font-size: 58px; }.menu-atmosfera { background: linear-gradient(90deg,#070d15ee,#070d1588),linear-gradient(0deg,#070d15,transparent 75%); }.panel-avion { display: none; }.menu-operacion { bottom: 15px; }.menu-cabecera { min-height: 50px; }.briefing-vuelo { display: flex; flex-direction: column; }.briefing-ordenes { order: 0; }.briefing-cartografia { order: 1; min-height: 380px; flex-shrink: 0; }.briefing-mapa { max-height: none; }.briefing-pie { order: 2; flex-direction: column; align-items: stretch; }.briefing-controles { max-width: none; }.briefing-acciones { justify-content: space-between; }.briefing-acciones .boton { flex: 1; }.modal-titulo { font-size: 19px; }.pestanas { gap: 5px; } }
+@media (prefers-reduced-motion:reduce) { .ventana-modal,.carga-centro { animation: none; } }
+.reducir-movimiento .ventana-modal,.reducir-movimiento .carga-centro { animation: none; }
+@media (max-height:650px) { .menu-nav .nav-principal,.menu-nav .nav-item { min-height: 6.3vh; }.panel-avion { bottom: 7px; } }
+@media (max-width:650px) { .briefing-vuelo { height: auto; }.menu-nav .nav-principal,.menu-nav .nav-item { min-height: 44px; } }
+@media (max-height:650px) { .briefing-cartografia { min-height: 0; }.briefing-mapa { min-height: 120px; }.briefing-mapa-cabecera { padding: 10px 12px; }.briefing-carga { padding: 10px 12px; }.briefing-carga strong { font-size: 14px; }.briefing-pie { padding-top: 10px; }.briefing-vuelo { gap: 15px; }.briefing-controles { font-size: 9px; }.briefing-ordenes { padding-top: 0; } }

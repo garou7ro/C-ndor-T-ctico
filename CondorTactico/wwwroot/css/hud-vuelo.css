@@ -1,0 +1,60 @@
+/* Instrumentación de vuelo: el paisaje ocupa la pantalla y los datos se leen en sus bordes. */
+#hud-combate.modo-arena { --vuelo-tinta:#d5efba; --vuelo-sombra:0 1px 2px #142317,0 0 5px #142317aa; font-family:var(--fuente); }
+.modo-arena .hud-estado { background:none; border:0; backdrop-filter:none; box-shadow:none; width:12rem; padding:0; gap:.4rem; }
+.modo-arena .hud-columna { padding:1.4rem 1.2rem; }
+.modo-arena .hud-barra-etiqueta,.modo-arena .hud-reserva,.modo-arena .hud-barra-etiqueta>span:last-child { color:var(--vuelo-tinta); font-family:var(--fuente); text-shadow:var(--vuelo-sombra); }
+.modo-arena .hud-barra { height:3px; border-radius:0; background:#1a302d80; }
+.modo-arena .hud-barra .barra-relleno { background:var(--vuelo-tinta); border-radius:0; }
+.modo-arena .hud-reserva { font-size:.7rem; letter-spacing:.12em; }
+.modo-arena .hud-barra-etiqueta [data-ico] { display:none; }
+.modo-arena .hud-mision { border:0; border-radius:0; background:none; padding:.4rem; letter-spacing:.14em; font-size:.78rem; text-transform:uppercase; text-shadow:var(--vuelo-sombra); color:var(--vuelo-tinta); }
+.modo-arena .hud-marcador { background:none; border:0; backdrop-filter:none; }
+.modo-arena .hud-pausa { opacity:.75; }
+.modo-arena .arena-rumbo { position:absolute; top:7.8%; left:50%; transform:translateX(-50%); width:min(25rem,38vw); height:2.7rem; }
+.modo-arena .arena-superior { left:3.2%; top:23%; transform:none; align-items:flex-start; }
+.modo-arena .arena-tiempo { font-family:var(--fuente); font-size:1.45rem; font-weight:600; color:var(--vuelo-tinta); text-shadow:var(--vuelo-sombra); }
+.modo-arena .arena-tiempo::before { content:'TIEMPO  '; font-size:.72rem; letter-spacing:.1em; }
+.modo-arena .arena-puntuacion { border:0; background:none; padding:0; border-radius:0; color:var(--vuelo-tinta); text-shadow:var(--vuelo-sombra); }
+.modo-arena .arena-puntuacion strong { font-family:var(--fuente); }
+.modo-arena .arena-mision { top:30%; left:3.2%; transform:none; width:min(21rem,25vw); padding:0; text-align:left; background:none; border:0; color:var(--vuelo-tinta); text-shadow:var(--vuelo-sombra); gap:.45rem; }
+.modo-arena .arena-mision strong { font-size:1rem; font-weight:600; }
+.modo-arena .arena-mision span { color:var(--vuelo-tinta); font-size:.83rem; line-height:1.5; }
+.modo-arena .arena-vuelo { left:29%; right:29%; bottom:45%; padding:0; border:0; border-radius:0; background:none; justify-content:space-between; color:var(--vuelo-tinta); text-shadow:var(--vuelo-sombra); }
+.modo-arena .arena-dato { min-width:4.7rem; }
+.modo-arena .arena-dato strong { font-family:var(--fuente); font-size:1.9rem; font-weight:600; line-height:1; }
+.modo-arena .arena-dato span,.modo-arena .arena-dato small { color:var(--vuelo-tinta); font-size:.72rem; }
+.modo-arena .arena-turbo { position:absolute; left:50%; top:calc(26vh - 1rem); transform:translateX(-50%); width:9rem; color:var(--vuelo-tinta); }
+.modo-arena .arena-turbo .barra { height:3px; background:#152d2b90; }
+.modo-arena .arena-turbo .barra-relleno { background:var(--vuelo-tinta); }
+.modo-arena .arena-turbo small { color:var(--vuelo-tinta); }
+.modo-arena .arena-radar { right:auto; left:2.6%; bottom:4%; width:clamp(8rem,15vw,11rem); opacity:.9; }
+.modo-arena .arena-blanco { left:auto; right:3.2%; bottom:7%; width:15rem; max-width:27vw; background:#101f2440; border:0; border-top:1px solid #d5efba99; border-radius:0; padding:.55rem 0; color:var(--vuelo-tinta); text-shadow:var(--vuelo-sombra); }
+.modo-arena .arena-blanco strong { font-family:var(--fuente); font-size:1.1rem; }
+.modo-arena .arena-blanco small,.modo-arena .blanco-titulo { color:var(--vuelo-tinta); }
+.modo-arena .arena-blanco small { font-size:.79rem; }
+.modo-arena .arena-reticula span { border:1px solid var(--vuelo-tinta); box-shadow:none; }
+.modo-arena .arena-reticula::before,.modo-arena .arena-reticula::after { background:var(--vuelo-tinta); }
+.modo-arena .arena-reticula.fijado span { border-color:var(--vuelo-tinta); box-shadow:none; }
+.modo-arena .arena-pip { border:1px solid var(--vuelo-tinta); box-shadow:none; width:.65rem; height:.65rem; }
+.modo-arena .marcador-arena { --m:#e0cc9d; text-shadow:var(--vuelo-sombra); }
+.modo-arena .marcador-arena.aliado { --m:#b7e4e9; }
+.modo-arena .marcador-arena .m-forma { transform:none; width:1rem; height:1rem; border:1px solid var(--m); }
+.modo-arena .marcador-arena.fijado .m-forma { width:1.65rem; height:1.65rem; box-shadow:none; border-width:2px; }
+.modo-arena .marcador-arena .m-dist { font-family:var(--fuente); color:var(--m); font-size:.78rem; }
+.modo-arena .marcador-arena .m-nombre { font-size:.8rem; font-weight:600; }
+.modo-arena .arena-feed { top:21%; right:3.2%; }
+.modo-arena .arena-feed div { background:none; border:0; animation:none; padding:0; text-shadow:var(--vuelo-sombra); color:var(--vuelo-tinta); }
+.modo-arena .arena-ayuda { display:none; }
+.modo-arena .hud-inferior { padding-bottom:1rem; }
+.modo-arena #hud-caja-superpoder { border:0; border-radius:0; background:none; backdrop-filter:none; padding:.3rem; text-shadow:var(--vuelo-sombra); }
+.modo-arena #hud-txt-poder { color:var(--vuelo-tinta); }
+.modo-arena .arena-baliza { background:none; border:0; color:var(--vuelo-tinta); text-shadow:var(--vuelo-sombra); font-size:.9rem; }
+.modo-arena .hud-aviso-combate { top:19%; background:#102126aa; border:0; border-radius:0; color:#e1eccd; font-family:var(--fuente); font-size:1.1rem; }
+@media(max-width:900px),(max-height:620px) {
+ .modo-arena .hud-columna { padding:.7rem .4rem; }.modo-arena .hud-estado { width:10rem; }
+ .modo-arena .arena-vuelo { left:28%;right:28%;bottom:42%; }.modo-arena .arena-dato strong { font-size:1.5rem; }
+ .modo-arena .arena-mision { width:24vw;top:28%; }.modo-arena .arena-mision strong { font-size:.86rem; }.modo-arena .arena-mision span { font-size:.75rem; }
+ .modo-arena .arena-rumbo { top:11%; }.modo-arena .arena-blanco { bottom:8%;width:13rem; }.modo-arena .arena-turbo { top:24vh; }
+}
+/* Contraste alto mantiene fondos opacos y no depende del color para diferenciar bandos. */
+.alto-contraste .modo-arena .arena-mision,.alto-contraste .modo-arena .arena-blanco,.alto-contraste .modo-arena .hud-estado { background:#06101a; padding:.5rem; }

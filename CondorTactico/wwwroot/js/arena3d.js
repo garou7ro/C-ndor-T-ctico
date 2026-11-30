@@ -162,6 +162,7 @@ window.Arena3D = (function () {
 
     // ------------------------------------------------------------------ Estado
     let control = null;
+    let misionVuelo = null;
     let THREE = null;
     let mundo = null;                 // escena construida para el bioma actual
     const cacheMundos = {};
@@ -188,6 +189,7 @@ window.Arena3D = (function () {
     const estadIA = { disparos: 0, impactos: 0 };
     let trauma = 0;
     let objetivoFijado = null;
+    let selectorBlancos = null, botonObjetivoPrevio = false;
     let huboRivales = false;
     let tiempoSinRivales = 0;
     let bonusMonedas = 0;             // monedas extra de la partida (Cóndor Dorado)
@@ -232,6 +234,7 @@ window.Arena3D = (function () {
     // Altura del suelo en (x, z). Valles en el centro, crestas y un anillo de montañas que cierra la arena.
     function alturaTerreno(x, z) {
         if (!mundo || mundo.bioma.espacio) return -100000;
+        if(mundo.realista&&window.PaisajeCondor)return window.PaisajeCondor.altura(mundo,x,z);
         const b = mundo.bioma, s = mundo.semilla;
         const n = fbm(x / 540, z / 540, s);
         const cresta = 1 - Math.abs(2 * fbm(x / 310 + 7.3, z / 310 - 2.1, s + 7, 4) - 1);
@@ -408,16 +411,25 @@ window.Arena3D = (function () {
         return limite < 1 ? Math.max(0.35, longitud * limite - 1) : longitud;
     }
 
-    function construirMundo(mapa) {
+    function construirMundo(mapa, titicaca = false) {
         const idBioma = limitar(Math.ceil(mapa / 2), 1, 5);
-        const clave = 'm' + mapa;
+        const clave = titicaca ? 'titicaca-vuelo' : 'm' + mapa;
         if (cacheMundos[clave]) return cacheMundos[clave];
 
-        const bioma = BIOMAS[idBioma];
+        const bioma = titicaca ? {...BIOMAS[1],nombre:'Lago Titicaca',alturaMax:180,agua:{y:120,color:0x266f91,lava:false},cielo:[0x395f9a,0xf5c9a1],sol:[0xffd2a0,1.35]} : BIOMAS[idBioma];
         const grupo = new THREE.Group();
         grupo.name = 'mundoArena';
         const m = { grupo, bioma, idBioma, semilla: 1000 + mapa * 37, columnas: [], asteroides: [], nubes: [], visual: { tiempo: { value: 0 }, detalle: { value: 1 }, suave: { value: 0 } } };
+        m.titicaca=titicaca;
         mundo = m; // alturaTerreno lo necesita durante la construcción
+        if(!bioma.espacio&&window.PaisajeCondor&&window.CieloVolumetricoCondor){
+            m.realista=true;m.direccionSol=window.CieloVolumetricoCondor.sol(m);
+            m.paisaje=window.PaisajeCondor.crear(THREE,m);m.grupo.add(m.paisaje.grupo);m.agua=m.paisaje.agua;
+            m.cieloVolumetrico=window.CieloVolumetricoCondor.crear(THREE,m);m.grupo.add(m.cieloVolumetrico.grupo);
+            // El relieve continuo sustituye las columnas de la arena antigua.
+            // El suelo y los proyectiles usan su misma superficie triangulada.
+            cacheMundos[clave]=m;return m;
+        }
 
         // Cielo: degradado vertical
         const cieloGeo = new THREE.SphereGeometry(7000, 32, 16);
@@ -489,7 +501,7 @@ window.Arena3D = (function () {
 
             // Columnas de roca: referencias de orientación y obstáculos para volar entre ellas
             const geoCol = crearRocaArena(idBioma);
-            const cantidad = 46;
+            const cantidad = titicaca ? 6 : 46;
             const inst = new THREE.InstancedMesh(geoCol, materialPaisaje(m, 'tierra', { color: bioma.rocas, roughness: idBioma === 3 ? 0.36 : 0.91, metalness: idBioma === 3 ? 0.12 : 0.02, flatShading: true }), cantidad);
             const mat4 = new THREE.Matrix4(), q = new THREE.Quaternion(), esc = new THREE.Vector3(), p = new THREE.Vector3();
             for (let i = 0; i < cantidad; i++) {
@@ -558,20 +570,7 @@ window.Arena3D = (function () {
             grupo.add(inst);
         }
 
-        // Nubes (sprites suaves)
-        if (bioma.nubes > 0) {
-            const texNube = texturaSuave('rgba(255,255,255,0.95)', 'rgba(255,255,255,0)');
-            for (let i = 0; i < 44; i++) {
-                const mat = new THREE.SpriteMaterial({ map: texNube, color: idBioma === 4 ? 0x5a4038 : 0xffffff, transparent: true, opacity: bioma.nubes * (0.45 + hash2(i, 2, 77) * 0.4), depthWrite: false });
-                const sp = new THREE.Sprite(mat);
-                const ang = hash2(i, 3, 77) * Math.PI * 2, r = hash2(i, 4, 77) * 1700;
-                const tamN = 220 + hash2(i, 5, 77) * 380;
-                sp.position.set(Math.cos(ang) * r, 520 + hash2(i, 6, 77) * 420, Math.sin(ang) * r);
-                sp.scale.set(tamN * 1.6, tamN, 1);
-                grupo.add(sp);
-                m.nubes.push(sp);
-            }
-        }
+        // Los bancos atravesables se crean por sesión; no quedan buffers en el mundo cacheado.
 
         cacheMundos[clave] = m;
         return m;
@@ -581,11 +580,13 @@ window.Arena3D = (function () {
         const b = mundo.bioma;
         S.scene.background = new THREE.Color(b.cielo[1]);
         S.scene.fog = new THREE.Fog(b.niebla[0], b.niebla[1], b.niebla[2]);
+        if(mundo.realista)S.scene.fog=new THREE.Fog(0xa4bfd0,7000,26000);
         const L = S.luces;
         if (L.sol) {
             L.sol.color.setHex(b.sol[0]);
             L.sol.intensity = b.sol[1];
             L.sol.position.set(600, 1100, 450);
+            if(mundo.realista){L.sol.position.fromArray(mundo.direccionSol).multiplyScalar(1400);L.sol.color.setHex(0xffe6c5);L.sol.intensity=1.7;}
             L.sol.target.position.set(0, 0, 0);
             if (!L.sol.target.parent) S.scene.add(L.sol.target);
             mundo._sombraAntes = L.sol.castShadow;
@@ -597,6 +598,7 @@ window.Arena3D = (function () {
             L.ambiente.intensity = b.amb[2];
         }
         if (L.relleno) L.relleno.intensity = 0.35;
+        if(mundo.realista&&L.ambiente){L.ambiente.color.setHex(0xb4cdeb);L.ambiente.groundColor.setHex(0x3c4140);L.ambiente.intensity=.48;}
         if (L.puntoJugador) L.puntoJugador.intensity = 0;
         S.renderer.toneMappingExposure = 1.0;
     }
@@ -1149,7 +1151,7 @@ window.Arena3D = (function () {
     }
 
     function comprobarFinAnfitrion() {
-        if (!cfg.esHost || terminado) return;
+        if (!cfg.esHost || terminado || misionVuelo) return;
         let fin = tiempoRestante <= 0;
         if (cfg.modalidad === 'Multijugador_Deathmatch') fin = fin || Object.keys(marcador).some(n => marcador[n].derribos >= cfg.limiteDerribos);
         else fin = fin || puntosEquipo(1) >= cfg.limiteDerribos || puntosEquipo(2) >= cfg.limiteDerribos;
@@ -1185,7 +1187,7 @@ window.Arena3D = (function () {
     }
 
     function sincronizarRed(paquetes) {
-        if(control)return;
+        if(control||misionVuelo)return;
         if (!activo || !paquetes) return;
         const ahora = performance.now();
         for (let i = 0; i < paquetes.length; i++) {
@@ -1349,6 +1351,7 @@ window.Arena3D = (function () {
 
     function actualizarBot(b, dt) {
         if (b.muerto) {
+            if(misionVuelo)return;
             b.tiempoMuerto += dt;
             if (b.tiempoMuerto >= (cfg.modalidad === 'Multijugador_2v2_Arena' ? 8 : SEG_REAPARICION) && !terminado) reaparecer(b, false);
             return;
@@ -1356,6 +1359,12 @@ window.Arena3D = (function () {
         if (b.invulnerable > 0) b.invulnerable -= dt;
         if (b.tiempoAtacante > 0) b.tiempoAtacante -= dt;
         if (b.cooldownDisparo > 0) b.cooldownDisparo -= dt;
+        if(b.rolMision==='enlace'&&misionVuelo){
+            const r=window.CampanaVueloCondor.rutaBlanco(misionVuelo.estado.oleada,misionVuelo.estado.tiempoBlanco);
+            b.pos.set(r.x,r.y,r.z);b.vel=Math.hypot(r.vx,r.vy,r.vz);
+            b.quat.setFromUnitVectors(V.tmp.set(0,0,-1),V.obj.set(r.vx,r.vy,r.vz).normalize());
+            b.mesh.position.copy(b.pos);b.mesh.quaternion.copy(b.quat);efectosAvion(b,dt);return;
+        }
         if (b.objetivoPractica === 'estaticos') { efectosAvion(b, dt); return; }
         const ent = b.ent;
         const fwd = V.fwd.set(0, 0, -1).applyQuaternion(b.quat);
@@ -2422,6 +2431,13 @@ window.Arena3D = (function () {
             <div id="arena-marcadores" class="arena-marcadores"></div>
             <div id="arena-reticula" class="arena-reticula"><span></span></div>
             <div id="arena-pip" class="arena-pip oculta"></div>
+            <canvas id="arena-rumbo" class="arena-rumbo" width="400" height="42" aria-label="Rumbo de vuelo"></canvas>
+            <section id="arena-blanco" class="arena-blanco" aria-label="Seguimiento de objetivo">
+                <span class="blanco-titulo">SEGUIMIENTO <kbd id="arena-blanco-tecla"></kbd></span>
+                <strong id="arena-blanco-nombre" aria-live="polite">Sin objetivo</strong>
+                <span id="arena-blanco-datos">Busca un rival con la mira</span>
+                <small id="arena-blanco-solucion">Cambia de objetivo para buscar a tu alrededor</small>
+            </section>
             <div class="arena-superior">
                 <div id="arena-tiempo" class="arena-tiempo">5:00</div>
                 <div id="arena-puntuacion" class="arena-puntuacion"></div>
@@ -2439,10 +2455,14 @@ window.Arena3D = (function () {
             <div id="arena-tabla" class="arena-tabla oculta"></div>
             <div id="arena-condor" class="arena-condor oculta"><i></i><span>0 m</span></div>
             <div id="arena-leccion" class="arena-leccion oculta" role="status" aria-live="polite"></div>
+            <section id="arena-mision" class="arena-mision oculta" aria-label="Objetivo de la operación"><strong id="arena-mision-fase" role="status"></strong><span id="arena-mision-detalle"></span></section>
+            <div id="arena-baliza" class="arena-baliza oculta" aria-hidden="true"></div>
             <div class="arena-ayuda">${E ? escapar(E.etiqueta('arriba')) : 'W'} / ${E ? escapar(E.etiqueta('abajo')) : 'S'} morro · ${E ? escapar(E.etiqueta('tonel')) : 'F'} tonel · ${E ? escapar(E.etiqueta('poder')) : 'R'} poder · ${E ? escapar(E.etiqueta('ping')) : 'G'} señalar · ${E ? escapar(E.etiqueta('rescatar')) : 'V'} rescatar</div>`;
-        ['arena-marcadores', 'arena-reticula', 'arena-pip', 'arena-tiempo', 'arena-puntuacion', 'arena-feed', 'arena-vel', 'arena-alt', 'arena-turbo', 'arena-radar', 'arena-alerta', 'arena-reaparicion', 'arena-impacto', 'arena-tabla', 'arena-condor', 'arena-reserva', 'arena-energia-valor', 'arena-energia-estado', 'arena-leccion']
+        ['arena-marcadores', 'arena-reticula', 'arena-pip', 'arena-blanco', 'arena-blanco-tecla', 'arena-blanco-nombre', 'arena-blanco-datos', 'arena-blanco-solucion', 'arena-tiempo', 'arena-puntuacion', 'arena-feed', 'arena-vel', 'arena-alt', 'arena-turbo', 'arena-radar', 'arena-alerta', 'arena-reaparicion', 'arena-impacto', 'arena-tabla', 'arena-condor', 'arena-reserva', 'arena-energia-valor', 'arena-energia-estado', 'arena-leccion']
             .forEach(id => { dom[id] = document.getElementById(id); });
         dom['arena-energia-estado'].dataset.turbo=etiquetaVuelo('turbo');
+        dom['arena-rumbo']=document.getElementById('arena-rumbo');
+        for(const id of ['arena-mision','arena-mision-fase','arena-mision-detalle','arena-baliza'])dom[id]=document.getElementById(id);
         raiz.classList.remove('oculta');
     }
 
@@ -2494,10 +2514,12 @@ window.Arena3D = (function () {
         }
         dom['arena-tiempo'].textContent = formatoReloj(tiempoRestante);
         dom['arena-tiempo'].classList.toggle('urgente', tiempoRestante <= 30);
+        actualizarHudMision();
+        dibujarRumbo();
 
         // Puntuación: tus derribos y el líder (todos contra todos) o el marcador de equipos
         const yoM = entradaMarcador(cfg.nombreLocal);
-        dom['arena-puntuacion'].classList.toggle('oculta',!!leccionVuelo);
+        dom['arena-puntuacion'].classList.toggle('oculta',!!leccionVuelo||!!misionVuelo);
         if (cfg.modalidad === 'Multijugador_2v2_Arena') {
             const a = puntosEquipo(1), b = puntosEquipo(2);
             dom['arena-puntuacion'].innerHTML = `<span class="eq-a ${yo.equipo === 1 ? 'propio' : ''}">Equipo A <strong>${a}</strong></span><small>meta ${cfg.limiteDerribos}</small><span class="eq-b ${yo.equipo === 2 ? 'propio' : ''}"><strong>${b}</strong> Equipo B</span>`;
@@ -2530,7 +2552,8 @@ window.Arena3D = (function () {
 
         const a11y = preferencias();
         dom['arena-reticula'].style.filter = a11y.altoContraste ? 'drop-shadow(0 0 2px #000) drop-shadow(0 0 1px #fff)' : '';
-        dom['arena-reticula'].setAttribute('aria-label', objetivoFijado ? 'Objetivo fijado' : 'Mira libre');
+        dom['arena-reticula'].setAttribute('aria-label', objetivoFijado?.solucion ? 'Solución de tiro' : 'Mira libre');
+        actualizarPanelBlanco();
         // Retícula: punto al que apunta el morro
         if (yo && !yo.muerto) {
             const fwd = V.fwd.set(0, 0, -1).applyQuaternion(yo.quat);
@@ -2541,7 +2564,7 @@ window.Arena3D = (function () {
         } else dom['arena-reticula'].classList.add('oculta');
 
         // Punto de interceptación del objetivo fijado
-        if (objetivoFijado && yo && !yo.muerto) {
+        if (objetivoFijado?.solucion && yo && !yo.muerto) {
             proyectar(objetivoFijado.punto, salidaProy);
             if (salidaProy.dentro) {
                 dom['arena-pip'].classList.remove('oculta');
@@ -2603,6 +2626,17 @@ window.Arena3D = (function () {
 
         if (mostrarTabla || terminado) { dom['arena-tabla'].classList.toggle('oculta', terminado); if (mostrarTabla && !terminado) dom['arena-tabla'].innerHTML = htmlTabla(); }
         else dom['arena-tabla'].classList.add('oculta');
+    }
+
+    function dibujarRumbo(){
+        const cv=dom['arena-rumbo'];if(!cv||!yo)return;
+        const f=V.fwd.set(0,0,-1).applyQuaternion(yo.quat),rumbo=(Math.atan2(f.x,-f.z)*180/Math.PI+360)%360;
+        const g=cv.getContext('2d');g.clearRect(0,0,400,42);g.strokeStyle='#d5efba';g.fillStyle='#d5efba';g.lineWidth=1;g.shadowColor='#152a20';g.shadowBlur=3;
+        g.font='14px Rajdhani, sans-serif';g.textAlign='center';
+        const base=Math.floor(rumbo/10)*10;
+        for(let v=base-40;v<=base+40;v+=10){const x=200+(v-rumbo)*4;if(x<8||x>392)continue;g.beginPath();g.moveTo(x,23);g.lineTo(x,v%30===0?14:19);g.stroke();const n=(v+720)%360;if(v%30===0)g.fillText(n===0?'N':n===90?'E':n===180?'S':n===270?'O':String(n).padStart(3,'0'),x,11);}
+        g.beginPath();g.moveTo(194,30);g.lineTo(200,24);g.lineTo(206,30);g.stroke();
+        const etiqueta=`Rumbo ${Math.round(rumbo)} grados`;if(cv.getAttribute('aria-label')!==etiqueta)cv.setAttribute('aria-label',etiqueta);
     }
 
     function dibujarRadar() {
@@ -2826,6 +2860,10 @@ window.Arena3D = (function () {
             objetivosPractica: mp.objetivosPractica || 'combate',
             clasificatoria: !!mp.clasificatoria
         };
+        if(config.modalidad==='CampanaIntercepcion'){
+            misionVuelo={estado:window.CampanaVueloCondor.crear(),blanco:null,oleada:0,aro:null};
+            cfg.mapa=2;cfg.duracion=window.CampanaVueloCondor.definicion.duracion;cfg.entrenamiento=false;cfg.practica=true;cfg.clasificatoria=false;cfg.esHost=true;cfg.pilotos={};
+        }
         tiempoRestante = cfg.duracion;
         tiempoPartida = 0;
         tiempoEnvioRed = 0;
@@ -2840,6 +2878,8 @@ window.Arena3D = (function () {
         secuenciaMuerte = 0;
         trauma = 0;
         objetivoFijado = null;
+        selectorBlancos = window.BlancosCondor.crear();
+        botonObjetivoPrevio = false;
         huboRivales = false;
         tiempoSinRivales = 0;
         bonusMonedas = 0;
@@ -2847,10 +2887,11 @@ window.Arena3D = (function () {
         rarezasVistas = [];
         limpiarPoderesArena();
 
-        mundo = construirMundo(cfg.mapa);
+        mundo = construirMundo(cfg.mapa,!!misionVuelo);
         S.scene.add(mundo.grupo);
         aplicarAmbiente();
-        S.camera.far = 9000;
+        if(!mundo.realista&&window.AtmosferaCondor)mundo.atmosfera=window.AtmosferaCondor.crear(THREE,mundo);
+        S.camera.far = mundo.realista?30000:9000;
         S.camera.near = 0.5;
         S.camera.fov = 64;
         S.camera.updateProjectionMatrix();
@@ -2873,6 +2914,7 @@ window.Arena3D = (function () {
             yo.perfil = baseRank.perfil;
         }
         yo.cargaPoder = 60;
+        if(misionVuelo){yo.pos.fromArray(window.CampanaVueloCondor.definicion.salida);yo.quat.identity();yo.mesh.position.copy(yo.pos);yo.mesh.quaternion.copy(yo.quat);}
         const tipoLeccion=entrenamiento.objetivos;
         leccionVuelo=cfg.practica&&config.practicaAvion&&['energia',...FOR.tipos].includes(tipoLeccion)?(tipoLeccion==='energia'?PIL.crearPractica():FOR.crear(tipoLeccion)):null;
         ultimoAvisoEnergia=-10;
@@ -2883,7 +2925,7 @@ window.Arena3D = (function () {
         V.camUp.set(0, 1, 0);
 
         // Pilotos IA de práctica (todos rivales en deathmatch; aliados/rivales en 2 vs 2)
-        let ia = (mp.rivalesIA || []).concat(mp.aliadosIA || []);
+        let ia = misionVuelo?[]:(mp.rivalesIA || []).concat(mp.aliadosIA || []);
         if (cfg.practica && config.practicaAvion) {
             cfg.entrenamiento = true;
             cfg.dificultadIA = entrenamiento.dificultad || cfg.dificultadIA;
@@ -2907,7 +2949,11 @@ window.Arena3D = (function () {
 
         if (cfg.entrenamiento) yo.cargaPoder = 100;
         construirHud();
-        if(!leccionVuelo) prepararRarezas(window.__rarezasForzadas || null);
+        if(misionVuelo){
+            const aro=new THREE.Mesh(new THREE.TorusGeometry(55,.8,6,64),new THREE.MeshBasicMaterial({color:0xd5efba,transparent:true,opacity:.55,depthWrite:false}));
+            mundo.grupo.add(aro);misionVuelo.aro=aro;
+        }
+        if(!leccionVuelo&&!misionVuelo) prepararRarezas(window.__rarezasForzadas || null);
         // Las reglas se muestran en el cartel de inicio (interfaz.js → mostrarIntroMision)
     }
 
@@ -2925,13 +2971,13 @@ window.Arena3D = (function () {
         if (!activo) return;
         opcionesArena = E ? (E.lectura ? E.lectura() : E.configuracion()) : {};
         const ahoraReloj = performance.now();
-        if(leccionVuelo&&menuAbierto) {ultimoReloj=ahoraReloj;S.motorAudio(false,0,false,yo&&yo.nave);return;}
+        if((leccionVuelo||misionVuelo)&&menuAbierto) {ultimoReloj=ahoraReloj;S.motorAudio(false,0,false,yo&&yo.nave);return;}
         if (dtReloj === undefined) dtReloj = ultimoReloj ? Math.min(1, (ahoraReloj - ultimoReloj) / 1000) : dt;
         ultimoReloj = ahoraReloj;
         relojRed += Math.min(dtReloj, 0.25);
         dt = Math.min(Math.max(dtReloj, 0), 0.5);
-        tiempoPartida += dtReloj;
-        if (!terminado) {
+        if(!misionVuelo)tiempoPartida += dtReloj;
+        if (!terminado && !misionVuelo) {
             tiempoRestante -= dtReloj;
             if (cfg.esHost) {
                 comprobarFinAnfitrion();
@@ -2950,13 +2996,19 @@ window.Arena3D = (function () {
             } else tiempoSinRivales = 0;
         }
 
+        const botonObjetivo = !!(E && E.boton('objetivo'));
+        if(botonObjetivo&&!botonObjetivoPrevio&&!menuAbierto&&!terminado)buscarObjetivo(true);
+        botonObjetivoPrevio=botonObjetivo;
         if (!terminado) pasosFijos(dtReloj, simularPaso);
         actualizarSenales(dt);
         actualizarAtmósferaVisual(dt);
         if (!terminado && yo && !yo.muerto && window.MusicaCondor) window.MusicaCondor.escena(yo.vida < yo.vidaMax * 0.25 ? 'peligro' : 'combate');
         actualizarCamara(dt, elapsed);
+        if(mundo.paisaje)mundo.paisaje.actualizar(dt,S.camera,S.preferenciasVisuales?S.preferenciasVisuales():preferencias(),S.calidadGrafica?S.calidadGrafica():'alta');
+        if(mundo.cieloVolumetrico)mundo.cieloVolumetrico.actualizar(dt,S.camera,S.preferenciasVisuales?S.preferenciasVisuales():preferencias(),S.calidadGrafica?S.calidadGrafica():'alta');
+        if(mundo.atmosfera)mundo.atmosfera.actualizar(dt,S.camera,S.scene.fog,S.calidadGrafica?S.calidadGrafica():'alta',S.preferenciasVisuales?S.preferenciasVisuales():preferencias());
         actualizarHud(dt);
-        if (mundo.agua && mundo.bioma.agua && mundo.bioma.agua.lava) mundo.agua.material.emissiveIntensity = 0.8 + (preferencias().reducirDestellos ? 0 : Math.sin(elapsed * 0.6) * 0.035);
+        if (!mundo.realista && mundo.agua && mundo.bioma.agua && mundo.bioma.agua.lava) mundo.agua.material.emissiveIntensity = 0.8 + (preferencias().reducirDestellos ? 0 : Math.sin(elapsed * 0.6) * 0.035);
         if (mundo.cielo) mundo.cielo.position.copy(S.camera.position);
         S.motorAudio(!terminado && yo && !yo.muerto, yo ? Math.min(1.4, yo.vel / (yo.perfil.crucero * yo.factorVel)) : 0, yo && yo.tonel > 0, yo && yo.nave);
     }
@@ -2970,7 +3022,7 @@ window.Arena3D = (function () {
                 // Latido mientras está caído: el anfitrión no lo da por desconectado
                 yo._latido = (yo._latido || 0) - dt;
                 if (yo._latido <= 0) { yo._latido = 0.5; enviarRed('espectadorRed', { objetivo: yo.ultimoKiller || '', dano: secuenciaMuerte }); }
-                if (yo.tiempoMuerto >= (cfg.modalidad === 'Multijugador_2v2_Arena' ? 8 : SEG_REAPARICION) && !terminado) reaparecer(yo, true);
+                if (!misionVuelo && yo.tiempoMuerto >= (cfg.modalidad === 'Multijugador_2v2_Arena' ? 8 : SEG_REAPARICION) && !terminado) reaparecer(yo, true);
             } else {
                 if (yo.invulnerable > 0) yo.invulnerable -= dt;
                 if (yo.tiempoAtacante > 0) yo.tiempoAtacante -= dt;
@@ -3015,31 +3067,80 @@ window.Arena3D = (function () {
         actualizarRarezas(dt, elapsed);
         S.actualizarParticulas(dt);
         actualizarRecuperacion(dt);
+        if(misionVuelo)actualizarMisionVuelo(dt);
     }
 
-    // Rival más cercano a la mira (para la ayuda de puntería y el punto de interceptación)
-    function buscarObjetivo() {
+    function actualizarMisionVuelo(dt){
+        const M=window.CampanaVueloCondor,e=misionVuelo.estado,baliza=M.baliza(e);
+        M.avanzar(e,dt,{muerto:yo.muerto,objetivoMuerto:!!misionVuelo.blanco?.muerto,distanciaBaliza:baliza?yo.pos.distanceTo(V.tmp.fromArray(baliza)):Infinity});
+        tiempoPartida=e.segundos;tiempoRestante=e.restante;
+        if(e.oleada!==misionVuelo.oleada){
+            bots.forEach(eliminarPiloto);bots=[];
+            misionVuelo.oleada=e.oleada;
+            const ruta=M.rutaBlanco(e.oleada,0);
+            const blanco=crearBot({nombre:`Enlace Obsidiana ${e.oleada}`,nave:'NAVE_F22',color:0xff7540,equipo:2,vidaMax:110,escudoMax:30},1);
+            blanco.rolMision='enlace';blanco.pos.set(ruta.x,ruta.y,ruta.z);blanco.mesh.position.copy(blanco.pos);misionVuelo.blanco=blanco;bots.push(blanco);
+            selectorBlancos.restablecer();selectorBlancos.elegir([{id:blanco.nombre,rival:true,distancia:blanco.pos.distanceTo(yo.pos),angulo:0}]);
+            for(let i=0;i<2;i++){
+                const escolta=crearBot({nombre:`Escolta ${e.oleada}-${i+1}`,nave:'NAVE_F35',color:0xb86cff,equipo:2,vidaMax:110,escudoMax:30},i+2);
+                escolta.pos.set(ruta.x+(i?80:-80),ruta.y+60,ruta.z+100);escolta.mesh.position.copy(escolta.pos);bots.push(escolta);
+            }
+            avisar(`Torre Killa: enlace ${e.oleada} localizado. Intercepta antes de ${M.definicion.ventana} s.`,'info',4);
+        }
+        if(e.final)terminarPartida(e.motivo);
+    }
+
+    function actualizarHudMision(){
+        const panel=dom['arena-mision'];if(!panel)return;
+        panel.classList.toggle('oculta',!misionVuelo||terminado);
+        const etiqueta=dom['arena-baliza'];etiqueta.classList.add('oculta');
+        if(!misionVuelo)return;
+        const M=window.CampanaVueloCondor,e=misionVuelo.estado;
+        const textos={salida:'Torre Killa · cruza el punto de salida',rumbo:'Ala Inti · alcanza el siguiente sector',intercepcion:`Intercepta al enlace ${e.oleada} de 3`,regreso:'Torre Killa · regresa a la zona segura'};
+        const fase=textos[e.fase]||'Operación finalizada';if(dom['arena-mision-fase'].textContent!==fase)dom['arena-mision-fase'].textContent=fase;
+        dom['arena-mision-detalle'].textContent=e.fase==='intercepcion'?`${e.interceptados} / 3 interceptados · ${Math.ceil(e.ventana)} s antes de que escape · ${etiquetaVuelo('objetivo')} cambia objetivo`:`${e.interceptados} / 3 interceptados · acércate a menos de 180 m de la baliza`;
+        const destino=M.baliza(e),aro=misionVuelo.aro;
+        aro.visible=!!destino&&!terminado;
+        if(destino){aro.position.fromArray(destino);aro.quaternion.copy(S.camera.quaternion);proyectar(aro.position,salidaProy);
+            etiqueta.classList.remove('oculta');etiqueta.style.left=limitar(salidaProy.x,60,window.innerWidth-60)+'px';etiqueta.style.top=(salidaProy.detras?window.innerHeight*.7:limitar(salidaProy.y,170,window.innerHeight-130))+'px';
+            etiqueta.textContent=`${salidaProy.detras?'↶ ':''}${e.fase==='regreso'?'REGRESO':'RUMBO'} · ${Math.round(yo.pos.distanceTo(aro.position))} m`;
+        }
+    }
+
+    // El blanco persiste al maniobrar. La asistencia sigue limitada al cono de tiro.
+    function buscarObjetivo(cambiar = false) {
         objetivoFijado = null;
-        if (!yo || yo.muerto) return;
+        if (!yo || yo.muerto) { if(selectorBlancos)selectorBlancos.restablecer(); return; }
+        if (!selectorBlancos) selectorBlancos = window.BlancosCondor.crear();
         const fwd = V.fwd.set(0, 0, -1).applyQuaternion(yo.quat);
-        let mejor = null, mejorAng = 0.2;
-        todosLosPilotosVisibles().forEach(p => {
-            if (p.muerto) return;
+        const candidatos = todosLosPilotosVisibles().map(p => {
             const rival = p.esBot ? esRivalDe(p.equipo, yo.equipo) : p.esRival;
-            if (!rival) return;
             V.tmp.copy(p.pos).sub(yo.pos);
             const d = V.tmp.length();
-            if (d > DIST_FIJAR) return;
-            const ang = Math.acos(limitar(fwd.dot(V.tmp.divideScalar(d)), -1, 1));
-            if (ang < mejorAng) { mejorAng = ang; mejor = { p, d }; }
+            return { id:p.nombre, p, distancia:d, angulo:d>0?Math.acos(limitar(fwd.dot(V.tmp.divideScalar(d)),-1,1)):Math.PI, rival, muerto:p.muerto };
         });
+        const mejor = selectorBlancos.elegir(candidatos,cambiar);
         if (!mejor) return;
         const p = mejor.p;
-        const t = mejor.d / (VEL_LASER + yo.vel);
-        const fwdP = V.obj.set(0, 0, -1).applyQuaternion(p.quat);
-        const punto = p.pos.clone().addScaledVector(fwdP, p.vel * t);
+        const velocidad = V.obj.set(0, 0, -1).applyQuaternion(p.quat).multiplyScalar(p.vel);
+        const relativa = V.tmp.copy(p.pos).sub(yo.pos);
+        const cierre = V.der.copy(fwd).multiplyScalar(yo.vel).sub(velocidad).dot(relativa)/mejor.distancia;
+        const t = window.BlancosCondor.interceptar(relativa,velocidad,VEL_LASER+yo.vel,VIDA_LASER);
+        const punto = p.pos.clone().addScaledVector(velocidad,t||0);
         V.tmp.copy(punto).sub(yo.pos).normalize();
-        objetivoFijado = { p, punto, angulo: Math.acos(limitar(fwd.dot(V.tmp), -1, 1)) };
+        const solucion=t!==null&&mejor.distancia<=DIST_FIJAR;
+        objetivoFijado = { p, punto, distancia:mejor.distancia, cierre, tiempo:t, solucion, angulo:solucion?Math.acos(limitar(fwd.dot(V.tmp), -1, 1)):Math.PI };
+    }
+
+    function actualizarPanelBlanco() {
+        const o=objetivoFijado, panel=dom['arena-blanco'];
+        panel.classList.toggle('oculta',!yo||yo.muerto||terminado||!!leccionVuelo);
+        const texto=(id,valor)=>{if(dom[id].textContent!==valor)dom[id].textContent=valor;};
+        texto('arena-blanco-tecla',E?E.etiqueta('objetivo'):'T');
+        texto('arena-blanco-nombre',o?o.p.nombre:'Sin objetivo');
+        texto('arena-blanco-datos',o?`${Math.round(o.distancia)} m · ${o.cierre>=0?'Cierre':'Separación'} ${Math.round(Math.abs(o.cierre))} m/s`:'Busca un rival con la mira');
+        texto('arena-blanco-solucion',o?(o.solucion?`Intercepción ${o.tiempo.toFixed(2)} s · alinea el círculo de tiro`:'Fuera de solución de cañón · acércate al blanco'):'Cambia de objetivo para buscar a tu alrededor');
+        panel.classList.toggle('solucion',!!o?.solucion);
     }
 
     function terminarPartida(motivo) {
@@ -3065,6 +3166,7 @@ window.Arena3D = (function () {
             empate = yoF.posicion === 1 && primeros.length > 1;
         }
         if (motivo === 'ABANDONO_RIVAL' && !empate) victoria = true;
+        if(misionVuelo){victoria=misionVuelo.estado.victoria;empate=false;}
         if (dom['arena-reticula']) dom['arena-reticula'].classList.add('oculta');
         S.sonar(victoria ? 'poder' : 'peligro');
         avisar(victoria ? '¡Victoria!' : (empate ? 'Empate' : 'Fin de la partida'), victoria ? 'exito' : 'info', 2.5);
@@ -3083,7 +3185,7 @@ window.Arena3D = (function () {
             impactos: estadisticas.impactos,
             comboMax: 1,
             puntaje: yoF.derribos * 450 + estadisticas.impactos * 25 + (victoria ? 1000 : 0),
-            estrellas: 0,
+            estrellas: misionVuelo?window.CampanaVueloCondor.informe(misionVuelo.estado,yo.vida/yo.vidaMax).estrellas:0,
             monedasExtra: cfg.entrenamiento || cfg.practica ? 0 : yoF.derribos * 30 + bonusMonedas,
             rarezas: rarezasVistas.slice(),
             cargasMaximas,
@@ -3091,7 +3193,8 @@ window.Arena3D = (function () {
             motivoFin: motivo === 'LIMITE' ? null : motivo,
             atacante: yo.ultimoKiller || '',
             fueEspectador: false,
-            practica: cfg.entrenamiento || cfg.practica,
+            practica: !misionVuelo&&(cfg.entrenamiento || cfg.practica),
+            operacion3d:misionVuelo?window.CampanaVueloCondor.informe(misionVuelo.estado,yo.vida/yo.vidaMax):null,
             asistencias: yoF.asistencias || 0,
             causaMuerte: yo.causaMuerte || '',
             ejercicioVuelo: informeLeccion(),
@@ -3105,6 +3208,9 @@ window.Arena3D = (function () {
     }
 
     function detener() {
+        if(misionVuelo?.aro)liberarObjetoPropio(misionVuelo.aro);
+        misionVuelo=null;
+        objetivoFijado=null;selectorBlancos=null;botonObjetivoPrevio=false;
         if(control){control.detener();control=null;if(E){E.limpiar();E.modo('clasico');}}
         limpiarAmenazaVuelo();
         if(instructorVuelo){eliminarPiloto(instructorVuelo);instructorVuelo=null;}
@@ -3115,6 +3221,7 @@ window.Arena3D = (function () {
         if (E) { E.limpiar(); E.modo('clasico'); }
         acumulado = 0;
         limpiarPoderesArena();
+        if(mundo&&mundo.atmosfera){mundo.atmosfera.liberar();mundo.atmosfera=null;}
         limpiarRarezas();
         proyectiles.forEach(liberarProyectil);
         proyectiles = [];
@@ -3136,6 +3243,7 @@ window.Arena3D = (function () {
         if (!activo) return false;
         if (accion === 'marcador') { mostrarTabla = abajo; return true; }
         if (!abajo) { if (accion === 'poder') { soltarCargaArena(); return true; } return false; }
+        if (accion === 'objetivo') { if(!menuAbierto&&!terminado) buscarObjetivo(true); return true; }
         if (accion === 'tonel') { tonelLocal(); return true; }
         if (accion === 'poder') { activarSuperpoder(); return true; }
         if (accion === 'pausa') { alternarMenu(); return true; }
@@ -3153,7 +3261,7 @@ window.Arena3D = (function () {
         if (!activo || terminado) return;
         menuAbierto = !menuAbierto;
         if (E) E.limpiar(); else Object.keys(S.teclas).forEach(k => { S.teclas[k] = false; });
-        if (window.InterfazJuego && window.InterfazJuego.mostrarOverlayPausa) window.InterfazJuego.mostrarOverlayPausa(menuAbierto, false, !leccionVuelo);
+        if (window.InterfazJuego && window.InterfazJuego.mostrarOverlayPausa) window.InterfazJuego.mostrarOverlayPausa(menuAbierto, false, !leccionVuelo&&!misionVuelo);
     }
 
     return {
@@ -3173,6 +3281,11 @@ window.Arena3D = (function () {
         // Para pruebas automáticas y diagnóstico
         diagnostico: () => control ? control.diagnostico() : ({
             ejercicioVuelo:informeLeccion(),
+            operacion3d:misionVuelo?{...misionVuelo.estado,baliza:window.CampanaVueloCondor.baliza(misionVuelo.estado)}:null,
+            atmosfera:mundo?.atmosfera?.diagnostico()||null,
+            paisaje:mundo?.paisaje?.diagnostico()||null,
+            cielo:mundo?.cieloVolumetrico?.diagnostico()||null,
+            blanco:objetivoFijado?{nombre:objetivoFijado.p.nombre,distancia:objetivoFijado.distancia,cierre:objetivoFijado.cierre,solucion:objetivoFijado.solucion,tiempo:objetivoFijado.tiempo}:null,
             activo, terminado, tiempoRestante: Math.round(tiempoRestante), modalidad: cfg && cfg.modalidad,
             yo: yo ? { x: Math.round(yo.pos.x), y: Math.round(yo.pos.y), z: Math.round(yo.pos.z), vel: Math.round(yo.vel), vida: Math.round(yo.vida), escudo: Math.round(yo.escudo), muerto: yo.muerto, equipo: yo.equipo } : null,
             remotos: Object.keys(remotos).map(k => ({ nombre: remotos[k].nombre, rival: remotos[k].esRival, muerto: remotos[k].muerto, x: Math.round(remotos[k].pos.x), y: Math.round(remotos[k].pos.y), z: Math.round(remotos[k].pos.z) })),

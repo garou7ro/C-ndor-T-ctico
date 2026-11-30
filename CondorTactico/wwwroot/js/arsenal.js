@@ -211,28 +211,30 @@
         const p=obtenerPerfil(id).sonido;
         tasa=Math.round(acotar(tasa,8000,192000,44100));
         const duracion=p.duracion*(sobrecarga?1.08:1),n=Math.ceil(duracion*tasa),muestras=new Float32Array(n);
-        let fase=0,semilla=p.semilla,ruidoAnterior=0,pico=0;
-        const tono=sobrecarga?1.16:1,deslizamiento=Math.log(p.fin/p.inicio);
+        let fase=0,semilla=p.semilla,grave=0,medio=0,aire=0,pico=0,media=0;
+        const indice=obtenerPerfil(id).forma;
+        // Transitorio balístico, cuerpo grave y mecanismo: sin el barrido tonal del láser.
+        const cuerpo=(58+p.fin*.105+indice*.7)*(sobrecarga?.94:1);
+        const corteGrave=1-Math.exp(-2*Math.PI*(210+indice*11)/tasa);
+        const corteMedio=1-Math.exp(-2*Math.PI*(1300+p.inicio*.24)/tasa);
+        const corteAire=1-Math.exp(-2*Math.PI*Math.min(tasa*.38,5700+indice*95)/tasa);
         for(let i=0;i<n;i++){
             const t=i/tasa,q=t/duracion;
-            const f=Math.min(tasa*.18,p.inicio*Math.exp(deslizamiento*q)*tono);
-            fase+=Math.PI*2*f/tasa;
-            let onda=0,norma=0;
-            const fm=p.fm*(1-q)*Math.sin(fase*p.relacion);
-            for(let h=0;h<p.armonicos.length;h++){
-                if(f*(h+1)>tasa*.44)break;
-                onda+=Math.sin(fase*(h+1)+fm/(h+1))*p.armonicos[h];norma+=p.armonicos[h];
-            }
             semilla=(Math.imul(1664525,semilla)+1013904223)|0;
             const ruido=(semilla>>>0)/2147483648-1;
-            const transiente=(ruido-ruidoAnterior)*.5;ruidoAnterior=ruido;
-            const ataque=Math.min(1,t/(.0025+(p.duracion>.25?.002:0)));
-            const cola=Math.min(1,(duracion-t)/.018);
-            const articulacion=p.ritmo?(.72+.28*Math.cos(q*Math.PI*2*p.ritmo)):1;
-            const env=ataque*cola*Math.exp(-q*(sobrecarga?3.0:3.8))*articulacion;
-            const valor=(onda/Math.max(1,norma)+transiente*p.ruido*Math.exp(-q*12))*env;
-            muestras[i]=valor;pico=Math.max(pico,Math.abs(valor));
+            grave+=corteGrave*(ruido-grave);medio+=corteMedio*(ruido-medio);aire+=corteAire*(ruido-aire);
+            fase+=Math.PI*2*cuerpo*(.78+.22*Math.exp(-t*22))/tasa;
+            const ataque=Math.min(1,t/.0008),cola=Math.min(1,(duracion-t)/.016);
+            const golpe=(aire-medio)*Math.exp(-t/(.011+indice*.00045))*(1.6+p.ruido);
+            const presion=(grave*3.1+Math.sin(fase)*.44)*Math.exp(-t/(.032+duracion*.14));
+            const mecanismo=Math.sin(2*Math.PI*(820+indice*61)*t)*Math.exp(-t/.009)*.10;
+            const reflexion=medio*.31*Math.exp(-t/(.043+duracion*.13))*(1+.1*Math.sin(q*indice*5));
+            const valor=Math.tanh((golpe+presion+mecanismo+reflexion)*1.25)*ataque*cola;
+            muestras[i]=valor;media+=valor;
         }
+        // Quitar continua antes de normalizar evita clics y conserva margen entre capas.
+        media/=n;
+        for(let i=0;i<n;i++){muestras[i]-=media*Math.min(1,i/(tasa*.002),(n-1-i)/(tasa*.008));pico=Math.max(pico,Math.abs(muestras[i]));}
         const escala=pico>.0001?.72/pico:1;
         for(let i=0;i<n;i++)muestras[i]*=escala;
         muestras[0]=muestras[n-1]=0;

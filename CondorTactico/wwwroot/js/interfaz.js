@@ -11,22 +11,18 @@ window.InterfazJuego = (function () {
     // Catálogo (sincronizado con GestorEstadoGlobal.cs)
     const catalogoArticulos = [
         // Aviones
-        { id: 'NAVE_CONDOR_X', nombre: 'Cóndor Áureo', categoria: 'Aeronave', precio: 0, color: 0x00dcff, desc: 'El avión insignia: equilibrado, resistente y con doble cañón.' },
-        { id: 'NAVE_F35', nombre: 'Prisma NX', categoria: 'Aeronave', precio: 0, color: 0x00e5ff, desc: 'Caza compacto de ala delta: manejo ágil y cadencia sostenida.' },
-        { id: 'NAVE_F22', nombre: 'Espectro V', categoria: 'Aeronave', precio: 450, color: 0x90caf9, desc: 'Caza furtivo de ala lambda: velocidad y estabilidad.' },
-        { id: 'NAVE_B2', nombre: 'Eclipse B‑2', categoria: 'Aeronave', precio: 600, color: 0x00e676, desc: 'Ala volante pesada con triple láser y escudo reforzado.' },
+        { id: 'NAVE_CONDOR_X', nombre: 'Cóndor Áureo', categoria: 'Aeronave', precio: 0, color: 0x87939d, desc: 'El avión insignia: equilibrado, resistente y con doble cañón.' },
+        { id: 'NAVE_F35', nombre: 'Prisma NX', categoria: 'Aeronave', precio: 0, color: 0x75848f, desc: 'Caza compacto monomotor: manejo ágil y cadencia sostenida.' },
+        { id: 'NAVE_F22', nombre: 'Espectro V', categoria: 'Aeronave', precio: 450, color: 0x687580, desc: 'Caza furtivo de ala lambda: velocidad y estabilidad.' },
+        { id: 'NAVE_B2', nombre: 'Eclipse B‑2', categoria: 'Aeronave', precio: 600, color: 0x424b53, desc: 'Ala volante pesada con triple láser y escudo reforzado.' },
         // v5.3
-        { id: 'NAVE_HALCON', nombre: 'Saeta', categoria: 'Aeronave', precio: 350, color: 0xffd54f, desc: 'El más rápido de todos. Su tonel se recarga en menos de un segundo, pero aguanta poco.' },
-        { id: 'NAVE_VIBORA', nombre: 'Ofidio', categoria: 'Aeronave', precio: 700, color: 0xff3d57, desc: 'Caza de ataque: su medidor de superpoder se llena un 40 % más rápido.' },
-        { id: 'NAVE_TITAN', nombre: 'Bastión', categoria: 'Aeronave', precio: 850, color: 0xff9100, desc: 'Una fortaleza voladora: blindaje enorme y triple cañón pesado (+25 % de daño). Muy lento.' },
-        { id: 'NAVE_VALKIRIA', nombre: 'Serafín', categoria: 'Aeronave', precio: 1500, color: 0xd500f9, desc: 'Escolta de delta recortada con triple láser y escudo regenerativo.' },
+        { id: 'NAVE_HALCON', nombre: 'Saeta', categoria: 'Aeronave', precio: 350, color: 0x9f9e94, desc: 'El más rápido de todos. Su tonel se recarga en menos de un segundo, pero aguanta poco.' },
+        { id: 'NAVE_VIBORA', nombre: 'Ofidio', categoria: 'Aeronave', precio: 700, color: 0x657166, desc: 'Caza de ataque: su medidor de superpoder se llena un 40 % más rápido.' },
+        { id: 'NAVE_TITAN', nombre: 'Bastión', categoria: 'Aeronave', precio: 850, color: 0x887c69, desc: 'Una fortaleza voladora: blindaje enorme y triple cañón pesado (+25 % de daño). Muy lento.' },
+        { id: 'NAVE_VALKIRIA', nombre: 'Serafín', categoria: 'Aeronave', precio: 1500, color: 0x7a7c87, desc: 'Escolta de delta recortada con triple láser y escudo regenerativo.' },
 
-        // Pinturas
-        { id: 'SKIN_ESTANDAR', nombre: 'Azul Cielo Eléctrico', categoria: 'Apariencia', precio: 0, color: 0x00dcff, desc: 'Acabado azul metálico con luces cian.' },
-        { id: 'SKIN_ORO_IMPERIAL', nombre: 'Sol de Oro Inca', categoria: 'Apariencia', precio: 500, color: 0xffb800, desc: 'Pintura dorada inspirada en el emblema del Cóndor.' },
-        { id: 'SKIN_CARMESI', nombre: 'Rojo Fénix', categoria: 'Apariencia', precio: 350, color: 0xff3d57, desc: 'Rojo intenso de escuadrón de alta velocidad.' },
-        { id: 'SKIN_ARTICO_ANDINO', nombre: 'Verde Esmeralda', categoria: 'Apariencia', precio: 300, color: 0x00e676, desc: 'Brillo verde esmeralda de alta visibilidad.' },
-        { id: 'SKIN_FURTIVO_NOCTURNO', nombre: 'Violeta Galáctico', categoria: 'Apariencia', precio: 400, color: 0xd500f9, desc: 'Estilo nocturno con estelas púrpura.' },
+        // Una sola colección de libreas y acabados para el catálogo y la galería.
+        ...window.AcabadosCondor.catalogo.filter(a=>a.categoria==='Apariencia'),
 
         // Mejoras (niveles 1 a 5). Las cuatro primeras son de cada avión: mejorar Prisma NX no mejora Eclipse.
         { id: 'MEJORA_BLINDAJE', nombre: 'Blindaje', categoria: 'Mejora', precioBase: 180, nivelMax: 5, porAvion: true, desc: '+20 de casco por nivel.' },
@@ -191,6 +187,7 @@ window.InterfazJuego = (function () {
     let ultimaConfigPartida = { modalidad: 'CampanaCasual', nivel: 1 };
     let salaMultijugador = null;
     let seccionModalActual = null;
+    let focoAntesModal = null;
     let galeriaFlota = null;
     let temporizadorTextoFlota = null;
     let personalizacionPendiente = null;
@@ -409,7 +406,7 @@ window.InterfazJuego = (function () {
         const nave = articulo(id), pintura = articulo(skin);
         const pinturas = catalogoArticulos.filter(a => a.categoria === 'Apariencia' && (!a.soloRecompensa || estado.comprados.includes(a.id)));
         const selector = document.getElementById('galeria-pinturas');
-        selector.innerHTML = pinturas.map(a => `<button type="button" class="pintura-opcion ${a.id === skin ? 'seleccionada' : ''}" data-pintura="${a.id}" aria-pressed="${a.id === skin}" aria-label="Previsualizar ${escapar(a.nombre)}${estado.comprados.includes(a.id) ? '' : ' · ' + a.precio + ' monedas'}" title="${escapar(a.nombre)}" style="--pintura:#${a.color.toString(16).padStart(6, '0')}"><span class="pintura-muestra" aria-hidden="true"></span><span class="pintura-opcion-nombre">${escapar(a.nombre)}</span>${estado.comprados.includes(a.id) ? '' : '<small>' + formatoNumero(a.precio) + '</small>'}</button>`).join('');
+        selector.innerHTML = pinturas.map(a => `<button type="button" class="pintura-opcion ${a.id === skin ? 'seleccionada' : ''}" data-pintura="${a.id}" aria-pressed="${a.id === skin}" aria-label="Previsualizar ${escapar(a.nombre)}${estado.comprados.includes(a.id) ? '' : ' · ' + a.precio + ' monedas'}" title="${escapar(a.desc)}" style="--pintura:#${a.color.toString(16).padStart(6, '0')}"><span class="pintura-muestra" aria-hidden="true"></span><span class="pintura-opcion-datos"><span class="pintura-opcion-nombre">${escapar(a.nombre)}</span><span class="pintura-acabado">${escapar(a.acabado||'Satinado')}</span></span><small>${estado.comprados.includes(a.id) ? 'En hangar' : formatoNumero(a.precio)+' CR'}</small></button>`).join('');
         selector.querySelectorAll('[data-pintura]').forEach(b => { b.onclick = () => {
             galeriaFlota.skin = b.dataset.pintura;
             previsualizarPersonalizacion();
@@ -724,7 +721,7 @@ window.InterfazJuego = (function () {
             case 'resultadoCompra':
                 compraEnCurso = false;
                 if (msg.perfil) aplicarPerfil(msg.perfil);
-                sonar(msg.ok ? 'item' : 'peligro');
+                sonar(msg.ok ? (msg.accion?.startsWith('comprar')?'compra':'item') : 'error');
                 refrescarMenuPrincipal();
                 if (msg.ok) {
                     const art = articulo(msg.id) || {};
@@ -967,7 +964,7 @@ window.InterfazJuego = (function () {
 
     function obtenerColorSkinActual() {
         const item = articulo(estado.skinEquipada);
-        return item ? item.color : 0x00dcff;
+        return item ? item.color : 0x87939d;
     }
 
     function fechaDiaLocal(fecha = new Date()) {
@@ -1064,7 +1061,7 @@ window.InterfazJuego = (function () {
 
         const siguiente = misionesCampana[Math.min(9, Math.max(0, estado.nivelMaxCampana - 1))];
         const elSiguiente = document.getElementById('menu-siguiente-mision');
-        if (elSiguiente) elSiguiente.textContent = `Misión ${siguiente.nivel} · ${siguiente.mapa}`;
+        if (elSiguiente) elSiguiente.textContent = 'Intercepción sobre el Titicaca';
 
         const naveInfo = articulo(estado.aeronaveEquipada) || catalogoArticulos[0];
         const skinInfo = articulo(estado.skinEquipada) || articulo('SKIN_ESTANDAR');
@@ -1166,7 +1163,11 @@ window.InterfazJuego = (function () {
         }
         if (seccion === 'logros') { seccion = 'progreso'; subseccion = 'logros'; }
         seccionModalActual = seccion;
-        document.getElementById('contenedor-modal').classList.toggle('entrada-inicial',seccion==='bienvenida');
+        const contenedor = document.getElementById('contenedor-modal');
+        if(contenedor.classList.contains('oculta')) focoAntesModal=document.activeElement;
+        contenedor.dataset.seccion = seccion;
+        delete contenedor.dataset.vista;
+        contenedor.classList.toggle('entrada-inicial',seccion==='bienvenida');
         const info = SECCIONES[seccion] || SECCIONES.casual;
         document.getElementById('modal-titulo').innerHTML = `${ico(info.ico)}<span>${info.titulo}</span>`;
         document.getElementById('contenedor-modal').classList.toggle('obligatorio', seccion === 'bienvenida' || seccion === 'cuenta');
@@ -1181,6 +1182,7 @@ window.InterfazJuego = (function () {
         else if (seccion === 'progreso') renderizarModalProgreso(subseccion || 'rango');
         else if (seccion === 'ajustes') renderizarModalAjustes(null);
         else if (seccion === 'operaciones') renderizarOperaciones(subseccion || 'entrenamiento');
+        if(!contenedor.contains(document.activeElement)) contenedor.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
     }
 
     function cerrarModal() {
@@ -1191,6 +1193,8 @@ window.InterfazJuego = (function () {
         sonar('click');
         seccionModalActual = null;
         document.getElementById('contenedor-modal').classList.add('oculta');
+        if(focoAntesModal?.isConnected) focoAntesModal.focus({preventScroll:true});
+        focoAntesModal=null;
     }
 
     const pestanasModal = () => document.getElementById('modal-pestanas');
@@ -1245,6 +1249,12 @@ window.InterfazJuego = (function () {
         cuerpo.innerHTML = '';
         cuerpo.appendChild(cabecera);
 
+        const operacion=document.createElement('article');operacion.className='panel operacion-vuelo';
+        const mejor=estado.operacionTiticaca||{};
+        operacion.innerHTML=`<div><span class="etiqueta">OPERACIÓN · VUELO LIBRE 3D</span><h3>Intercepción sobre el Titicaca</h3><p>Localiza tres enlaces Obsidiana, evita sus escoltas y regresa al punto seguro. Una salida, siete minutos y vuelo en todas las direcciones.</p><p>${mejor.estrellas?`Mejor resultado: ${mejor.estrellas} / 3 estrellas · ${formatoNumero(mejor.mejorPuntaje||0)} puntos`:'Operación independiente · conserva el avance de tus diez misiones.'}</p></div><button id="campana-vuelo-preparar" class="boton primario">Preparar operación</button>`;
+        cuerpo.appendChild(operacion);
+        operacion.querySelector('button').onclick=()=>mostrarBriefingVuelo(cuerpo);
+
         const grid = document.createElement('div');
         grid.className = 'grilla';
         misionesCampana.forEach(m => {
@@ -1279,6 +1289,47 @@ window.InterfazJuego = (function () {
             grid.appendChild(card);
         });
         cuerpo.appendChild(grid);
+    }
+
+    function mostrarBriefingVuelo(cuerpo){
+        document.getElementById('contenedor-modal').dataset.vista='briefing';
+        document.getElementById('modal-titulo').innerHTML='<span>Preparación de misión</span><small>OP. 01 / TITICACA</small>';
+        pestanasModal().innerHTML='';
+        const d=window.CampanaVueloCondor.definicion;
+        // Proyección local de las balizas reales; el fondo es un esquema, no cartografía geográfica.
+        const punto=p=>[360+p[0]*.36,45+(p[2]+400)*.18];
+        const base=punto(d.base),sectores=d.rutas.map(punto),ruta=[base,...sectores,base].map(p=>p.join(',')).join(' ');
+        const controles=accion=>`<kbd>${escapar(window.EntradaJuego.etiqueta(accion))}</kbd>`;
+        const mejor=estado.operacionTiticaca||{};
+        cuerpo.innerHTML=`<article class="briefing-vuelo">
+            <section class="briefing-cartografia" aria-label="Esquema de ruta de la operación">
+                <div class="briefing-mapa-cabecera"><span>TORRE KILLA / SECTOR TITICACA</span><span>N ↑ · ESQUEMA TÁCTICO</span></div>
+                <svg class="briefing-mapa" viewBox="0 0 720 360" role="img" aria-label="Esquema sin escala: desde la base, interceptar los sectores uno, dos y tres, y regresar a la base.">
+                    <defs><pattern id="cuadricula-briefing" width="60" height="60" patternUnits="userSpaceOnUse"><path d="M60 0H0V60" fill="none" stroke="#a9c5d215"/><path d="M27 30h6m-3-3v6" stroke="#a9c5d218"/></pattern></defs>
+                    <path class="mapa-topografia" d="M0 0H283L256 50 285 89 246 121 272 160 215 203 245 237 205 280 222 314 180 355 198 390 140 416 178 450 118 492 145 529 93 570 108 603 76 650H0Z"/>
+                    <path class="mapa-topografia" d="M720 0H617L642 56 609 91 637 144 588 169 612 201 568 248 604 290 556 330 591 373 539 416 562 454 517 498 542 549 503 600 526 650H720Z"/>
+                    <g class="mapa-relieve"><path d="M0 58 173 39 214 73 182 108 221 146 169 192 196 231 150 270 173 309 127 352 148 389 93 426 124 461 65 508 91 547 43 594 62 650"/><path d="M0 114 104 89 157 125 118 166 149 206 102 246 126 287 77 329 103 368 50 412 73 452 19 495 40 539 0 577"/><path d="M720 85 667 112 692 150 649 189 673 234 626 278 654 325 610 369 642 414 597 461 621 502 579 548 608 595 565 650"/></g>
+                    <rect width="720" height="650" fill="url(#cuadricula-briefing)"/>
+                    <polyline class="mapa-ruta" points="${ruta}"/>
+                    ${sectores.map((p,i)=>`<g><circle class="mapa-sector" cx="${p[0]}" cy="${p[1]}" r="55"/><path d="M${p[0]-8} ${p[1]}h16m-8-8v16" stroke="#d9bd87"/><circle class="mapa-punto" cx="${p[0]}" cy="${p[1]}" r="3"/><text class="mapa-etiqueta" x="${p[0]+17}" y="${p[1]-14}">0${i+1}</text><text class="mapa-subetiqueta" x="${p[0]+17}" y="${p[1]+3}">INTERCEPCIÓN</text></g>`).join('')}
+                    <path d="M${base[0]} ${base[1]-11}l10 18-10-4-10 4Z" fill="#d5e4ec"/>
+                    <text class="mapa-etiqueta" x="${base[0]+20}" y="${base[1]+4}">BASE / REGRESO</text>
+                    <text class="mapa-subetiqueta" x="25" y="338">TITICACA · ALTIPLANO PERUANO</text><text class="mapa-subetiqueta" x="537" y="338">ESQUEMA / SIN ESCALA</text>
+                </svg>
+                <div class="briefing-mapa-pie"><span>── RUTA DE NAVEGACIÓN</span><span>◯ SECTOR DE INTERCEPCIÓN</span></div>
+                <div class="briefing-carga"><div><span>AERONAVE ASIGNADA</span><strong>${escapar(nombreAvion(estado.aeronaveEquipada))}</strong><small>${escapar((articulo(estado.skinEquipada)||{}).nombre||'Titanio satinado')} · ${escapar((articulo(estado.poderEquipado)||{}).nombre||'Onda Paralizante')}</small></div><small>${mejor.estrellas?`Mejor resultado: ${mejor.estrellas}/3 estrellas · ${formatoNumero(mejor.mejorPuntaje||0)} puntos`:'Estrellas: completar · volver en 5 min · conservar al menos 50 % del casco.'}</small></div>
+            </section>
+            <section class="briefing-ordenes" tabindex="0" aria-label="Órdenes de misión">
+                <p class="briefing-indice">OPERACIÓN 01 / INTERCEPCIÓN AÉREA</p><h3>Intercepción<br>sobre el Titicaca</h3>
+                <p class="briefing-resumen">Tres enlaces Obsidiana cruzan el sector con escolta. Intercepta cada enlace antes de que escape y regresa al punto seguro.</p>
+                <dl class="briefing-datos"><div><dt>Tiempo de misión</dt><dd>07:00</dd></div><div><dt>Blancos prioritarios</dt><dd>03 ENLACES</dd></div><div><dt>Ventana por enlace</dt><dd>${d.ventana} SEG</dd></div><div><dt>Recompensa base</dt><dd>${d.recompensa} CR</dd></div></dl>
+                <ol class="briefing-secuencia"><li><div><strong>Salida</strong>Alcanza la primera baliza e identifica el enlace.</div></li><li><div><strong>Intercepción</strong>Derriba los tres enlaces antes de que escapen.</div></li><li><div><strong>Regreso</strong>Vuelve a menos de ${d.radio} metros de la base. Sin reaparición.</div></li></ol>
+            </section>
+            <footer class="briefing-pie"><div class="briefing-controles">${controles('arriba')} ${controles('abajo')} Morro &nbsp; ${controles('izquierda')} ${controles('derecha')} Giro &nbsp; ${controles('objetivo')} Blanco &nbsp; ${controles('disparar')} Cañón<br><strong>Perder el avión, dejar escapar un enlace o agotar el tiempo termina la operación.</strong> La pausa detiene la misión. El resultado se guarda aparte de la campaña clásica.</div><div class="briefing-acciones"><button id="campana-vuelo-volver" class="boton secundario">Volver a campaña</button><button id="campana-vuelo-despegar" class="boton primario">Despegar <span aria-hidden="true">→</span></button></div></footer>
+        </article>`;
+        document.getElementById('campana-vuelo-despegar').onclick=()=>lanzarPartida('CampanaIntercepcion',2);
+        document.getElementById('campana-vuelo-volver').onclick=()=>abrirModal('casual');
+        document.getElementById('campana-vuelo-despegar').focus({preventScroll:true});
     }
 
     // ------------------------------------------------------------------------
@@ -2159,7 +2210,7 @@ window.InterfazJuego = (function () {
             if(galeriaFlota)actualizarPersonalizacionGaleria();else renderizarModalTienda('Mejora');
             return;
         }
-        sonar('item');
+        sonar('compra');
         estado.monedas -= costo;
         if (art.porAvion) {
             const d = estado.mejorasNave[nave] || (estado.mejorasNave[nave] = {});
@@ -2182,7 +2233,7 @@ window.InterfazJuego = (function () {
             if (!galeriaFlota) renderizarModalTienda(art.categoria);
             return;
         }
-        sonar('item');
+        sonar('compra');
         estado.monedas -= art.precio;
         if (!estado.comprados.includes(art.id)) estado.comprados.push(art.id);
         equiparItem(art, true, null);
@@ -2394,7 +2445,7 @@ window.InterfazJuego = (function () {
     };
 
     const NOMBRE_CORTO_MODO = {
-        CampanaCasual: 'Campaña', BatallaLibre: 'Batalla libre', TutorialInteractivo: 'Tutorial',
+        CampanaCasual: 'Campaña', CampanaIntercepcion: 'Intercepción Titicaca', BatallaLibre: 'Batalla libre', TutorialInteractivo: 'Tutorial',
         Multijugador_1v1: 'Duelo', Multijugador_2v2: '2 vs 2', Multijugador_Cooperativo: 'Cooperativo',
         Multijugador_Deathmatch: 'Deathmatch 3D', Multijugador_2v2_Arena: '2 vs 2 · 3D'
     };
@@ -2611,6 +2662,7 @@ window.InterfazJuego = (function () {
     // PARTIDAS, PAUSA Y RESULTADOS
     // ========================================================================
     function lanzarPartida(modalidad, nivel, extra) {
+        if(modalidad==='CampanaIntercepcion')nivel=2;
         if (galeriaFlota) cerrarGaleriaFlota(false);
         if (conBaseDatos() && !sesion.iniciada) { abrirModal('cuenta'); return; }
         if (seccionModalActual) {
@@ -2664,7 +2716,9 @@ window.InterfazJuego = (function () {
         if (!el) return;
         if(esModoArena(modalidad)&&ultimaConfigPartida.extra?.practicaAvion&&window.FormacionCondor?.nombre(ultimaConfigPartida.extra.entrenamiento?.objetivos)) {el.classList.remove('visible');return;}
         let etiqueta, titulo, detalle;
-        if (modalidad === 'ControlDelCielo') {
+        if(modalidad==='CampanaIntercepcion'){
+            etiqueta='Operación · vuelo libre 3D';titulo='Intercepción sobre el Titicaca';detalle='Tres enlaces · regresa al punto seguro';
+        } else if (modalidad === 'ControlDelCielo') {
             etiqueta='2 vs 2 · Control del cielo';titulo=window.ControlCielo.mapa(nivel).nombre;detalle='Ocupa el anillo · 1 punto por segundo · derribo +5';
         } else if (modalidad === 'CampanaCasual') {
             const m = misionesCampana[nivel - 1] || misionesCampana[0];
@@ -2707,6 +2761,7 @@ window.InterfazJuego = (function () {
     function etiquetaPartidaActual() {
         if(ultimaConfigPartida.extra?.practicaAvion&&window.FormacionCondor?.nombre(ultimaConfigPartida.extra.entrenamiento?.objetivos)) return window.FormacionCondor.nombre(ultimaConfigPartida.extra.entrenamiento.objetivos);
         const { modalidad, nivel } = ultimaConfigPartida;
+        if(modalidad==='CampanaIntercepcion')return 'Intercepción sobre el Titicaca';
         if (modalidad === 'CampanaCasual') {
             const m = misionesCampana[nivel - 1] || misionesCampana[0];
             return `Misión ${m.nivel} · ${m.mapa}`;
@@ -2727,6 +2782,7 @@ window.InterfazJuego = (function () {
             return;
         }
         overlay.classList.remove('oculta');
+        overlay.dataset.vista='pausa';
         overlay.classList.toggle('translucido', enRed);
         overlay.innerHTML = `
             <div class="overlay-panel">
@@ -2764,6 +2820,7 @@ window.InterfazJuego = (function () {
     }
 
     function alTerminarPartida(res) {
+        document.getElementById('overlay-resultado').dataset.vista='resultado';
         res = Object.assign({}, res, { prologo: !!(ultimaConfigPartida.extra && ultimaConfigPartida.extra.prologo), practicaAvion: !!(ultimaConfigPartida.extra && ultimaConfigPartida.extra.practicaAvion), expedicionId: ultimaConfigPartida.extra?.expedicion?.id || '' });
         if (!partidaActivaId || resultadosProcesados.has(partidaActivaId)) return;
         resultadosProcesados.add(partidaActivaId);
@@ -2771,6 +2828,7 @@ window.InterfazJuego = (function () {
         const nativo = conBaseDatos();
         publicarResultadoRonda(res);
         if (window.MusicaCondor) window.MusicaCondor.escena(res.victoria ? 'victoria' : 'hangar');
+        sonar(res.victoria ? 'victoria' : 'derrota');
         if (!nativo && !res.practicaAvion) {
             estado.partidas++;
             if (res.victoria) estado.victorias++;
@@ -2799,6 +2857,7 @@ window.InterfazJuego = (function () {
                 const prevEst = estado.estrellasNivel[res.nivelCampana] || 0;
                 if (res.estrellas > prevEst) estado.estrellasNivel[res.nivelCampana] = res.estrellas;
             }
+            if(res.victoria&&res.modalidad==='CampanaIntercepcion')estado.operacionTiticaca={estrellas:Math.max(estado.operacionTiticaca?.estrellas||0,res.estrellas),mejorPuntaje:Math.max(estado.operacionTiticaca?.mejorPuntaje||0,res.puntaje)};
 
             if (res.cargasMaximas > 0) estado.cargaMaximaLograda = true;
             rarezasNuevas = procesarRarezas(res.rarezas);
@@ -2819,7 +2878,7 @@ window.InterfazJuego = (function () {
         const enSala = esMulti && !!salaMultijugador && !salaMultijugador.anfitrionSalio;
         const tituloFin = esMulti
             ? (res.empate ? 'Empate' : (res.victoria ? (res.modalidad === 'Multijugador_Cooperativo' ? 'Misión cumplida' : 'Victoria') : 'Derrota'))
-            : (res.victoria ? 'Misión cumplida' : (porMeteoro ? 'Impacto de meteoro' : 'Avión derribado'));
+            : (res.victoria ? 'Misión cumplida' : res.operacion3d?'Operación fallida':(porMeteoro ? 'Impacto de meteoro' : 'Avión derribado'));
         const rivales = esMulti && salaMultijugador ? salaMultijugador.jugadores.filter(j => !j.esLocal && j.equipo !== (jugadorLocalSala() || {}).equipo).map(j => j.nombre) : [];
         let subtituloMulti = '';
         const arena = esModoArena(res.modalidad);
@@ -2842,7 +2901,7 @@ window.InterfazJuego = (function () {
                 <div class="overlay-cabecera">
                     <span class="etiqueta">${etiquetaPartidaActual()}</span>
                     <h2 class="overlay-titulo ${res.victoria ? 'victoria' : 'derrota'}">${tituloFin}</h2>
-                    ${esMulti ? `<p class="overlay-subtitulo">${escapar(subtituloMulti)}</p>` : res.victoria ? estrellasHtml(res.estrellas, true) : `<p class="overlay-subtitulo">${porMeteoro ? 'Esquiva las rocas con A / D, atraviésalas con un tonel (Shift) o destrúyelas a distancia.' : 'Usa el tonel (Shift) para esquivar ráfagas y vigila el brillo que anuncia cada disparo.'}</p>`}
+                    ${esMulti ? `<p class="overlay-subtitulo">${escapar(subtituloMulti)}</p>` : res.victoria ? estrellasHtml(res.estrellas, true) : `<p class="overlay-subtitulo">${res.operacion3d ? 'Consulta el informe de Torre Killa y prepara otra salida.' : porMeteoro ? 'Esquiva las rocas con A / D, atraviésalas con un tonel (Shift) o destrúyelas a distancia.' : 'Usa el tonel (Shift) para esquivar ráfagas y vigila el brillo que anuncia cada disparo.'}</p>`}
                 </div>
                 ${arena ? tablaMarcadorHtml(res.tabla || [], res.modalidad) : ''}
                 <div class="datos-grandes">
@@ -2893,7 +2952,6 @@ window.InterfazJuego = (function () {
             partidaRedEnCurso = false;
             const hudRed = document.getElementById('hud-red');
             if (hudRed) hudRed.classList.add('oculta');
-            sonar(res.victoria ? 'poder' : 'peligro');
             if (enSala) {
                 salaMultijugador.votosRevancha = salaMultijugador.votosRevancha || new Set();
                 actualizarEstadoRevancha();
@@ -3074,7 +3132,11 @@ window.InterfazJuego = (function () {
     }, { passive: false });
 
     window.addEventListener('keydown', (e) => {
-        if(e.code==='Tab'&&['bienvenida','cuenta'].includes(seccionModalActual)){const lista=Array.from(document.querySelectorAll('#contenedor-modal button:not(:disabled), #contenedor-modal input:not(:disabled)')).filter(b=>b.tabIndex>=0&&b.getClientRects().length>0);if(lista.length){const i=lista.indexOf(document.activeElement);e.preventDefault();lista[(i+(e.shiftKey?-1:1)+lista.length)%lista.length].focus();}return;}
+        if(seccionModalActual && e.code==='Tab') {
+            const controles=[...document.querySelectorAll('#contenedor-modal button:not(:disabled),#contenedor-modal input:not(:disabled),#contenedor-modal select:not(:disabled),#contenedor-modal textarea:not(:disabled),#contenedor-modal summary,#contenedor-modal [tabindex="0"]')].filter(b=>b.tabIndex>=0&&b.getClientRects().length>0);
+            if(controles.length) { const i=controles.indexOf(document.activeElement);e.preventDefault();controles[(i+(e.shiftKey?-1:1)+controles.length)%controles.length].focus(); }
+            return;
+        }
         if (galeriaFlota && e.code === 'Tab') {
             const botones = Array.from(document.querySelectorAll('#galeria-flota button:not(:disabled), #galeria-flota input:not(:disabled), #galeria-flota summary')).filter(b => b.tabIndex >= 0 && b.getClientRects().length > 0);
             if (botones.length) {
@@ -3174,7 +3236,7 @@ window.InterfazJuego = (function () {
         const contrato = estado.contratos.find(c => c.elegido && !c.completo);
         const m = estado.maestria[estado.aeronaveEquipada] || {};
         const jugar = document.getElementById('menu-cta-texto');
-        if (jugar) jugar.textContent = estado.expedicion?.activa ? 'Continuar expedición' : 'Jugar';
+        if (jugar) jugar.textContent = estado.expedicion?.activa ? 'Continuar expedición' : 'Iniciar operación';
         if (objetivo) objetivo.innerHTML = `<strong>Tu siguiente objetivo</strong><span>${contrato ? `${escapar(contrato.nombre)} · ${contrato.progreso || 0}/${contrato.meta}` : `Misión ${Math.min(10, estado.nivelMaxCampana)} · consigue tres estrellas`}</span><small>Maestría de ${escapar(nombreAvion(estado.aeronaveEquipada))}: ${m.nivel || 0}/5</small>`;
         const cuenta = document.getElementById('menu-cuenta');
         if (cuenta) cuenta.textContent = estado.invitado ? 'Iniciar sesión' : 'Mi cuenta';
@@ -3234,7 +3296,7 @@ window.InterfazJuego = (function () {
         m.nivel = m.xp = m.desafios.length;
         if (m.nivel >= 3) {
             const id = 'SKIN_MAESTRIA_' + nave.replace('NAVE_', '');
-            if (!articulo(id)) catalogoArticulos.push({ id, nombre: 'Maestría · ' + nombreAvion(nave), categoria: 'Apariencia', color: 0xffd166, precio: 0, desc: 'Distintivo conseguido con tres desafíos de esta aeronave.' });
+            if (!articulo(id)) catalogoArticulos.push({ id, nombre: 'Maestría · ' + nombreAvion(nave), categoria: 'Apariencia', color: 0x928d80 + Math.max(0,window.FlotaCondor.ids.indexOf(nave))*0x010101, precio: 0, desc: 'Aleación de escuadrón satinada, conseguida con tres desafíos de esta aeronave.' });
             if (!estado.comprados.includes(id)) estado.comprados.push(id);
         }
         estado.contratos.filter(c => c.elegido && !c.completo).forEach(c => {
@@ -3417,7 +3479,7 @@ window.InterfazJuego = (function () {
         if (accesibilidad) html += casilla('altoContraste', 'Contraste alto', 'Bordes definidos, texto claro y fondos opacos.') + casilla('reducirMovimiento', 'Reducir movimiento', 'Desactiva animaciones decorativas y sacudida de cámara.') + casilla('reducirDestellos', 'Reducir destellos', 'Atenúa avisos de impacto y efectos luminosos.') + rango('escalaHUD', 'Tamaño del HUD (%)', 100, 150, 10, b.escalaHUD || 100);
         else {
             html += rango('sensibilidadRaton', 'Sensibilidad del ratón', 0.25, 2, 0.05, b.sensibilidadRaton ?? 1) + rango('sensibilidadMando', 'Sensibilidad del mando', 0.25, 2, 0.05, b.sensibilidadMando ?? 1) + rango('zonaMuerta', 'Zona muerta del mando', 0, 0.4, 0.01, b.zonaMuerta ?? 0.15);
-            const nombres = { arriba: 'Morro / movimiento arriba', abajo: 'Morro / movimiento abajo', izquierda: 'Girar izquierda', derecha: 'Girar derecha', disparar: 'Disparar', tonel: 'Tonel', poder: 'Superpoder', pausa: 'Pausa', turbo: 'Turbo', frenar: 'Frenar', alabeoIzq: 'Alabeo izquierdo', alabeoDer: 'Alabeo derecho', marcador: 'Marcador', ping: 'Marcar objetivo', ayuda: 'Pedir ayuda', retirada: 'Pedir retirada' };
+            const nombres = { arriba: 'Morro / movimiento arriba', abajo: 'Morro / movimiento abajo', izquierda: 'Girar izquierda', derecha: 'Girar derecha', disparar: 'Disparar', tonel: 'Tonel', poder: 'Superpoder', pausa: 'Pausa', turbo: 'Turbo', frenar: 'Frenar', alabeoIzq: 'Alabeo izquierdo', alabeoDer: 'Alabeo derecho', marcador: 'Marcador', objetivo: 'Cambiar objetivo (arena 3D)', ping: 'Marcar objetivo', ayuda: 'Pedir ayuda', retirada: 'Pedir retirada' };
             html += '<h3>Personaliza tus teclas</h3><p class="tarjeta-texto">Pulsa una acción y después la tecla que quieras usar. Esc cancela. Se aplica a los dos motores; los controles del ratón siguen disponibles.</p><div class="teclas-configurables">' + Object.entries(nombres).map(([id, texto]) => `<button class="boton secundario" data-reasignar="${id}"><span>${texto}</span><kbd>${escapar((b.mapaTeclas?.[id] || window.EntradaJuego?.predeterminados()?.[id] || []).toString().replaceAll('Key', '').replaceAll('Arrow', ''))}</kbd></button>`).join('') + '</div>';
         }
         html += '</section>';
@@ -3466,6 +3528,7 @@ window.InterfazJuego = (function () {
     }
 
     function explicarResultado(res) {
+        if(res.operacion3d){const motivos={REGRESO_SEGURO:'Intercepciones completadas y regreso seguro.',ENLACE_ESCAPO:'Un enlace Obsidiana salió del sector. Prioriza el enlace sobre sus escoltas.',TIEMPO_AGOTADO:'Se agotaron los siete minutos. Usa el turbo entre sectores y reserva tiempo para regresar.',AVION_DERRIBADO:'Perdiste el avión. Gana altura sobre el relieve y evita las ráfagas de las escoltas.'};return `<h3>Informe de Torre Killa</h3><p>${escapar(motivos[res.operacion3d.motivo]||'Operación finalizada.')}</p><p>${res.operacion3d.interceptados} / 3 enlaces interceptados · ${res.estrellas} / 3 estrellas.</p><p>El mejor resultado se conserva por separado de las diez misiones clásicas.</p>`;}
         const precision = res.disparos > 0 ? Math.round(100 * res.impactos / res.disparos) : 0;
         const tipoCausa = String(res.causa || res.causaMuerte || res.motivoDerrota || '').toLowerCase();
         if(res.controlCielo)return `<h3>Control del cielo</h3><p>${escapar(res.controlCielo.mapa)} · ${escapar(res.marcadorEquipos||'')}</p><p>${res.controlCielo.segundosZona} s dentro del objetivo · ${res.bajas} derribos · ${res.muertes} caídas.</p><p>${escapar(res.controlCielo.autoridad)} · sin cambios de inventario ni MMR.</p>`;
@@ -3479,6 +3542,7 @@ window.InterfazJuego = (function () {
     return {
         empezarPrologo,
         jugarComoInvitado,
+        prepararVuelo3D:()=>{if(estado.expedicion?.activa){abrirModal('operaciones','expedicion');return;}abrirModal('casual');const b=document.getElementById('campana-vuelo-preparar');if(b)b.click();},
         obtenerPersonalizacionAvion,
         continuarVuelo: () => { if(conBaseDatos()&&sesion.pendiente){mostrarToast('Cargando tu perfil…');return;} if(estado.invitado&&!entradaConfirmada){abrirModal('bienvenida');return;} if (estado.expedicion?.activa) abrirModal('operaciones', 'expedicion'); else if (puedeIniciarPrologoAutomatico()) empezarPrologo(); else abrirModal('casual'); },
         abrirOperaciones: (vista) => abrirModal('operaciones', vista),

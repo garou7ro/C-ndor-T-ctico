@@ -48,23 +48,23 @@ namespace CondorTactico.Datos
             new("NAVE_SU57", CategoriaArticulo.Aeronave, 1300, Nombre: "Némesis"),
             new("NAVE_J20", CategoriaArticulo.Aeronave, 1400, Nombre: "Leviatán"),
 
-            new("SKIN_ESTANDAR", CategoriaArticulo.Apariencia, 0),
-            new("SKIN_ORO_IMPERIAL", CategoriaArticulo.Apariencia, 500),
-            new("SKIN_CARMESI", CategoriaArticulo.Apariencia, 350),
-            new("SKIN_ARTICO_ANDINO", CategoriaArticulo.Apariencia, 300),
-            new("SKIN_FURTIVO_NOCTURNO", CategoriaArticulo.Apariencia, 400),
-            new("SKIN_GLACIAR", CategoriaArticulo.Apariencia, 180, Nombre: "Glaciar polar", Color: 0x94fcff),
-            new("SKIN_COBRE", CategoriaArticulo.Apariencia, 240, Nombre: "Cobre solar", Color: 0xc56c39),
-            new("SKIN_OCASO", CategoriaArticulo.Apariencia, 260, Nombre: "Ocaso andino", Color: 0xff764e),
-            new("SKIN_AMATISTA", CategoriaArticulo.Apariencia, 360, Nombre: "Amatista", Color: 0x9568f5),
-            new("SKIN_LAGUNA", CategoriaArticulo.Apariencia, 300, Nombre: "Laguna turquesa", Color: 0x23bbaa),
-            new("SKIN_OBSIDIANA", CategoriaArticulo.Apariencia, 320, Nombre: "Titanio nocturno", Color: 0x576579),
+            new("SKIN_ESTANDAR", CategoriaArticulo.Apariencia, 0, Nombre: "Titanio satinado", Color: 0x87939d),
+            new("SKIN_ORO_IMPERIAL", CategoriaArticulo.Apariencia, 500, Nombre: "Bronce cepillado", Color: 0x9f9177),
+            new("SKIN_CARMESI", CategoriaArticulo.Apariencia, 350, Nombre: "Acero azul", Color: 0x52697a),
+            new("SKIN_ARTICO_ANDINO", CategoriaArticulo.Apariencia, 300, Nombre: "Porcelana ártica", Color: 0xc5c8c1),
+            new("SKIN_FURTIVO_NOCTURNO", CategoriaArticulo.Apariencia, 400, Nombre: "Grafito furtivo", Color: 0x303840),
+            new("SKIN_GLACIAR", CategoriaArticulo.Apariencia, 180, Nombre: "Plata polar", Color: 0xa5b0b7),
+            new("SKIN_COBRE", CategoriaArticulo.Apariencia, 240, Nombre: "Cobre envejecido", Color: 0x88705c),
+            new("SKIN_OCASO", CategoriaArticulo.Apariencia, 260, Nombre: "Arena mineral", Color: 0xa39983),
+            new("SKIN_AMATISTA", CategoriaArticulo.Apariencia, 360, Nombre: "Pizarra ahumada", Color: 0x676979),
+            new("SKIN_LAGUNA", CategoriaArticulo.Apariencia, 300, Nombre: "Oliva mineral", Color: 0x657166),
+            new("SKIN_OBSIDIANA", CategoriaArticulo.Apariencia, 320, Nombre: "Azul medianoche", Color: 0x2f4655),
 
-            new("ESQUEMA_LISO", CategoriaArticulo.Esquema, 0, Nombre: "Pintura limpia"),
-            new("ESQUEMA_VECTOR", CategoriaArticulo.Esquema, 220, Nombre: "Vector"),
-            new("ESQUEMA_CAMUFLAJE", CategoriaArticulo.Esquema, 280, Nombre: "Quebrada"),
-            new("ESQUEMA_CIRCUITO", CategoriaArticulo.Esquema, 360, Nombre: "Circuito"),
-            new("ESQUEMA_AURORA", CategoriaArticulo.Esquema, 420, Nombre: "Aurora"),
+            new("ESQUEMA_LISO", CategoriaArticulo.Esquema, 0, Nombre: "Monocromo"),
+            new("ESQUEMA_VECTOR", CategoriaArticulo.Esquema, 220, Nombre: "Línea de escuadrón"),
+            new("ESQUEMA_CAMUFLAJE", CategoriaArticulo.Esquema, 280, Nombre: "Bicolor táctico"),
+            new("ESQUEMA_CIRCUITO", CategoriaArticulo.Esquema, 360, Nombre: "Panelado técnico"),
+            new("ESQUEMA_AURORA", CategoriaArticulo.Esquema, 420, Nombre: "Flujo aerodinámico"),
             new("STICKER_NINGUNO", CategoriaArticulo.Sticker, 0, Nombre: "Sin sticker"),
             new("STICKER_CONDOR", CategoriaArticulo.Sticker, 180, Nombre: "Ala del Cóndor"),
             new("STICKER_RAYO", CategoriaArticulo.Sticker, 160, Nombre: "Rayo"),
@@ -95,7 +95,7 @@ namespace CondorTactico.Datos
         public static readonly IReadOnlyList<ArticuloTienda> Articulos = ArticulosBase.Concat(
             ArticulosBase.Where(a => a.Categoria == CategoriaArticulo.Aeronave).Select((a, i) =>
                 new ArticuloTienda("SKIN_MAESTRIA_" + a.Id[5..], CategoriaArticulo.Apariencia, 0,
-                    Nombre: "Emblema de maestría · " + (a.Nombre ?? a.Id[5..].Replace('_', ' ')), Color: 0xe8b64c + i * 256,
+                    Nombre: "Emblema de maestría · " + (a.Nombre ?? a.Id[5..].Replace('_', ' ')), Color: 0x928d80 + i * 0x010101,
                     Descripcion: "Acabado cosmético obtenido al completar tres desafíos distintos con este avión.", SoloRecompensa: true))).ToList();
 
         /// <summary>Lo que todo piloto nuevo tiene desde el primer día.</summary>

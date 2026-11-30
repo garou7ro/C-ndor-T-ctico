@@ -71,10 +71,10 @@ test('pintura visible en casco y bandas preserva cabina, paneles, metal y caché
     w.auditFlota.calibrarMaterialesInstanciaGLB(root, 'NAVE_SU57', 0xff0055, false, false);
     assert.notEqual(mesh.material[0], materiales[0]);
     assert.equal(mesh.material[0].roughness, .87); assert.equal(mesh.material[0].metalness, .12);
-    assert.equal(mesh.material[0].color.getHex(), 0xff0055);
+    assert.equal(mesh.material[0].color.getHex(), new THREE.Color(0xff0055).convertSRGBToLinear().getHex(), 'la pintura sRGB se convierte al espacio lineal del GLTF');
     assert.equal(mesh.material[1].roughness, .16); assert.equal(mesh.material[1].opacity, .7);
     assert.equal(mesh.material[2].metalness, .86);
-    assert.equal(mesh.material[3].color.getHex(), new THREE.Color(0xff0055).lerp(new THREE.Color(0xffffff), .32).getHex());
+    assert.equal(mesh.material[3].color.getHex(), new THREE.Color(0xff0055).convertSRGBToLinear().lerp(new THREE.Color(0xffffff), .08).getHex());
     assert.equal(mesh.material[1].color.getHex(), 0x667788); assert.equal(mesh.material[2].color.getHex(), 0xbbbbcc);
     assert.equal(materiales[0].color.getHex(), 0x343839);
     assert.equal(mesh.material[4].color.getHex(), 0x22282a); assert.equal(mesh.material[5].color.getHex(), 0x171d20);

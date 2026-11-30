@@ -9,7 +9,7 @@ const { randomUUID } = require('node:crypto');
 function interfaz(nativo = false) {
     const elementos = new Map(), mensajes = [], previsualizaciones = [], guardados = [], temporizadores = new Map();
     let siguienteTemporizador = 0, ultimaRestauracion;
-    const elemento = () => { const el = { classList: { contains: () => true, add() {}, remove() {}, toggle() {} }, style: { setProperty() {} }, dataset: {}, value: '', textContent: '', innerHTML: '', disabled: false, setAttribute() {}, appendChild() {}, insertAdjacentHTML() {}, focus() {}, querySelectorAll: () => [], querySelector: () => elemento() }; let html = ''; Object.defineProperty(el, 'innerHTML', { get: () => html, set: v => { html = v; el.escriturasHTML = (el.escriturasHTML || 0) + 1; } }); return el; };
+    const elemento = () => { const el = { classList: { contains: () => true, add() {}, remove() {}, toggle() {} }, style: { setProperty() {} }, dataset: {}, value: '', textContent: '', innerHTML: '', disabled: false, setAttribute() {}, appendChild() {}, insertAdjacentHTML() {}, contains(nodo) { return nodo === el; }, focus() {}, querySelectorAll: () => [], querySelector: () => elemento() }; let html = ''; Object.defineProperty(el, 'innerHTML', { get: () => html, set: v => { html = v; el.escriturasHTML = (el.escriturasHTML || 0) + 1; } }); return el; };
     const document = { documentElement: elemento(), createElement: elemento, getElementById: id => { if (!elementos.has(id)) elementos.set(id, elemento()); return elementos.get(id); }, querySelectorAll: () => [], querySelector: () => null };
     let volumen, inicio, vistaPrevia, restauraciones = 0;
     const eventos = new Map(), giros = [], zoom = [];
@@ -400,7 +400,7 @@ test('probar en vuelo lleva pintura y acabado del borrador sin modificar equipo 
     r.a.galeria().personalizacion = { esquema: 'ESQUEMA_AURORA', sticker: 'STICKER_INTI', texto: 'ENSAYO' };
     const original = JSON.stringify(r.a.estado());
     r.elementos.get('galeria-probar').onclick();
-    assert.equal(r.inicio().colorSkin, 0x9568f5);
+    assert.equal(r.inicio().colorSkin, r.a.articulo('SKIN_AMATISTA').color);
     assert.equal(r.inicio().personalizacion.esquema, 'ESQUEMA_AURORA');
     assert.equal(r.inicio().personalizacion.texto, 'ENSAYO');
     assert.equal(r.inicio().practicaAvion, true);
