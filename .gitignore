@@ -49,6 +49,13 @@ resultado.txt
 /publicacion/
 /publish/
 /artifacts/
+/dist/
+/herramientas/
+/certificado_privado/
+/instalador/*.exe
+/instalador/*.cer
+/instalador/SHA256SUMS.txt
+/instalador/RELEASE_NOTES.md
 /TestResults/
 *.zip
 *.7z

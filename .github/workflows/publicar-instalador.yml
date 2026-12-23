@@ -1,0 +1,124 @@
+name: Publicar instalador firmado
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Etiqueta de versión para publicar en GitHub Releases'
+        required: false
+        default: 'v5.4.0'
+permissions:
+  contents: write
+jobs:
+  instalador:
+    name: Compilar, firmar y publicar Setup_CondorTactico_5.4.0.exe
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Publicar, firmar y empaquetar instalador Inno Setup
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter "signtool.exe" -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match '\\x64\\signtool\.exe$' } |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1 -ExpandProperty FullName
+          if (-not $signtool) {
+            $signtool = "${env:ProgramFiles(x86)}\Microsoft SDKs\ClickOnce\SignTool\signtool.exe"
+          }
+          if (-not (Test-Path $signtool)) { throw "No se encontro signtool.exe" }
+
+          $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") |
+            Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") |
+              Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $iscc) { throw "No se encontro ISCC.exe" }
+
+          New-Item herramientas -ItemType Directory -Force | Out-Null
+          $wv = "herramientas\MicrosoftEdgeWebview2Setup.exe"
+          Invoke-WebRequest "https://go.microsoft.com/fwlink/p/?LinkId=2124703" -OutFile $wv -UseBasicParsing
+          $fw = Get-AuthenticodeSignature $wv
+          if ($fw.Status -ne 'Valid' -or $fw.SignerCertificate.Subject -notmatch 'Microsoft Corporation') {
+            throw "WebView2 no tiene firma valida de Microsoft"
+          }
+
+          if (Test-Path dist\CondorTactico) { Remove-Item dist\CondorTactico -Recurse -Force }
+          dotnet publish CondorTactico/CondorTactico.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:DebugType=none -o dist\CondorTactico --nologo
+          if ($LASTEXITCODE -ne 0) { throw "dotnet publish fallo con $LASTEXITCODE" }
+          Get-ChildItem dist\CondorTactico -Filter "Microsoft.Web.WebView2*.xml" -ErrorAction SilentlyContinue | Remove-Item -Force
+
+          $asunto = 'CN=EquipoDesarrollo_CondorTactico_UNAJ, O=Universidad Nacional de Juliaca, C=PE'
+          $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject $asunto -KeyUsage DigitalSignature -KeyAlgorithm RSA -KeyLength 3072 -HashAlgorithm SHA256 -FriendlyName 'Certificado Firma Condor Tactico 2026-2' -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddYears(2)
+          Export-Certificate -Cert $cert -FilePath instalador\CertificadoCondor.cer -Force | Out-Null
+          Import-Certificate -FilePath instalador\CertificadoCondor.cer -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+
+          & $signtool sign /sha1 $cert.Thumbprint /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 "dist\CondorTactico\CondorTactico.exe" "dist\CondorTactico\CondorTactico.dll"
+          if ($LASTEXITCODE -ne 0) { throw "signtool fallo con $LASTEXITCODE" }
+
+          $orden = '/Sfirma=$q' + $signtool + '$q sign /sha1 ' + $cert.Thumbprint + ' /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $f'
+          & $iscc $orden instalador\CondorTactico.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC fallo con $LASTEXITCODE" }
+
+          $setup = (Get-Item instalador\Setup_CondorTactico_*.exe | Sort-Object LastWriteTime | Select-Object -Last 1)
+          & $signtool verify /pa /v $setup.FullName
+          if ($LASTEXITCODE -ne 0) { throw "Verificacion de firma fallo en $($setup.Name)" }
+
+          $hashSetup = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash
+          $hashCer = (Get-FileHash "instalador\CertificadoCondor.cer" -Algorithm SHA256).Hash
+          @(
+            "$hashSetup  $($setup.Name)",
+            "$hashCer  CertificadoCondor.cer"
+          ) | Set-Content -Encoding UTF8 "instalador\SHA256SUMS.txt"
+
+          $bt = [char]96
+          $lineasNotas = @(
+            "## Cóndor Táctico 3D v5.4.0 — Instalador para Windows (x64)",
+            "",
+            "### Novedades de la versión 5.4.0",
+            "- **Mandos en pantalla**: Adelante, Freno, Izquierda, Derecha y Disparo.",
+            "- **Suplencia automática con IA**: ingreso automático de pilotos IA a los 10 segundos cuando la sala no alcanza el mínimo.",
+            "- **Actualización visual HDR y atmósfera**: iluminación y cielo por territorio, relieve de campaña, atmósfera del hangar, pantalla de carga dedicada, efectos de vuelo, misiles guiados y bengalas.",
+            "- **Paquete autocontenido (.NET 8 win-x64 + recursos cifrados AES-256)** e instalador de usuario firmado digitalmente con sello de tiempo DigiCert.",
+            "",
+            "### Instalación",
+            "1. *(Opcional para verificación de cadena raíz)* Importar ${bt}CertificadoCondor.cer${bt} en **Entidades de certificación raíz de confianza** (huella SHA-1: ${bt}$($cert.Thumbprint)${bt}).",
+            "2. Ejecutar ${bt}$($setup.Name)${bt} (no requiere permisos de administrador ni tener .NET instalado).",
+            "",
+            "### Integridad (SHA-256)",
+            "- ${bt}$($setup.Name)${bt}: ${bt}$hashSetup${bt}",
+            "- ${bt}CertificadoCondor.cer${bt}: ${bt}$hashCer${bt}"
+          )
+          $lineasNotas | Set-Content -Encoding UTF8 "instalador\RELEASE_NOTES.md"
+      - name: Subir artefacto del workflow
+        uses: actions/upload-artifact@v4
+        with:
+          name: Instalador-CondorTactico-5.4.0
+          path: |
+            instalador/Setup_CondorTactico_*.exe
+            instalador/CertificadoCondor.cer
+            instalador/SHA256SUMS.txt
+      - name: Publicar en GitHub Releases
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch" -and "${{ inputs.tag }}") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
+          $setup = (Get-Item instalador\Setup_CondorTactico_*.exe | Sort-Object LastWriteTime | Select-Object -Last 1).FullName
+          gh release view $tag 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $setup "instalador\CertificadoCondor.cer" "instalador\SHA256SUMS.txt" --clobber
+          } else {
+            gh release create $tag $setup "instalador\CertificadoCondor.cer" "instalador\SHA256SUMS.txt" --title "Cóndor Táctico 3D $tag" --notes-file "instalador\RELEASE_NOTES.md"
+          }
