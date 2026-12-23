@@ -37,7 +37,7 @@ test('centro de operaciones: navegación, foco, ventanas pequeñas y aeronave es
     });
     assert(layout.mapa.b<=layout.pie.y+1&&layout.ordenes.b<=layout.pie.y+1,`${width}: mapa y órdenes no invaden las acciones`);
     assert(layout.boton.b<=height,`${width}: despegar visible sin desplazar`);
-    if(height===540){await p.locator('.briefing-ordenes').focus();await p.keyboard.press('End');assert(await p.locator('.briefing-ordenes').evaluate(e=>e.scrollTop>0),'órdenes desplazables con el teclado');}
+    if(height===540){await p.locator('.briefing-ordenes').focus();await p.keyboard.press('End');assert(await p.waitForFunction(()=>document.querySelector('.briefing-ordenes').scrollTop>0,null,{timeout:3000}).then(()=>true,()=>false),'órdenes desplazables con el teclado');}
    }
    for(let i=0;i<6;i++){await p.keyboard.press('Tab');assert.equal(await p.evaluate(()=>document.getElementById('contenedor-modal').contains(document.activeElement)),true);}
    await p.keyboard.press('Escape');assert(await p.locator('#contenedor-modal').isHidden());

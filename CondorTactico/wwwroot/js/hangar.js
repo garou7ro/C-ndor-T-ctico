@@ -66,8 +66,8 @@ window.HangarCondor = (function () {
         caja(0,12.25,-40,28,2.3,.7,acero);
         // Una hoja corredera parcialmente cerrada conserva fondo oscuro detrás
         // del fuselaje y deja una abertura lateral de luz, como una nave operativa.
-        caja(-4.2,4.6,-39.1,17.6,12.2,.3,acero);
-        for(let y=-1.2;y<10.6;y+=.55)caja(-4.2,y,-38.92,17.4,.025,.04,aceroClaro);
+        caja(-12.2,4.6,-39.1,3.6,12.2,.3,acero);caja(12.2,4.6,-39.1,3.6,12.2,.3,acero);
+        for(let y=-1.2;y<10.6;y+=.55){caja(-12.2,y,-38.92,3.4,.025,.04,aceroClaro);caja(12.2,y,-38.92,3.4,.025,.04,aceroClaro);}
         caja(-11,13.3,-5,22.2,.3,70,acero,[0,0,.09]);caja(11,13.3,-5,22.2,.3,70,acero,[0,0,-.09]);
         for(const z of [-36,-22,-8,6,20,29]){
             for(const s of [-1,1]){
@@ -91,11 +91,8 @@ window.HangarCondor = (function () {
             caja(x-3.1,11.94,z,.05,.07,.8,aceroClaro);caja(x+3.1,11.94,z,.05,.07,.8,aceroClaro);
         }
         caja(-13.15,5.5,-39.2,.12,10,.12,fria);caja(13.15,5.5,-39.2,.12,10,.12,fria);
-        const cielo=registrar(new T.ShaderMaterial({depthWrite:false,fog:false,side:T.DoubleSide,toneMapped:false,
-            vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-            fragmentShader:'varying vec2 v;void main(){vec3 c=mix(vec3(.30,.37,.42),vec3(.16,.23,.32),smoothstep(.2,1.,v.y));gl_FragColor=vec4(c,1.);\n#include <encodings_fragment>\n}'
-        }));
-        const exterior=pieza(new T.PlaneGeometry(190,80),cielo,0,27,-160);exterior.castShadow=false;
+        // El atardecer, el reflejo del suelo y el polvo viven en su propio módulo.
+        const atmosfera=window.HangarAtmosferaCondor?window.HangarAtmosferaCondor.crear(T,grupo,matPiso):null;
         if(typeof document!=='undefined'&&document.createElement){
             const lienzo=document.createElement('canvas');lienzo.width=512;lienzo.height=256;
             const g=lienzo.getContext('2d');
@@ -103,7 +100,7 @@ window.HangarCondor = (function () {
                 g.fillStyle='rgba(205,211,210,.65)';g.textAlign='center';g.textBaseline='middle';g.font='700 190px Arial, sans-serif';g.fillText('07',256,132);
                 const tex=registrar(new T.CanvasTexture(lienzo));tex.encoding=T.sRGBEncoding;
                 const mat=registrar(new T.MeshStandardMaterial({map:tex,color:0xffffff,transparent:true,roughness:.95,metalness:0,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}));
-                const numero=pieza(new T.PlaneGeometry(7.2,3.6),mat,-4.2,5.8,-38.88);numero.castShadow=false;
+                const numero=pieza(new T.PlaneGeometry(6.4,3.2),mat,-17.6,6.4,-39.62);numero.castShadow=false;
             }
         }
         caja(-38,2,-100,24,7,16,metal(0x57646c,.93,.1));caja(40,1,-122,32,5,22,pared);
@@ -149,9 +146,10 @@ window.HangarCondor = (function () {
         for(const [geo,materiales] of lotes)for(const [mat,transformaciones] of materiales){
             const mesh=new T.InstancedMesh(geo,mat,transformaciones.length);for(let i=0;i<transformaciones.length;i++)mesh.setMatrixAt(i,transformaciones[i]);mesh.instanceMatrix.needsUpdate=true;mesh.castShadow=true;mesh.receiveShadow=true;grupo.add(mesh);instancias+=transformaciones.length;
         }
-        function actualizar(){/* Escena de servicio deliberadamente estática. */}
-        function destruir(){if(destruido)return;destruido=true;if(grupo.parent)grupo.parent.remove(grupo);recursos.forEach(r=>r.dispose());grupo.clear();}
-        return {grupo,anillo1:null,anillo2:null,actualizar,destruir,diagnostico:()=>({tipo:'hangar-industrial',instancias,objetos:grupo.children.length,recursos:recursos.size,destruido})};
+        // El edificio no se mueve: solo respiran la luz, las nubes y el polvo.
+        function actualizar(dt,prefs={},alto=0){if(atmosfera)atmosfera.actualizar(dt,prefs,alto);}
+        function destruir(){if(destruido)return;destruido=true;if(grupo.parent)grupo.parent.remove(grupo);if(atmosfera)atmosfera.liberar();recursos.forEach(r=>r.dispose());grupo.clear();}
+        return {grupo,atmosfera,anillo1:null,anillo2:null,actualizar,destruir,diagnostico:()=>({tipo:'hangar-industrial',instancias,objetos:grupo.children.length,recursos:recursos.size,destruido})};
     }
     return {construir};
 })();

@@ -509,6 +509,7 @@ window.Motor3D = (function () {
         if (!sonidoCondor) sonidoCondor = window.SonidoCondor.crear();
         sonidoCondor.configurar(volumenEfectos, audioSilenciado || audioFueraDeFoco || contextoGraficoPerdido);
         audioCtx = sonidoCondor.activar();
+        if (audioCtx) sonidoCondor.precalentar();
         if (audioCtx && !audioFirmas && window.ArsenalCondor) {
             busMaestro = sonidoCondor.bus();
             audioFirmas = window.ArsenalCondor.crearAudio(audioCtx, busMaestro);
@@ -560,10 +561,17 @@ window.Motor3D = (function () {
     }
 
     // Mezcla compartida: efectos, firmas y turbinas pasan por el mismo bus y limitador.
-    function actualizarMotorAudio(activo, factorVelocidad, enManiobra, modeloId = jugador.modeloId) {
+    function actualizarMotorAudio(activo, factorVelocidad, enManiobra, modeloId = jugador.modeloId, vuelo) {
         if (!sonidoCondor) return;
         sonidoCondor.motor(activo && !audioFueraDeFoco && !contextoGraficoPerdido && !audioSilenciado && volumenEfectos > .01,
-            factorVelocidad, enManiobra, modeloId);
+            factorVelocidad, enManiobra, modeloId, vuelo);
+        sonidoCondor.ambiente(!activo && modoEscena === 'HANGAR' && !audioFueraDeFoco && !audioSilenciado ? 'hangar' : null, .8);
+    }
+
+    // Una explosión lejana llega más tarde, más sorda y desde su lado.
+    function sonarExplosion(distancia = 0, pan = 0, escala = 1) {
+        if (audioSilenciado || audioFueraDeFoco || contextoGraficoPerdido || volumenEfectos <= .01) return;
+        try { inicializarAudio(); sonidoCondor?.efecto(escala > .7 ? 'explosion_grande' : 'explosion', { distancia, pan, volumen: Math.min(1, .55 + escala * .45), retraso: Math.min(.9, distancia / 1100) }); } catch (_) { /* Audio opcional. */ }
     }
 
     function sonarEfecto(tipo) {
@@ -1281,7 +1289,7 @@ window.Motor3D = (function () {
         const tinte = escenarioActivo && escenarioActivo.tinteMeteoro;
         material.userData.emisivoBase = 0;
         if (!tinte) return;
-        if (tinte.color) material.color.setHex(tinte.color);
+        if (tinte.color) material.color.setHex(tinte.color).convertSRGBToLinear();
         if (tinte.emisivo && material.emissive) material.emissive.setHex(tinte.emisivo);
         if (tinte.brillo) { material.emissiveIntensity = tinte.brillo; material.userData.emisivoBase = tinte.brillo; }
         if (typeof tinte.metal === 'number') { material.metalness = tinte.metal; material.roughness = 0.45; }
@@ -1375,6 +1383,11 @@ window.Motor3D = (function () {
         canvasElement.addEventListener('webglcontextrestored', () => {
             contextoGraficoPerdido = false; acumuladorFisica = 0; if (clock) clock.getDelta();
             if (window.EntradaJuego) window.EntradaJuego.limpiar();
+            // Los mapas de reflejos viven solo en la GPU: hay que volver a calcularlos.
+            const enHangar = !!entornoGeneral; entornoGeneral = null; configurarEntornoReflejosPBR();
+            if (enHangar) { entornoGeneral = scene.environment; scene.environment = bahiaHangar.atmosfera.crearEntorno(renderer, true) || entornoGeneral; }
+            else if (bahiaHangar && bahiaHangar.atmosfera) bahiaHangar.atmosfera.crearEntorno(renderer, true);
+            if (window.AmbienteVueloCondor) window.AmbienteVueloCondor.restaurar(serviciosArena());
         });
         renderer.setSize(window.innerWidth, window.innerHeight);
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -1479,6 +1492,38 @@ window.Motor3D = (function () {
     // Instancia una muestra de cada modelo, material y efecto del juego, la dibuja una vez fuera de pantalla
     // (con sombras) y la descarta: los shaders quedan compilados y los buffers/texturas ya están en la GPU,
     // así no hay tirones al entrar al hangar, al despegar ni en la primera explosión.
+    // three.js r128 espera a cada programa antes de pedir el siguiente. Aquí se envían todos juntos para que el
+    // controlador los compile en paralelo; al dibujar después, los mismos fuentes salen ya de su caché.
+    // Los programas de esta pasada no se usan: se descartan junto con el estado que three.js guardó de ellos.
+    async function compilarEnParalelo(escena, camara, alProgresar) {
+        const gl = renderer.getContext(), ext = gl.getExtension('KHR_parallel_shader_compile'), lista = renderer.info.programs;
+        if (!ext || !renderer.properties || !lista || gl.isContextLost()) return () => { };
+        const previos = lista.length, usos = lista.map(p => p.usedTimes), materiales = new Set(), comprobar = renderer.debug.checkShaderErrors;
+        escena.traverse(o => { for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m) materiales.add(m); });
+        const original = gl.getProgramParameter;
+        try {
+            renderer.debug.checkShaderErrors = false;
+            // Preguntar por uniformes obligaría a esperar: en esta pasada no hacen falta.
+            gl.getProgramParameter = (p, q) => q === gl.ACTIVE_UNIFORMS || q === gl.ACTIVE_ATTRIBUTES ? 0 : original.call(gl, p, q);
+            if (cinematica) cinematica.calentar(escena, camara, true); else renderer.compile(escena, camara);
+        } finally { delete gl.getProgramParameter; renderer.debug.checkShaderErrors = comprobar; }
+        const descartados = new Set(lista.splice(previos)), nuevos = [...descartados].map(p => p.program);
+        lista.forEach((p, i) => { p.usedTimes = usos[i]; });
+        // También un material ya en uso puede haber recibido aquí una variante nueva (otra luz, otra niebla):
+        // si apunta a un programa descartado, three.js debe prepararlo de nuevo al dibujar.
+        materiales.forEach(m => {
+            const datos = renderer.properties.get(m), variantes = datos.programs ? [...datos.programs.values()] : [];
+            if (!datos.currentProgram || descartados.has(datos.currentProgram) || variantes.some(p => descartados.has(p))) renderer.properties.remove(m);
+        });
+        const pendientes = new Set(nuevos), limite = performance.now() + 20000;
+        while (pendientes.size && performance.now() < limite && !gl.isContextLost()) {
+            for (const p of pendientes) if (gl.getProgramParameter(p, ext.COMPLETION_STATUS_KHR)) { gl.getProgramParameter(p, gl.LINK_STATUS); pendientes.delete(p); }
+            if (alProgresar) alProgresar(1 - pendientes.size / Math.max(1, nuevos.length));
+            await esperarFotograma();
+        }
+        return () => { if (!gl.isContextLost()) nuevos.forEach(p => gl.deleteProgram(p)); };
+    }
+
     async function calentarGPU(alProgresar) {
         const grupo = new THREE.Group();
         grupo.name = 'calentamientoGPU';
@@ -1542,19 +1587,27 @@ window.Motor3D = (function () {
         const destino = new THREE.WebGLRenderTarget(256, 256);
 
         enCalentamiento = true;
+        let soltar = null;
         try {
-            for (let k = 0; k < fabricas.length; k++) {
-                const obj = fabricas[k]();
+            const piezas = fabricas.map((fabrica, k) => {
+                const obj = fabrica();
                 obj.position.set((k % 6 - 2.5) * 5, 0.4, -6 - Math.floor(k / 6) * 7);
-                grupo.add(obj);
-                renderer.setRenderTarget(destino);
-                renderer.render(scene, camaraCalentamiento);
-                renderer.setRenderTarget(null);
-                if (alProgresar) alProgresar((k + 1) / fabricas.length);
+                return obj;
+            });
+            piezas.forEach(o => grupo.add(o));
+            soltar = await compilarEnParalelo(scene, camaraCalentamiento, f => { if (alProgresar) alProgresar(f * .7); });
+            piezas.forEach(o => grupo.remove(o));
+            for (let k = 0; k < fabricas.length; k++) {
+                grupo.add(piezas[k]);
+                // Mismo buffer y misma curva tonal que en juego: los programas compilados aquí son los que se usarán.
+                if (cinematica) cinematica.calentar(scene, camaraCalentamiento);
+                else { renderer.setRenderTarget(destino); renderer.render(scene, camaraCalentamiento); renderer.setRenderTarget(null); }
+                if (alProgresar) alProgresar(.7 + .3 * (k + 1) / fabricas.length);
                 await esperarFotograma();
             }
         } finally {
             enCalentamiento = false;
+            if (soltar) soltar();
             renderer.setRenderTarget(null);
             destino.dispose();
             scene.remove(grupo);
@@ -1572,7 +1625,11 @@ window.Motor3D = (function () {
     // Etapas con peso proporcional a su duración típica; alProgresar(fraccion 0..1, textoEtapa)
     async function precargarJuego(alProgresar, tiemposPrevios) {
         const t0 = performance.now();
-        const tiempos = Object.assign({}, tiemposPrevios || {});
+        cargando = true;
+        try { return await precargar(alProgresar, tiemposPrevios, t0); } finally { cargando = false; }
+    }
+    async function precargar(alProgresar, tiemposPrevios, t0) {
+        const tiempos = Object.assign({}, tiemposPrevios || {}), ligero = sinAceleracion();
         const reportar = (fraccion, texto) => { if (alProgresar) alProgresar(Math.max(0, Math.min(1, fraccion)), texto); };
         const info = obtenerInfoGpu();
         const gpuCorta = nombreGpuLegible(info.gpu);
@@ -1606,9 +1663,30 @@ window.Motor3D = (function () {
         reportar(0.76, 'Compilando shaders en la GPU…');
         await esperarFotograma();
         const tGpu = performance.now();
-        const programas = await calentarGPU(f => reportar(0.76 + 0.22 * f, 'Compilando shaders en la GPU…'));
+        // Sin tarjeta gráfica, compilar por adelantado cuesta más que hacerlo cuando toque.
+        const programas = ligero ? 0 : await calentarGPU(f => reportar(0.76 + 0.13 * f, 'Compilando shaders en la GPU…'));
         tiempos.calentamientoGpuMs = Math.round(performance.now() - tGpu);
 
+        // 4. Primer territorio de vuelo resuelto por adelantado: relieve, nubes y reflejos
+        const tMundo = performance.now();
+        if (!ligero && window.Arena3D && window.Arena3D.precalentar) {
+            reportar(0.9, 'Levantando la cordillera y el lago…'); await esperarFotograma();
+            try {
+                enCalentamiento = true;
+                const m = await window.Arena3D.precalentar(serviciosArena(), { mapa: 2, titicaca: true }, esperarFotograma, f => reportar(0.92 + 0.07 * f, 'Formando nubes sobre el Titicaca…'));
+                if (m && cinematica) {
+                    const cam = camera.clone(); cam.near = .5; cam.far = 30000; cam.position.set(0, 420, 0); cam.lookAt(0, 380, -600); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+                    const visible = grupoHangar && grupoHangar.visible; if (grupoHangar) grupoHangar.visible = false;
+                    scene.add(m.grupo); const soltar = await compilarEnParalelo(scene, cam); cinematica.calentar(scene, cam); soltar(); scene.remove(m.grupo);
+                    if (grupoHangar) grupoHangar.visible = visible;
+                }
+            } catch (e) { console.warn('[Carga] El territorio se preparará al despegar:', e); }
+            finally { enCalentamiento = false; }
+        }
+        tiempos.mundoVueloMs = Math.round(performance.now() - tMundo);
+
+        // El primer fotograma del menú se dibuja aún bajo la pantalla de carga: el fundido arranca limpio.
+        cargando = false; await esperarFotograma(); await esperarFotograma();
         reportar(1, 'Listo para despegar');
         tiempos.totalPrecargaMs = Math.round(performance.now() - t0);
         tiempos.desdeInicioPaginaMs = Math.round(performance.now());
@@ -1693,7 +1771,7 @@ window.Motor3D = (function () {
     function diagnosticoRendimiento() {
         const gpu = renderer ? obtenerInfoGpu() : null;
         return {
-            version:'5.3.22', modo:modoEscena, modalidad:estadoJuego.modalidad, mapa:opcionesPartida.nivel || 1,
+            version:'5.4.0', modo:modoEscena, modalidad:estadoJuego.modalidad, mapa:opcionesPartida.nivel || 1,
             perfil:perfilVisual, calidad:calidadGrafica, pixelRatio:renderer ? renderer.getPixelRatio() : null,
             resolucion:renderer ? [renderer.domElement.width,renderer.domElement.height] : null,
             escalaResolucion:Math.round(resolucionDinamica.escala*100)/100,
@@ -1824,27 +1902,29 @@ window.Motor3D = (function () {
         }
         if (grupoHangar) grupoHangar.visible = true;
         if (grupoMundoCombate) grupoMundoCombate.visible = false;
-        scene.background = new THREE.Color(0x0d141d);
-        scene.fog = new THREE.FogExp2(0x101925, 0.009);
-        renderer.toneMappingExposure = 0.85;
-        if (luzAmbiente) {
-            luzAmbiente.color.setHex(0xc1d0dc);
-            luzAmbiente.groundColor.setHex(0x242527);
-            luzAmbiente.intensity = 0.34;
+        aplicarLuzHangar();
+    }
+
+    // Ocaso por el portal, luminarias frías de la nave como luz de forma y reflejos del propio lugar.
+    let entornoGeneral = null;
+    function aplicarLuzHangar() {
+        const a = bahiaHangar && bahiaHangar.atmosfera, L = window.HangarAtmosferaCondor.LUZ;
+        scene.background = new THREE.Color(0x05070a);
+        scene.fog = new THREE.FogExp2(0x000000, L.densidad); scene.fog.color.setRGB(...L.niebla);
+        renderer.toneMappingExposure = L.exposicion;
+        if (a) {
+            if (!entornoGeneral) entornoGeneral = scene.environment;
+            scene.environment = a.entorno() || a.crearEntorno(renderer) || entornoGeneral;
         }
+        if (luzAmbiente) { luzAmbiente.color.setRGB(...L.cielo); luzAmbiente.groundColor.setRGB(...L.suelo); luzAmbiente.intensity = L.ambiente; }
         if (luzSol) {
-            luzSol.color.setHex(0xf4e7d3);
-            luzSol.intensity = 1.2;
-            luzSol.position.set(-8, 10, 8);
-            luzSol.target.position.set(0, 0, 0);
+            luzSol.color.setRGB(...L.solColor); luzSol.intensity = L.solIntensidad;
+            luzSol.position.set(...L.solPosicion); luzSol.target.position.set(0, 0, 0);
             configurarSombrasAeronaves(true);
         }
-        if (luzRellenoAeronaves) {
-            luzRellenoAeronaves.intensity = 0.42;
-            luzRellenoAeronaves.color.setHex(0xb3c9db);
-            luzRellenoAeronaves.position.set(10, 6, -8);
-        }
+        if (luzRellenoAeronaves) { luzRellenoAeronaves.intensity = L.rellenoIntensidad; luzRellenoAeronaves.color.setRGB(...L.rellenoColor); luzRellenoAeronaves.position.set(...L.rellenoPosicion); }
     }
+    function restaurarEntornoGeneral() { if (entornoGeneral) { scene.environment = entornoGeneral; entornoGeneral = null; } }
 
     // ========================================================================
     // ESCENA 2: MUNDO DE COMBATE (UN ESCENARIO PROPIO POR NIVEL, VER escenarios.js)
@@ -1859,8 +1939,8 @@ window.Motor3D = (function () {
         // La inspección concentra los texeles sobre la plataforma. El frente de
         // combate recupera su cobertura completa al salir del hangar.
         const c = luzSol.shadow.camera;
-        c.left = enHangar ? -9 : -34; c.right = -c.left;
-        c.top = enHangar ? 9 : 46; c.bottom = -c.top;
+        c.left = enHangar ? -13 : -34; c.right = -c.left;
+        c.top = enHangar ? 11 : 46; c.bottom = -c.top;
         luzSol.shadow.bias = enHangar ? -.0003 : -.0006;
         luzSol.shadow.normalBias = enHangar ? .015 : .04;
         c.updateProjectionMatrix();
@@ -2192,6 +2272,7 @@ window.Motor3D = (function () {
             emitirParticula,
             actualizarParticulas: (dt) => actualizarPoolParticulas(dt, 0),
             sonar: sonarEfecto,
+            sonarExplosion,
             motorAudio: actualizarMotorAudio,
             registrarPasoSimulacion: () => { if (medidorRendimiento) medidorRendimiento.simular(); },
             colorDisparo: (c) => c,
@@ -2404,6 +2485,7 @@ window.Motor3D = (function () {
     function iniciarPartida3D(config) {
         if(vistaArticulo)vistaArticulo.detener();
         if (medidorRendimiento) medidorRendimiento.reiniciar();
+        restaurarEntornoGeneral();
         previsualizacionHangar = null; reiniciarVistaHangar();
         opcionesPartida = config; acumuladorFisica = 0; tiempoFisica = 0;
         metricasPartida = { evasionesExitosas: 0, poderesUsados: 0, suministrosRecogidos: 0, danioPorCategoria: {} }; eventosPartida = [];
@@ -4176,6 +4258,9 @@ window.Motor3D = (function () {
     // ACTUALIZACIÓN DEL GAME LOOP 3D A 60 FPS
     // ========================================================================
     let enCalentamiento = false;
+    // Mientras la pantalla de carga cubre la escena no se dibuja el hangar: toda la GPU trabaja para cargar.
+    let cargando = false;
+    const sinAceleracion = () => !!(renderer && window.AmbienteVueloCondor && window.AmbienteVueloCondor.porSoftware(renderer));
 
     // Resolución dinámica: si la GPU no sostiene ~50 FPS, la resolución interna baja por pasos (hasta 70 %)
     // y se recupera cuando sobra margen. En GPU dedicadas no llega a activarse.
@@ -4214,6 +4299,16 @@ window.Motor3D = (function () {
         }
     }
 
+    // Lo que la óptica necesita saber de cada escena.
+    const opticaClasica = { modo: 'COMBATE', nivel: 1, velocidad: 0, dano: 0, destello: 0 };
+    const opticaHangar = { modo: 'HANGAR', foco: [16, 95], sol: { direccion: window.HangarAtmosferaCondor ? window.HangarAtmosferaCondor.SOL : [0, 1, 0], color: [1, .62, .34], libre: .55 } };
+    function contextoOptico() {
+        if (modoEscena === 'HANGAR') return opticaHangar;
+        if (modoEscena === 'ARENA' && window.AmbienteVueloCondor && window.AmbienteVueloCondor.activo()) return window.AmbienteVueloCondor.contexto();
+        opticaClasica.modo = modoEscena; opticaClasica.nivel = modoEscena === 'ARENA' ? opcionesPartida.nivel : nivelActivoCombate;
+        return opticaClasica;
+    }
+
     function bucleRenderizado() {
         requestAnimationFrame(bucleRenderizado);
         const inicioTrabajo = performance.now();
@@ -4223,6 +4318,7 @@ window.Motor3D = (function () {
         // El driver puede perder el contexto antes de entregar su evento al DOM.
         // No compilar shaders en ese intervalo: WebGL devuelve logs nulos.
         if (contextoGraficoPerdido || renderer.getContext().isContextLost()) { acumuladorFisica = 0; if (medidorRendimiento) medidorRendimiento.interrumpir(); return; }
+        if (cargando) return;
         const dtReal = Math.min(dtCrudo, 0.1);
         const elapsed = clock.getElapsedTime();
         uniformsGlobalesShader.uTime.value = elapsed;
@@ -4257,7 +4353,7 @@ window.Motor3D = (function () {
             const autoReset = renderer.info.autoReset;
             renderer.info.autoReset = false; renderer.info.reset();
             try {
-                if (cinematica) cinematica.renderizar(scene, camera, { modo: modoEscena, nivel: modoEscena === 'ARENA' ? opcionesPartida.nivel : nivelActivoCombate });
+                if (cinematica) cinematica.renderizar(scene, camera, contextoOptico());
                 else renderer.render(scene, camera);
             } finally { renderer.info.autoReset = autoReset; }
         }
@@ -4277,27 +4373,44 @@ window.Motor3D = (function () {
         }
     }
 
+    // Paseo de cámara del menú: planos sostenidos con deriva lenta y enlaces suaves entre ellos.
+    const PLANOS_HANGAR = [
+        { az: .06, el: .035, dist: 1, fov: 40, lado: .26, mira: .25 },
+        { az: -.42, el: -.055, dist: .84, fov: 44, lado: .27, mira: .15 },
+        { az: .50, el: .30, dist: 1.06, fov: 36, lado: .24, mira: -.7 },
+        { az: .22, el: .015, dist: .66, fov: 41, lado: .25, mira: -.05 },
+        { az: -.20, el: .20, dist: 1.22, fov: 34, lado: .25, mira: -.3 }
+    ], TRAMO_HANGAR = 13, ENLACE_HANGAR = 4.5;
+    let relojHangar = 0; const punteroHangar = { x: 0, y: 0, px: 0, py: 0 }, camaraHangar = {};
+    window.addEventListener('pointermove', e => { punteroHangar.x = e.clientX / innerWidth * 2 - 1; punteroHangar.y = e.clientY / innerHeight * 2 - 1; }, { passive: true });
+    function planoHangar(t) {
+        const n = PLANOS_HANGAR.length, i = Math.floor(t / TRAMO_HANGAR), f = t - i * TRAMO_HANGAR, a = PLANOS_HANGAR[i % n], b = PLANOS_HANGAR[(i + 1) % n];
+        const x = Math.max(0, (f - TRAMO_HANGAR + ENLACE_HANGAR) / ENLACE_HANGAR), q = x * x * x * (x * (x * 6 - 15) + 10), r = {};
+        for (const e in a) r[e] = a[e] + (b[e] - a[e]) * q;
+        r.az += Math.sin(t * .11) * .05; r.dist += Math.sin(t * .083 + 1) * .02; return r;
+    }
+
     function actualizarEscenaHangar(dt, elapsed) {
         // La reducción de movimiento mantiene un encuadre estable también en el menú.
-        if (bahiaHangar) bahiaHangar.actualizar(dt, { ...accesibilidadJuego, calidadGrafica });
-        if (accesibilidadJuego.reducirMovimiento) elapsed = 0;
-        // Vista de estudio 3/4 superior-frontal centrada entre los paneles de interfaz
-        if (vistaHangar.manual) elapsed = 0;
-        const anguloShowcase = Math.sin(elapsed * 0.055) * 0.045 + 0.06;
-        // El ala del bombardero y las colas altas caben al restablecer la vista.
-        // El zoom desplaza toda la cámara, incluso cuando la órbita está quieta.
-        const inspeccion = !!previsualizacionHangar;
-        const distanciaBase = inspeccion ? Math.max(10.0, radioEncuadreHangar * 2.6) : Math.max(10.0, radioEncuadreHangar * 2.35);
-        const distanciaVista = distanciaBase + vistaHangar.zoom;
-        const compacto = window.innerWidth < 650;
-        const fovHangar = inspeccion ? 43 : 39;
-        if(camera.fov !== fovHangar) { camera.fov = fovHangar; camera.updateProjectionMatrix(); }
-        camera.position.set(
-            Math.sin(anguloShowcase) * distanciaVista + 0.15,
-            .4 + distanciaVista * Math.max(.08, Math.min(1.25,(inspeccion ? .52 : .12)+vistaHangar.pitch)),
-            Math.cos(anguloShowcase) * distanciaVista
-        );
-        camera.lookAt(inspeccion || compacto ? .05 : -2.6, -.5, 0.0);
+        if (bahiaHangar) bahiaHangar.actualizar(dt, { ...accesibilidadJuego, calidadGrafica }, renderer.domElement.height);
+        const quieto = accesibilidadJuego.reducirMovimiento, inspeccion = !!previsualizacionHangar;
+        const cine = !quieto && !vistaHangar.manual && !inspeccion;
+        if (!cine) elapsed = 0; else relojHangar += dt;
+        const p = cine ? planoHangar(relojHangar) : PLANOS_HANGAR[0], mano = cine ? 1 : 0;
+        // Sigue al puntero con suavidad: un leve paralaje que da volumen a la nave.
+        const suave = 1 - Math.exp(-2.2 * dt); punteroHangar.px += (punteroHangar.x * mano - punteroHangar.px) * suave; punteroHangar.py += (punteroHangar.y * mano - punteroHangar.py) * suave;
+        const base = Math.max(10, radioEncuadreHangar * (inspeccion ? 2.6 : 2.35)), compacto = window.innerWidth < 650 || window.innerHeight > window.innerWidth;
+        const meta = {
+            az: p.az + (quieto ? 0 : punteroHangar.px * .055), el: (inspeccion ? .52 : p.el) + vistaHangar.pitch - (quieto ? 0 : punteroHangar.py * .03),
+            dist: base * p.dist + vistaHangar.zoom, fov: inspeccion ? 43 : p.fov, lado: inspeccion || compacto ? 0 : p.lado, mira: p.mira
+        };
+        // Al tomar el mando o inspeccionar no hay latencia; al volver al paseo, la cámara llega con calma.
+        const k = quieto || inspeccion || vistaHangar.manual ? 1 : 1 - Math.exp(-3 * dt), c = camaraHangar;
+        for (const e in meta) c[e] = c[e] === undefined ? meta[e] : c[e] + (meta[e] - c[e]) * k;
+        if (Math.abs(camera.fov - c.fov) > .001) { camera.fov = c.fov; camera.updateProjectionMatrix(); }
+        camera.position.set(Math.sin(c.az) * c.dist + .15, Math.max(-1.18, .4 + c.dist * Math.max(-.12, Math.min(1.25, c.el))), Math.cos(c.az) * c.dist);
+        // El encuadre se desplaza sobre el eje derecho de la cámara: la nave queda siempre junto al menú, no debajo.
+        const lado = c.lado * c.dist; camera.lookAt(.05 - Math.cos(c.az) * lado, c.mira, Math.sin(c.az) * lado);
 
         if (naveHangarMesh) {
             naveHangarMesh.position.y = naveHangarMesh.userData.alturaEstacionada;
@@ -4307,6 +4420,7 @@ window.Motor3D = (function () {
         }
         if(vistaArticulo)vistaArticulo.actualizar(dt,accesibilidadJuego);
         if (luzPuntoJugador) luzPuntoJugador.visible = false;
+        if (bahiaHangar && bahiaHangar.atmosfera) bahiaHangar.atmosfera.reflejar(renderer, scene, camera, cinematica && cinematica.compone() ? calidadGrafica : 'baja');
         if (anilloHangar1) anilloHangar1.rotation.z = elapsed * 0.5;
         if (anilloHangar2) anilloHangar2.rotation.z = -elapsed * 0.8;
     }
@@ -5911,6 +6025,9 @@ window.Motor3D = (function () {
         if (!mando.poderArena && mandoPrevioArena.poder) window.Arena3D.alPulsarAccion('poder', false);
         if (mando.maniobraArena && !mandoPrevioArena.maniobra) window.Arena3D.tonel();
         if (mando.pausa && !mandoPrevioArena.pausa) window.Arena3D.alternarMenu();
+        const vista = !!(window.EntradaJuego && window.EntradaJuego.boton('camara'));
+        if (vista && !mandoPrevioArena.camara) window.Arena3D.alPulsarAccion('camara', true);
+        mandoPrevioArena.camara = vista;
         mandoPrevioArena.poder = mando.poderArena;
         mandoPrevioArena.maniobra = mando.maniobraArena;
         mandoPrevioArena.pausa = mando.pausa;
@@ -6248,6 +6365,12 @@ window.Motor3D = (function () {
         },
         ejecutarManiobraEvasiva: () => (modoEscena === 'ARENA' ? window.Arena3D.tonel() : ejecutarManiobraEvasiva()),
         modoEscena: () => modoEscena,
+        // Datos de solo lectura para los mandos en pantalla (mandos-pantalla.js)
+        telemetria: () => {
+            if (modoEscena === 'ARENA') return window.Arena3D.telemetria();
+            if (modoEscena !== 'COMBATE' || !estadoJuego.enCurso) return null;
+            return { modo: 'clasico', x: jugador.x, z: jugador.z, limiteX: CONFIG_MOTOR.LIMITE_X_JUGADOR, limiteZMin: CONFIG_MOTOR.LIMITE_Z_MIN_JUGADOR, limiteZMax: CONFIG_MOTOR.LIMITE_Z_MAX_JUGADOR, disparos: estadoJuego.disparos || 0 };
+        },
         diagnosticoVisual: () => ({ calidad: calidadGrafica, intensidad: intensidadCinematica, ...(cinematica ? cinematica.diagnostico() : {}) }),
         diagnosticoRendimiento,
         reiniciarMedicionRendimiento: () => { if (medidorRendimiento) medidorRendimiento.reiniciar(); },
@@ -6262,6 +6385,7 @@ window.Motor3D = (function () {
         obtenerVidaJugador: () => ({ vida: Math.round(jugador.vida), escudo: Math.round(jugador.escudo) }),
         // Pruebas automáticas de los poderes cargables y las rarezas (modo clásico)
         _pruebasPoderes: window.__CONDOR_DEBUG__ === true ? {
+            relojHangar: t => { relojHangar = t; },
             cargar: () => { estadoJuego.cargaPoder = 100; },
             estado: () => ({
                 cargaPoder: Math.round(estadoJuego.cargaPoder), carga: cargaClasica ? +cargaClasica.nivel.toFixed(2) : null,
@@ -6281,7 +6405,7 @@ window.Motor3D = (function () {
                 for (let s = 0; s < segundos && estadoJuego.enCurso; s += paso) { t += paso; actualizarEscenaCombate(paso, t); }
             }
         } : undefined,
-        precargarJuego,
+        precargarJuego, sinAceleracion,
         reintentarMision: function (desdeCheckpoint) {
             if (!desdeCheckpoint) estadoJuego.checkpointJefe = false;
             if (window.InterfazJuego) window.InterfazJuego.relanzarMisionActual(undefined, { forzarJefe: !!desdeCheckpoint && estadoJuego.checkpointJefe });

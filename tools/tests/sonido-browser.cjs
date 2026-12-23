@@ -15,7 +15,7 @@ test('audio renderizado real: mezcla sin clipping, motor cacheado, silencio y li
    const mix=new OfflineAudioContext(2,sr*4,sr),b=SonidoCondor.crear({contexto:mix});b.configurar(1);b.activar();for(const t of SonidoCondor.tipos.slice(0,24))b.efecto(t);const lleno=b.diagnostico();b.efecto('implosion');const limitado=b.diagnostico();const mezclado=await mix.startRendering();await new Promise(r=>setTimeout(r,0));let maxMezcla=0;for(const p of [mezclado.getChannelData(0),mezclado.getChannelData(1)])for(const v of p)maxMezcla=Math.max(maxMezcla,Math.abs(v));const libre=b.diagnostico();b.destruir();
    return{silencioInicial,nodosIniciales,cacheado,pico,rms:Math.sqrt(energia/(audio.length*2)),cola,fin,destruido:a.diagnostico(),lleno,limitado,maxMezcla,libre};
   });
-  assert.equal(r.silencioInicial.fuentes,0);assert.equal(r.silencioInicial.buffers,0);assert.equal(r.cacheado.fuentes,r.nodosIniciales);assert.equal(r.cacheado.buffers,6);
+  assert.equal(r.silencioInicial.fuentes,0);assert.equal(r.silencioInicial.buffers,0);assert.equal(r.cacheado.fuentes,r.nodosIniciales);assert.equal(r.cacheado.buffers,8);
   assert(r.pico>.03&&r.pico<.85);assert(r.rms>.008);assert(r.cola<.00001);assert.equal(r.fin.voces,0);assert.equal(r.fin.motor,false);assert.equal(r.destruido.buffers,0);
   assert.equal(r.lleno.voces,24);assert.equal(r.limitado.voces,24);assert(r.limitado.picoVoces<=24);assert(r.maxMezcla<.85);assert.equal(r.libre.voces,0);assert.deepEqual(errores,[]);
  }finally{await browser.close();}

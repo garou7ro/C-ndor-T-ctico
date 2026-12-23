@@ -84,6 +84,7 @@ window.Arena3D = (function () {
     const FOR = window.FormacionCondor;
     let instructorVuelo = null;
     let amenazaVuelo = null;
+    let fx = null;                     // EfectosVueloCondor de la partida en curso
     let leccionVuelo = null, ultimoAvisoEnergia = -10;
     let opcionesArena = {};
     const preferencias = () => opcionesArena;
@@ -186,7 +187,7 @@ window.Arena3D = (function () {
     let rafagaPendiente = 0;
     let secuenciaMuerte = 0;
     let estadisticas = { disparos: 0, impactos: 0 };
-    const estadIA = { disparos: 0, impactos: 0 };
+    const estadIA = { disparos: 0, impactos: 0, recorrido: 0 };
     let trauma = 0;
     let objetivoFijado = null;
     let selectorBlancos = null, botonObjetivoPrevio = false;
@@ -426,6 +427,7 @@ window.Arena3D = (function () {
             m.realista=true;m.direccionSol=window.CieloVolumetricoCondor.sol(m);
             m.paisaje=window.PaisajeCondor.crear(THREE,m);m.grupo.add(m.paisaje.grupo);m.agua=m.paisaje.agua;
             m.cieloVolumetrico=window.CieloVolumetricoCondor.crear(THREE,m);m.grupo.add(m.cieloVolumetrico.grupo);
+            m.vida=window.VidaPaisajeCondor?window.VidaPaisajeCondor.crear(THREE,m,(x,z)=>window.PaisajeCondor.altura(m,x,z)):null;if(m.vida)m.grupo.add(m.vida.grupo);
             // El relieve continuo sustituye las columnas de la arena antigua.
             // El suelo y los proyectiles usan su misma superficie triangulada.
             cacheMundos[clave]=m;return m;
@@ -527,47 +529,23 @@ window.Arena3D = (function () {
             if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
             grupo.add(inst);
         } else {
-            // Órbita: planeta bajo la arena, estrellas y campo de asteroides
-            const planeta = new THREE.Mesh(new THREE.SphereGeometry(5200, 64, 32), materialPaisaje(m, 'planeta', { color: 0x165b8c, emissive: 0x061326, roughness: 0.76 }));
-            planeta.position.set(0, -6400, -1500);
-            grupo.add(planeta);
-            const atm = new THREE.Mesh(new THREE.SphereGeometry(5420, 64, 32), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.FrontSide, blending: THREE.AdditiveBlending, fog: false,
-                vertexShader: 'varying vec3 vN; varying vec3 vVista; void main(){ vec4 p=modelViewMatrix*vec4(position,1.0); vVista=-p.xyz; vN=normalize(normalMatrix*normal); gl_Position=projectionMatrix*p; }',
-                fragmentShader: 'varying vec3 vN; varying vec3 vVista; void main(){ float borde=pow(1.0-max(0.0,dot(normalize(vN),normalize(vVista))),3.0); gl_FragColor=vec4(vec3(0.18,0.58,1.0),borde*0.46); }'
-            }));
-            atm.position.copy(planeta.position);
-            grupo.add(atm);
-
-            const nEstrellas = 1800;
-            const pe = new Float32Array(nEstrellas * 3);
-            for (let i = 0; i < nEstrellas; i++) {
-                const u = hash2(i, 9, 5) * 2 - 1, th = hash2(i, 10, 5) * Math.PI * 2, rr = 6500;
-                const sq = Math.sqrt(1 - u * u);
-                pe[i * 3] = Math.cos(th) * sq * rr; pe[i * 3 + 1] = Math.abs(u) * rr * 0.9 + 200; pe[i * 3 + 2] = Math.sin(th) * sq * rr;
-            }
-            const ge = new THREE.BufferGeometry();
-            ge.setAttribute('position', new THREE.BufferAttribute(pe, 3));
-            grupo.add(new THREE.Points(ge, new THREE.PointsMaterial({ color: 0xb8c8e8, size: 2.2, sizeAttenuation: false, fog: false })));
-
+            // Órbita: aquí se colocan los asteroides (obstáculos); orbita.js dibuja el resto.
             const cantidad = 70;
-            const geoAst = new THREE.IcosahedronGeometry(1, 1);
-            const inst = new THREE.InstancedMesh(geoAst, materialPaisaje(m, 'tierra', { color: 0x5c5963, roughness: 0.96, metalness: 0.06, flatShading: true }), cantidad);
-            const mat4 = new THREE.Matrix4(), q = new THREE.Quaternion(), esc = new THREE.Vector3(), p = new THREE.Vector3(), eje = new THREE.Vector3();
+            const rocas = [];
+            const eje = new THREE.Vector3();
             for (let i = 0; i < cantidad; i++) {
                 const ang = hash2(i, 1, m.semilla) * Math.PI * 2;
                 const r = 200 + hash2(i, 2, m.semilla) * 1150;
                 const y = 80 + hash2(i, 3, m.semilla) * 760;
                 const radio = 12 + Math.pow(hash2(i, 4, m.semilla), 2) * 70;
-                p.set(Math.cos(ang) * r, y, Math.sin(ang) * r);
+                const p = new THREE.Vector3(Math.cos(ang) * r, y, Math.sin(ang) * r), q = new THREE.Quaternion(), esc = new THREE.Vector3();
                 eje.set(hash2(i, 5, 1) - 0.5, hash2(i, 6, 1) - 0.5, hash2(i, 7, 1) - 0.5).normalize();
                 q.setFromAxisAngle(eje, hash2(i, 8, 1) * 6.28);
                 esc.set(radio, radio * (0.7 + hash2(i, 9, 1) * 0.5), radio);
-                mat4.compose(p, q, esc);
-                inst.setMatrixAt(i, mat4);
+                rocas.push({ posicion: p, giro: q, escala: esc });
                 m.asteroides.push({ x: p.x, y: p.y, z: p.z, r: radio * 0.9, radioVisual: Math.max(esc.x, esc.y, esc.z) });
             }
-            inst.instanceMatrix.needsUpdate = true;
-            grupo.add(inst);
+            if (window.OrbitaCondor) { m.orbita = window.OrbitaCondor.crear(THREE, rocas); grupo.add(m.orbita.grupo); grupo.remove(cielo); cieloGeo.dispose(); cieloMat.dispose(); }
         }
 
         // Los bancos atravesables se crean por sesión; no quedan buffers en el mundo cacheado.
@@ -580,13 +558,11 @@ window.Arena3D = (function () {
         const b = mundo.bioma;
         S.scene.background = new THREE.Color(b.cielo[1]);
         S.scene.fog = new THREE.Fog(b.niebla[0], b.niebla[1], b.niebla[2]);
-        if(mundo.realista)S.scene.fog=new THREE.Fog(0xa4bfd0,7000,26000);
         const L = S.luces;
         if (L.sol) {
             L.sol.color.setHex(b.sol[0]);
             L.sol.intensity = b.sol[1];
             L.sol.position.set(600, 1100, 450);
-            if(mundo.realista){L.sol.position.fromArray(mundo.direccionSol).multiplyScalar(1400);L.sol.color.setHex(0xffe6c5);L.sol.intensity=1.7;}
             L.sol.target.position.set(0, 0, 0);
             if (!L.sol.target.parent) S.scene.add(L.sol.target);
             mundo._sombraAntes = L.sol.castShadow;
@@ -598,9 +574,9 @@ window.Arena3D = (function () {
             L.ambiente.intensity = b.amb[2];
         }
         if (L.relleno) L.relleno.intensity = 0.35;
-        if(mundo.realista&&L.ambiente){L.ambiente.color.setHex(0xb4cdeb);L.ambiente.groundColor.setHex(0x3c4140);L.ambiente.intensity=.48;}
         if (L.puntoJugador) L.puntoJugador.intensity = 0;
         S.renderer.toneMappingExposure = 1.0;
+        if (window.AmbienteVueloCondor) window.AmbienteVueloCondor.entrar(S, mundo);
     }
 
     // ========================================================================
@@ -612,53 +588,9 @@ window.Arena3D = (function () {
         modelo.scale.multiplyScalar(ESCALA_AVION);
         raiz.add(modelo);
         raiz.userData.modelo = modelo;
-        // Luz de navegación del color del piloto (se distingue de lejos)
-        const luz = new THREE.Mesh(new THREE.SphereGeometry(0.6, 8, 6), new THREE.MeshBasicMaterial({ color: Number.isInteger(color) ? color : 0x00dcff, fog: false, toneMapped: false }));
-        luz.position.set(0, 1.2, 3.5);
-        raiz.add(luz);
+        // El escudo solo se dibuja cuando absorbe un impacto o está activo el poder.
+        modelo.traverse(n => { if (n.name === 'burbujaEscudo') { n.visible = false; raiz.userData.escudo = n; } });
         return raiz;
-    }
-
-    function crearEstelaArena(color) {
-        const N = 12;
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 2 * 3), 3));
-        geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(N * 2 * 3), 3));
-        const idx = [];
-        for (let i = 0; i < N - 1; i++) { const a = i * 2, b = a + 1, c = a + 2, d = a + 3; idx.push(a, b, c, b, d, c); }
-        geo.setIndex(idx);
-        const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false }));
-        mesh.frustumCulled = false;
-        S.scene.add(mesh);
-        return { mesh, N, puntos: [], color: new THREE.Color(color).lerp(new THREE.Color(0xe8f4ff), 0.58) };
-    }
-
-    function actualizarEstelaArena(e, centro, arriba, intensidad) {
-        // Un punto cada ~2,2 m (independiente de los FPS): estela corta de unos 25 m
-        const ult = e.puntos[0];
-        const nuevo = { x: centro.x, y: centro.y, z: centro.z, ux: arriba.x, uy: arriba.y, uz: arriba.z };
-        if (!ult || (ult.x - nuevo.x) ** 2 + (ult.y - nuevo.y) ** 2 + (ult.z - nuevo.z) ** 2 > 4.8) e.puntos.unshift(nuevo);
-        else e.puntos[0] = nuevo;
-        if (e.puntos.length > e.N) e.puntos.length = e.N;
-        const pos = e.mesh.geometry.attributes.position.array, col = e.mesh.geometry.attributes.color.array;
-        const n = e.puntos.length;
-        for (let i = 0; i < e.N; i++) {
-            const p = e.puntos[Math.min(i, n - 1)];
-            const t = i / (e.N - 1), w = (0.48 + intensidad * 0.9) * (1 - t), k = i * 6;
-            pos[k] = p.x - p.ux * w; pos[k + 1] = p.y - p.uy * w; pos[k + 2] = p.z - p.uz * w;
-            pos[k + 3] = p.x + p.ux * w; pos[k + 4] = p.y + p.uy * w; pos[k + 5] = p.z + p.uz * w;
-            const br = (i < n ? (1 - t) * (1 - t) : 0) * intensidad;
-            col[k] = col[k + 3] = e.color.r * br; col[k + 1] = col[k + 4] = e.color.g * br; col[k + 2] = col[k + 5] = e.color.b * br;
-        }
-        e.mesh.geometry.attributes.position.needsUpdate = true;
-        e.mesh.geometry.attributes.color.needsUpdate = true;
-    }
-
-    function liberarEstela(e) {
-        if (!e) return;
-        S.scene.remove(e.mesh);
-        e.mesh.geometry.dispose();
-        e.mesh.material.dispose();
     }
 
     function puntoAparicion(equipo, indice) {
@@ -704,11 +636,17 @@ window.Arena3D = (function () {
         p.mesh.position.copy(p.pos);
         p.mesh.quaternion.copy(p.quat);
         mundo.grupo.add(p.mesh);
-        p.estelas = [crearEstelaArena(colorDisparo(p.color)), crearEstelaArena(colorDisparo(p.color))];
+        vestirPiloto(p);
         return p;
     }
 
-    const colorDisparo = (c) => (S.colorDisparo ? S.colorDisparo(c) : c);
+    // Motores, estelas y poses de dibujo de un piloto. La simulación usa pos/quat; la pantalla, vista*.
+    function vestirPiloto(p) {
+        if (fx) p.fx = fx.vestir(p.mesh, p.mesh.userData.modelo);
+        if (p.antesPos) return;
+        p.antesPos = p.pos.clone(); p.antesQuat = p.quat.clone(); p.vistaPos = p.pos.clone(); p.vistaQuat = p.quat.clone();
+        p.fuerzaG = 1; p.ladeo = 0; p.cabezal = 0;
+    }
 
     const normalizarAcabado = p => window.AcabadosCondor ? window.AcabadosCondor.normalizar(p) : { esquema: 'ESQUEMA_LISO', sticker: 'STICKER_NINGUNO', texto: '' };
 
@@ -719,6 +657,7 @@ window.Arena3D = (function () {
         r.nave = PERFILES[nave] ? nave : r.nave; r.color = Number.isInteger(color) ? color & 0xffffff : r.color;
         r.personalizacion = acabado; r.firmaAcabado = firma; r.perfil = PERFILES[r.nave];
         const anterior = r.mesh;
+        if (fx) fx.desvestir(r.fx);
         r.mesh = crearMeshAvion(r.nave, r.color, acabado);
         r.mesh.position.copy(r.pos); r.mesh.quaternion.copy(r.quat); r.mesh.visible = !r.muerto;
         mundo.grupo.add(r.mesh);
@@ -727,18 +666,17 @@ window.Arena3D = (function () {
             if (S.liberarRecursosTemporales) S.liberarRecursosTemporales(anterior);
             anterior.children.filter(c => c !== anterior.userData.modelo).forEach(c => liberarObjetoPropio(c));
         }
-        (r.estelas || []).forEach(liberarEstela);
-        r.estelas = [crearEstelaArena(r.color), crearEstelaArena(r.color)];
+        vestirPiloto(r);
     }
 
     function eliminarPiloto(p) {
         if (!p) return;
+        if (fx) fx.desvestir(p.fx);
         if (p.mesh) {
             if (p.mesh.parent) p.mesh.parent.remove(p.mesh);
             if (S.liberarRecursosTemporales) S.liberarRecursosTemporales(p.mesh);
             p.mesh.children.filter(c => c !== p.mesh.userData.modelo).forEach(c => liberarObjetoPropio(c));
         }
-        (p.estelas || []).forEach(liberarEstela);
         if (p.marcadorDom) p.marcadorDom.remove();
     }
 
@@ -798,6 +736,28 @@ window.Arena3D = (function () {
         return null;
     }
 
+    // Contra la IA, tocar el agua o una ladera de refilón cuesta casco, pero no la partida.
+    function rozarSuperficie(p) {
+        if (!cfg.practica || leccionVuelo || mundo.bioma.espacio || (mundo.bioma.agua && mundo.bioma.agua.lava)) return false;
+        const suelo = alturaSuelo(p.pos.x, p.pos.z), hundido = suelo + 3.2 - p.pos.y;
+        if (hundido <= 0 || hundido > 5) return false;
+        const f = V.fwd.set(0, 0, -1).applyQuaternion(p.quat), d = 14;
+        const n = V.obj.set(alturaSuelo(p.pos.x - d, p.pos.z) - alturaSuelo(p.pos.x + d, p.pos.z), d * 2, alturaSuelo(p.pos.x, p.pos.z - d) - alturaSuelo(p.pos.x, p.pos.z + d)).normalize();
+        const entrada = -f.dot(n);
+        if (entrada > .34 || p.vida <= p.vidaMax * .2) return false;
+        // Rebote: el morro sale paralelo a la superficie y algo hacia fuera.
+        p.pos.y = suelo + 3.6;
+        const nuevo = V.tmp.copy(f).addScaledVector(n, Math.max(0, entrada) + .10).normalize();
+        p.quat.premultiply(V.q.setFromUnitVectors(f, nuevo)); p.vel *= .9;
+        if (tiempoPartida - (p.ultimoRoce || -9) > .5) {
+            p.ultimoRoce = tiempoPartida; const agua = sobreAgua(p.pos), antes = p.invulnerable; p.invulnerable = 0;
+            recibirDano(Math.round(p.vidaMax * .16), '', 'roce'); p.invulnerable = Math.max(antes, .4);
+            if (fx) { if (agua) fx.salpicar(p.pos, .8); else fx.impacto(p.pos, { tierra: true, escala: 1.6 }); }
+            trauma = Math.min(1, trauma + .5); S.sonar(agua ? 'chapuzon' : 'impacto');
+        }
+        return true;
+    }
+
     // ========================================================================
     // DISPAROS
     // ========================================================================
@@ -850,9 +810,7 @@ window.Arena3D = (function () {
             mesh.lookAt(V.tmp.copy(origen).add(vel));
             const danoBase = cantidad === 3 ? DANO_LASER * 0.8 : DANO_LASER;
             proyectiles.push({ mesh, color, pos: origen, prev: origen.clone(), vel, vida: VIDA_LASER, dueno, propio, visual: esVisual, dano: Math.round(danoBase * factorDano(piloto)), equipo: piloto.equipo });
-            if (!visuales.reducirDestellos && S.emitirParticula && (propio || (yo && origen.distanceToSquared(yo.pos) < 250000))) {
-                S.emitirParticula(false, origen.x, origen.y, origen.z, 0, 0, 0, .07, propio ? 2.0 : 1.2, .15, color, .55, 0, 0);
-            }
+            if (fx && (propio || (yo && origen.distanceToSquared(yo.pos) < 250000))) fx.fogonazo(origen, color, propio ? 1 : .8);
         });
         // Una voz por ráfaga, limitada y atenuada por distancia para otros pilotos.
         const distancia = yo ? piloto.pos.distanceTo(yo.pos) : 0;
@@ -888,7 +846,8 @@ window.Arena3D = (function () {
             let fin = pr.vida <= 0;
             if (!fin && !mundo.bioma.espacio && pr.pos.y < alturaSuelo(pr.pos.x, pr.pos.z)) {
                 fin = true;
-                chispas(pr.pos, pr.color, preferencias().reducirDestellos ? 1 : 4, 1.4);
+                const agua = mundo.bioma.agua && !mundo.bioma.agua.lava && alturaTerreno(pr.pos.x, pr.pos.z) < mundo.bioma.agua.y;
+                if (fx) fx.impacto(pr.pos, { agua, tierra: !agua });
             }
             if (!fin && !pr.visual) fin = comprobarImpacto(pr);
             if (fin) { liberarProyectil(pr); proyectiles.splice(i, 1); }
@@ -950,9 +909,9 @@ window.Arena3D = (function () {
         estadisticas.impactos++;
         registrarContribucion(objetivo.nombre, cfg.nombreLocal);
         yo.cargaPoder = Math.min(100, (yo.cargaPoder || 0) + 4 * (yo.perfil.factorCarga || 1));
-        objetivo.destello = 0.12;
-        S.sonar('impacto');
-        chispas(objetivo.pos, color, preferencias().reducirDestellos ? 1 : 5, 2);
+        objetivo.destello = 0.16;
+        S.sonar(objetivo.escudo > 0 ? 'impacto_escudo' : 'impacto');
+        if (fx) fx.impacto(V.tmp.copy(objetivo.pos).add(V.obj.set(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(5)), { color, escudo: objetivo.escudo > 0, escala: 1.15 });
         mostrarMarcaImpacto(dano);
     }
 
@@ -993,8 +952,11 @@ window.Arena3D = (function () {
         feedback(escudoAntes > 0 && yo.escudo <= 0 ? 'Escudo roto · casco expuesto' : escudoAntes > 0 ? 'Impacto en escudo' : 'Impacto en casco');
         yo.ultimoAtacante = atacante || '';
         yo.tiempoAtacante = 6;
-        trauma = Math.min(1, trauma + 0.28);
-        S.sonar('dano_jugador');
+        yo.destello = .2;
+        racha.derribos = escudoAntes > 0 ? racha.derribos : 0;
+        if (fx) fx.impacto(V.tmp.copy(yo.pos).add(V.obj.set(Math.random() - .5, .2, Math.random() - .5).multiplyScalar(6)), { color: yo.color, escudo: escudoAntes > 0 });
+        trauma = Math.min(1, trauma + (categoria === 'misil' ? .75 : .28));
+        S.sonar(escudoAntes > 0 ? 'impacto_escudo' : 'dano_jugador');
         if (S.flashDano && !preferencias().reducirDestellos) S.flashDano(0.6);
         if (yo.vida <= 0) morirLocal(atacante || '', null);
     }
@@ -1007,23 +969,22 @@ window.Arena3D = (function () {
         if (b.vida <= 0) morirBot(b, atacante, null);
     }
 
-    function explosion(pos, color) {
-        S.sonar('explosion_grande');
-        for (let i = 0; i < 34; i++) {
-            const v = V.tmp.set(Math.random() - 0.5, Math.random() - 0.3, Math.random() - 0.5).normalize().multiplyScalar(20 + Math.random() * 55);
-            S.emitirParticula(false, pos.x, pos.y, pos.z, v.x, v.y, v.z, 0.5 + Math.random() * 0.6, 3.5 + Math.random() * 3, 0.5, i % 3 ? color : 0xffe2a0, 0.95, 1.4, 9);
-        }
-        for (let i = 0; i < 14; i++) {
-            S.emitirParticula(true, pos.x + (Math.random() - 0.5) * 6, pos.y + (Math.random() - 0.5) * 6, pos.z + (Math.random() - 0.5) * 6,
-                (Math.random() - 0.5) * 10, 4 + Math.random() * 6, (Math.random() - 0.5) * 10, 1.8 + Math.random(), 8, 26, 0x3a3634, 0.55, 0.6, -1.5);
-        }
+    function sobreAgua(pos) { return !!mundo.bioma.agua && !mundo.bioma.agua.lava && pos.y - mundo.bioma.agua.y < 40 && alturaTerreno(pos.x, pos.z) < mundo.bioma.agua.y; }
+
+    function explosion(pos, color, vel = null, escala = 1) {
+        const d = yo ? pos.distanceTo(yo.pos) : 0;
+        if (S.sonarExplosion) S.sonarExplosion(d, yo ? panorama(pos) : 0, escala); else S.sonar('explosion_grande');
+        if (fx) fx.explosion(pos, { escala, vel, tinte: color, agua: sobreAgua(pos) });
+        if (yo && !yo.muerto && d < 320) { trauma = Math.min(1, trauma + (1 - d / 320) * .55); if (d < 160) destelloVuelo = Math.max(destelloVuelo, .35 * (1 - d / 160)); }
     }
 
-    function chispas(pos, color, n, tam) {
-        for (let i = 0; i < n; i++) {
-            S.emitirParticula(false, pos.x, pos.y, pos.z, (Math.random() - 0.5) * 30, (Math.random() - 0.5) * 30, (Math.random() - 0.5) * 30, 0.25, tam, 0.2, color, 0.9, 2, 0);
-        }
+    // Posición estéreo de un suceso respecto a la cámara (-1 izquierda, 1 derecha).
+    function panorama(pos) {
+        const d = V.cruz.copy(pos).sub(S.camera.position), l = d.length() || 1;
+        return limitar(d.dot(V.der.set(1, 0, 0).applyQuaternion(S.camera.quaternion)) / l, -1, 1);
     }
+
+    function chispas(pos, color, n, tam) { if (fx) fx.impacto(pos, { color, escala: limitar(tam / 2.4, .6, 2) }); }
 
     function nombreCausa(motivo) { return motivo || ''; }
 
@@ -1033,7 +994,7 @@ window.Arena3D = (function () {
         yo.vida = 0;
         yo.tiempoMuerto = 0;
         yo.mesh.visible = false;
-        explosion(yo.pos, 0xff7a1a);
+        explosion(yo.pos, 0xff7a1a, V.obj.set(0, 0, -1).applyQuaternion(yo.quat).multiplyScalar(choqueCon ? 0 : yo.vel), 1.25);
         trauma = 1;
         secuenciaMuerte++;
         const killer = choqueCon && yo.tiempoAtacante > 0 ? yo.ultimoAtacante : (choqueCon ? '' : asesino);
@@ -1056,10 +1017,10 @@ window.Arena3D = (function () {
         b.tiempoMuerto = 0;
         b.mesh.visible = false;
         b.seq = (b.seq || 0) + 1;
-        explosion(b.pos, 0xff5a3a);
+        explosion(b.pos, 0xff5a3a, V.obj.set(0, 0, -1).applyQuaternion(b.quat).multiplyScalar(choqueCon ? 0 : b.vel), b.as ? 1.7 : 1.15);
         const killer = choqueCon ? (b.tiempoAtacante > 0 ? b.ultimoAtacante : '') : asesino;
         registrarBaja(b.nombre, killer || '', b.seq, choqueCon);
-        if (killer === cfg.nombreLocal) { S.sonar('explosion'); avisar(`¡Derribaste a ${b.nombre}!`, 'exito', 2); }
+        if (killer === cfg.nombreLocal) celebrarDerribo(b);
     }
 
     function reaparecer(p, esLocal) {
@@ -1082,9 +1043,9 @@ window.Arena3D = (function () {
         if (p.posicionPractica) { p.pos.copy(p.posicionPractica); if (p.objetivoPractica === 'estaticos') p.vel = 0; }
         p.mesh.position.copy(p.pos);
         p.mesh.quaternion.copy(p.quat);
-        (p.estelas || []).forEach(e => { e.puntos.length = 0; });
+        fijarPose(p);
         if (esLocal) {
-            V.camPos.copy(p.pos).addScaledVector(V.tmp.set(0, 0, 1).applyQuaternion(p.quat), 30).y += 9;
+            V.camPos.copy(p.pos).addScaledVector(V.tmp.set(0, 0, 1).applyQuaternion(p.quat), 22).y += 6;
             avisar('¡De vuelta al combate!', 'exito', 1.6);
         }
     }
@@ -1265,7 +1226,8 @@ window.Arena3D = (function () {
                 r.mesh.position.copy(r.pos);
                 r.mesh.quaternion.copy(r.quat);
                 mundo.grupo.add(r.mesh);
-                r.estelas = [crearEstelaArena(colorDisparo(r.color)), crearEstelaArena(colorDisparo(r.color))];
+                r.vidaMax = 100;
+                vestirPiloto(r);
                 const e = entradaMarcador(r.nombre);
                 e.equipo = equipo; e.mmr = r.mmr; e.salio = false;
                 if (r.esRival) huboRivales = true;
@@ -1277,7 +1239,7 @@ window.Arena3D = (function () {
                 r.mesh.visible = true;
                 r.pos.set(p.x, p.y, p.z);
                 r.quat.set(p.qx || 0, p.qy || 0, p.qz || 0, p.qw || 1).normalize();
-                r.estelas.forEach(e => { e.puntos.length = 0; });
+                fijarPose(r);
             }
             r.objPos.set(p.x, p.y, p.z);
             r.objQuat.set(p.qx || 0, p.qy || 0, p.qz || 0, p.qw || 1).normalize();
@@ -1390,6 +1352,7 @@ window.Arena3D = (function () {
             deseo.copy(b.objetivo.pos).addScaledVector(fwdObj, b.objetivo.vel * t * b.punteria).add(b.error).sub(b.pos).normalize();
             ent.turbo = d > 700;
             ent.freno = d < 120 && fwd.dot(deseo) > 0.8;
+            tacticaBot(b, d, fwd, deseo, ent, dt);
         } else {
             deseo.set(-b.pos.x, 420 - b.pos.y, -b.pos.z).normalize();
             ent.turbo = false; ent.freno = false;
@@ -1423,6 +1386,7 @@ window.Arena3D = (function () {
         // Disparar si el punto de interceptación del objetivo está cerca de la mira (misma ayuda de puntería que el jugador)
         if (b.objetivo && !b.objetivo.muerto && b.cooldownDisparo <= 0 && !['vuelo', 'estaticos', 'moviles'].includes(cfg.objetivosPractica)) {
             const d = b.objetivo.pos.distanceTo(b.pos);
+            if (misiles && b.objetivo === yo && misiles.rivalPuede(b, yo)) b.cooldownDisparo = .9;
             if (d < 760) {
                 const t = d / (VEL_LASER + b.vel);
                 const punto = V.obj.set(0, 0, -1).applyQuaternion(b.objetivo.quat).multiplyScalar(b.objetivo.vel * t).add(b.objetivo.pos);
@@ -1440,6 +1404,22 @@ window.Arena3D = (function () {
         b.mesh.position.copy(b.pos);
         b.mesh.quaternion.copy(b.quat);
         efectosAvion(b, dt);
+    }
+
+    // Decisiones de dogfight: romper tras un pase, sacudirse a quien dispara por detrás y volver.
+    function tacticaBot(b, d, fwd, deseo, ent, dt) {
+        b.relojTactica = (b.relojTactica || 0) - dt;
+        const o = b.objetivo, haciaMi = V.cruz.copy(b.pos).sub(o.pos).normalize().dot(V.der.set(0, 0, -1).applyQuaternion(o.quat));
+        if (b.relojTactica <= 0) {
+            b.tactica = null;
+            if (b.tiempoAtacante > 4.6 && haciaMi > .75 && d < 700) { b.tactica = 'zafar'; b.relojTactica = 1.3 + b.punteria * 1.2; b.ladoTactica = Math.random() < .5 ? -1 : 1; }
+            else if (d < 95 && fwd.dot(deseo) > .5) { b.tactica = 'extender'; b.relojTactica = 1.7; b.ladoTactica = Math.random() < .5 ? -1 : 1; }
+        }
+        if (!b.tactica) return;
+        const lado = V.cruz.set(-fwd.z, 0, fwd.x).normalize();
+        if (b.tactica === 'zafar') { deseo.copy(fwd).addScaledVector(lado, b.ladoTactica * 1.5); deseo.y += Math.sin(b.relojTactica * 4) * .7; ent.turbo = b.turbo > .3; ent.freno = false; }
+        else { deseo.copy(fwd).addScaledVector(lado, b.ladoTactica * .45); deseo.y += .32; ent.turbo = b.turbo > .2; ent.freno = false; }
+        deseo.normalize();
     }
 
     // Vector para apartarse del primer obstáculo en la trayectoria (o null si está despejada)
@@ -1465,21 +1445,165 @@ window.Arena3D = (function () {
         return null;
     }
 
-    // Estelas, destello de impacto y parpadeo de invulnerabilidad
+    // Estado visual que depende de la simulación: destello, invulnerabilidad y fuerza G.
     function efectosAvion(p, dt) {
         if (p.destello > 0) p.destello = Math.max(0, p.destello - dt);
         if (p.invulnerable > 0) p.mesh.visible = preferencias().reducirDestellos || Math.floor(p.invulnerable * 10) % 2 === 0;
         else if (!p.muerto) p.mesh.visible = true;
-        if (p.estelas) {
-            const der = V.der.set(1, 0, 0).applyQuaternion(p.quat);
-            const arr = V.up.set(0, 1, 0).applyQuaternion(p.quat);
-            const env = p.nave === 'NAVE_B2' ? 7.2 : 5.2;
-            const intensidad = 0.08 + Math.min(0.5, Math.max(0, p.vel - p.perfil.crucero * p.factorVel) / 90) + (p.tonel > 0 ? 0.45 : 0);
-            [-1, 1].forEach((lado, i) => {
-                V.tmp.copy(p.pos).addScaledVector(der, lado * env).addScaledVector(V.fwd.set(0, 0, 1).applyQuaternion(p.quat), 2);
-                actualizarEstelaArena(p.estelas[i], V.tmp, arr, intensidad);
-            });
+        if (!p.antesQuat) return;
+        // Ángulo que ha girado el morro en este paso: velocidad angular x velocidad = aceleración.
+        const a = V.tmp.set(0, 0, -1).applyQuaternion(p.antesQuat), b = V.obj.set(0, 0, -1).applyQuaternion(p.quat);
+        const g = 1 + Math.min(12, Math.acos(limitar(a.dot(b), -1, 1)) / Math.max(dt, 1e-3) * p.vel / 21);
+        p.fuerzaG += (g - p.fuerzaG) * (1 - Math.exp(-5 * dt));
+    }
+
+    function fijarPose(p) {
+        if (!p.antesPos) return;
+        p.antesPos.copy(p.pos); p.antesQuat.copy(p.quat); p.vistaPos.copy(p.pos); p.vistaQuat.copy(p.quat); p.fuerzaG = 1; p.ladeo = p.cabezal = 0;
+        if (fx) fx.reiniciar(p.fx);
+    }
+
+    // La física avanza a 60 pasos fijos; el dibujo interpola entre los dos últimos para que
+    // el vuelo sea continuo a cualquier frecuencia de pantalla.
+    function dibujarPilotos(dt) {
+        const alfa = limitar(acumulado / PASO, 0, 1), cam = S.camera;
+        const lista = todosLosPilotosVisibles(); if (yo) lista.push(yo);
+        for (const p of lista) {
+            if (!p.antesPos) continue;
+            if (p.antesPos.distanceToSquared(p.pos) > 3600) fijarPose(p);
+            p.vistaPos.lerpVectors(p.antesPos, p.pos, alfa); p.vistaQuat.copy(p.antesQuat).slerp(p.quat, alfa);
+            // Alabeo y cabeceo adicionales, solo visuales: el avión anticipa la maniobra.
+            const e = p.mandos || p.ent, calma = preferencias().reducirMovimiento, k = 1 - Math.exp(-7 * dt);
+            p.ladeo += ((e && !calma && !(p.tonel > 0) ? -e.giro * .34 : 0) - p.ladeo) * k; p.cabezal += ((e && !calma ? e.cabeceo * .11 : 0) - p.cabezal) * k;
+            p.mesh.position.copy(p.vistaPos);
+            p.mesh.quaternion.copy(p.vistaQuat).multiply(V.q.setFromAxisAngle(V.EJE_X, p.cabezal)).multiply(V.q2.setFromAxisAngle(V.EJE_Z, p.ladeo));
+            const escudo = p.mesh.userData.escudo;
+            if (escudo) {
+                const fuerza = p === yo && poderActivo('PODER_ESCUDO') ? .34 : p.destello > 0 && p.escudo > 0 ? p.destello * 2.4 : 0;
+                escudo.visible = fuerza > .01 && !(p === yo && vistaCamara === 2);
+                if (escudo.material.uniforms && escudo.material.uniforms.uIntensity) escudo.material.uniforms.uIntensity.value = fuerza;
+            }
+            if (!fx || !p.fx) continue;
+            const suelo = mundo.bioma.espacio ? -1e5 : alturaSuelo(p.vistaPos.x, p.vistaPos.z);
+            fx.avion(p.fx, { pos: p.vistaPos, quat: p.mesh.quaternion, vel: p.vel, crucero: p.perfil.crucero * p.factorVel, turbo: !!p.turboActivo, freno: !!(e && e.freno), g: mundo.bioma.espacio ? 1 : p.fuerzaG,
+                casco: p.vida / p.vidaMax, visible: !p.muerto && p.mesh.visible, altura: p.vistaPos.y - suelo, sobreAgua: !!mundo.bioma.agua && !mundo.bioma.agua.lava && suelo <= mundo.bioma.agua.y + .5 }, dt, cam);
         }
+        for (const pr of proyectiles) pr.mesh.position.copy(pr.pos).addScaledVector(pr.vel, (alfa - 1) * PASO);
+        dibujarMisiles(alfa);
+    }
+
+    // ========================================================================
+    // MISILES GUIADOS, BENGALAS Y PILOTAJE AUDAZ (SOLO CONTRA LA IA)
+    // ========================================================================
+    const conMisiles = () => !!misiles;
+    const racha = { derribos: 0, ultimo: -99, rasante: 0, avisoRasante: 0, roce: 0 };
+    let misiles = null, mallasMisil = new Map(), camaraLenta = 0, enfasis = 0, relojTono = 0, vistaCamara = 0;
+
+    function prepararMisiles() {
+        racha.derribos = racha.rasante = racha.roce = camaraLenta = enfasis = 0; racha.ultimo = racha.avisoRasante = -99;
+        misiles = null; mallasMisil.forEach(quitarMallaMisil); mallasMisil = new Map();
+        if (!window.MisilesVueloCondor || !cfg.practica || leccionVuelo || cfg.objetivosPractica === 'vuelo') return;
+        misiles = window.MisilesVueloCondor.crear({
+            dificultad: cfg.dificultadIA, suelo: mundo.bioma.espacio ? () => -1e5 : alturaSuelo, evento: sucesoMisil,
+            obstaculo: p => mundo.asteroides.some(a => (p.x - a.x) ** 2 + (p.y - a.y) ** 2 + (p.z - a.z) ** 2 < a.r * a.r) || mundo.columnas.some(c => p.y < c.tope && Math.hypot(p.x - c.x, p.z - c.z) < c.r)
+        });
+    }
+    function quitarMallaMisil(m) { if (m.parent) m.parent.remove(m); if (S.liberarRecursosTemporales) S.liberarRecursosTemporales(m); }
+
+    function sucesoMisil(tipo, d = {}) {
+        if (tipo === 'bloqueo') S.sonar('bloqueo');
+        else if (tipo === 'sin_bloqueo') { if (tiempoPartida - racha.avisoRasante > .8) { avisar('Sin bloqueo: mantén al rival dentro del círculo', 'info', 1.4); racha.avisoRasante = tiempoPartida; S.sonar('bloqueado'); } }
+        else if (tipo === 'sin_municion') avisar(`Sin misiles · recarga en ${d.espera} s`, 'info', 1.4);
+        else if (tipo === 'sin_bengalas') avisar('Sin bengalas: rompe con un tonel', 'aviso', 1.4);
+        else if (tipo === 'bengalas') S.sonar('bengalas');
+        else if (tipo === 'lanzado') {
+            const m = S.crearMallaMisil(d.hostil ? 0xff5030 : 0xffb060); m.scale.setScalar(d.hostil ? 4 : 3.4); mundo.grupo.add(m); mallasMisil.set(d.misil, m);
+            if (d.hostil) { avisar(`¡Misil! ${etiquetaVuelo('bengalas')}: bengalas · ${etiquetaVuelo('tonel')}: tonel al tenerlo cerca`, 'peligro', 2.6); S.sonar('misil_lejano'); }
+            else { S.sonar('misil_lanzar'); trauma = Math.min(1, trauma + .16); evento('misil', 'lanzado'); }
+        } else if (tipo === 'evadido') {
+            metricas.evasionesExitosas++; evento('evasion', 'misil'); S.sonar('evasion');
+            avisar(d.modo === 'bengalas' ? 'Misil engañado' : d.modo === 'relieve' ? '¡Usaste el relieve! Misil destruido' : '¡Misil evadido!', 'exito', 1.6); sumarAudacia(12);
+        } else if (tipo === 'fin') {
+            const malla = mallasMisil.get(d.misil); if (malla) quitarMallaMisil(malla); mallasMisil.delete(d.misil);
+            const p = V.cruz.copy(d.misil.pos).clone();
+            explosion(p, 0xff8a3a, null, d.motivo === 'impacto' ? .62 : .38);
+            if (d.motivo !== 'impacto') return;
+            if (d.misil.hostil) recibirDano(d.dano, d.misil.dueno.nombre, 'misil');
+            else { const o = d.misil.objetivo; marcarImpacto(o, d.dano); danarPiloto(o, Math.round(d.dano * factorDano(yo)), cfg.nombreLocal); }
+        }
+    }
+
+    function dibujarMisiles(alfa) {
+        if (!misiles) return;
+        for (const m of misiles.misiles) {
+            const malla = mallasMisil.get(m); if (!malla) continue;
+            malla.position.set(m.prev.x + (m.pos.x - m.prev.x) * alfa, m.prev.y + (m.pos.y - m.prev.y) * alfa, m.prev.z + (m.pos.z - m.prev.z) * alfa);
+            malla.lookAt(V.tmp.copy(malla.position).sub(m.vel));
+        }
+    }
+
+    function actualizarMisiles(dt, ent) {
+        if (!misiles) return;
+        misiles.apuntar(dt, yo, objetivoFijado ? objetivoFijado.p : null);
+        if (!yo.muerto && ent.misil && !ent.misilAntes) misiles.lanzar(yo);
+        if (!yo.muerto && ent.bengalas && !ent.bengalasAntes) misiles.soltarBengalas(yo);
+        misiles.actualizar(dt, yo);
+        if (fx) {
+            for (const m of misiles.misiles) if (m.t > .2) { fx.estelaMisil(m.pos, m.vel, m.hostil); fx.estelaMisil(V.tmp.set((m.pos.x + m.prev.x) / 2, (m.pos.y + m.prev.y) / 2, (m.pos.z + m.prev.z) / 2), m.vel, m.hostil); }
+            for (const s of misiles.senuelos) if (s.t >= 0) fx.bengala(s, { x: s.vx, y: s.vy, z: s.vz });
+        }
+        // Tono de alerta que se acelera con la cercanía; tono de búsqueda mientras se completa el bloqueo.
+        const t = misiles.telemetria(yo); relojTono -= dt;
+        if (relojTono <= 0 && !yo.muerto) {
+            if (t.amenaza) { S.sonar('alerta_misil'); relojTono = limitar(t.distancia / 900, .11, .5); }
+            else if (t.bloqueo > 0 && !t.bloqueado) { S.sonar('buscando'); relojTono = .24; }
+        }
+    }
+
+    function sumarAudacia(n) { yo.cargaPoder = Math.min(100, (yo.cargaPoder || 0) + n * (yo.perfil.factorCarga || 1)); }
+
+    // Volar bajo, rozar disparos y encadenar derribos cargan el superpoder.
+    function actualizarAudacia(dt) {
+        if (!cfg.practica || !yo || yo.muerto || leccionVuelo) return;
+        racha.roce = Math.max(0, racha.roce - dt);
+        if (!mundo.bioma.espacio) {
+            const altura = yo.pos.y - alturaSuelo(yo.pos.x, yo.pos.z);
+            if (altura < 32 && yo.vel > yo.perfil.crucero * yo.factorVel * .9) {
+                racha.rasante += dt; sumarAudacia(dt * 6);
+                if (racha.rasante > 1.5 && tiempoPartida - racha.avisoRasante > 9) { racha.avisoRasante = tiempoPartida; avisar('Vuelo rasante · el poder carga más rápido', 'exito', 1.6); S.sonar('evasion'); }
+            } else racha.rasante = 0;
+        }
+        if (racha.roce > 0) return;
+        for (const pr of proyectiles) {
+            if (pr.propio || pr.visual || !esRivalDe(pr.equipo, yo.equipo, pr.dueno)) continue;
+            const d = distSegmento(pr.prev, pr.pos, yo.pos);
+            if (d > RADIO_IMPACTO && d < 17) { racha.roce = .8; sumarAudacia(3); S.sonar('roce'); break; }
+        }
+    }
+
+    const NOMBRES_RACHA = ['', '', 'Doble derribo', 'Triple derribo', 'Racha imparable', 'As del altiplano'];
+    function celebrarDerribo(b) {
+        racha.derribos = tiempoPartida - racha.ultimo < 25 ? racha.derribos + 1 : 1; racha.ultimo = tiempoPartida;
+        const titulo = NOMBRES_RACHA[Math.min(racha.derribos, NOMBRES_RACHA.length - 1)];
+        S.sonar('derribo'); avisar(titulo ? `${titulo} · ${b.nombre}` : `¡Derribaste a ${b.nombre}!`, 'exito', 2);
+        const el = dom['arena-reticula']; if (el) { el.classList.remove('derribo'); void el.offsetWidth; el.classList.add('derribo'); }
+        if (!cfg.practica) return;
+        sumarAudacia(10 + racha.derribos * 4);
+        // Énfasis breve al derribar cerca o al último rival: la partida sigue respondiendo a los mandos.
+        const cerca = b.pos.distanceTo(yo.pos) < 420, ultimo = !bots.some(o => o !== b && !o.muerto);
+        if (!preferencias().reducirMovimiento && (cerca || ultimo)) camaraLenta = ultimo ? .75 : .42;
+        enfasis = 1;
+    }
+
+    // Suaviza el teclado como una palanca: respuesta inmediata, sin saltos entre -1 y 1.
+    const palanca = { cabeceo: 0, giro: 0, alabeo: 0, misil: false, bengalas: false };
+    function suavizarEntrada(ent, dt) {
+        for (const eje of ['cabeceo', 'giro']) {
+            const v = palanca[eje], o = ent[eje], ritmo = (o === 0 ? 10 : Math.sign(o) !== Math.sign(v) && v !== 0 ? 15 : 7.5) * dt;
+            palanca[eje] = Math.abs(o - v) <= ritmo ? o : v + Math.sign(o - v) * ritmo; ent[eje] = palanca[eje];
+        }
+        ent.misilAntes = palanca.misil; ent.bengalasAntes = palanca.bengalas; palanca.misil = !!ent.misil; palanca.bengalas = !!ent.bengalas;
+        return ent;
     }
 
     // ========================================================================
@@ -1495,6 +1619,7 @@ window.Arena3D = (function () {
             ent.alabeo = (E.accion('alabeoDer') ? 1 : 0) - (E.accion('alabeoIzq') ? 1 : 0);
             ent.turbo = E.accion('turbo'); ent.freno = E.accion('frenar');
             ent.disparo = E.accion('disparar') || S.raton().disparando;
+            ent.misil = E.accion('misil'); ent.bengalas = E.accion('bengalas');
             const x = E.eje('horizontal'), y = E.eje('vertical');
             if (x) ent.giro = x;
             if (y) ent.cabeceo = y * inv;
@@ -1578,11 +1703,11 @@ window.Arena3D = (function () {
     }
 
     function onda(pos, color, radio) {
-        for (let i = 0; i < 60; i++) {
-            const a = (i / 60) * Math.PI * 2;
-            const v = radio * 1.6;
-            S.emitirParticula(false, pos.x, pos.y, pos.z, Math.cos(a) * v, (Math.random() - 0.5) * 30, Math.sin(a) * v, 0.6, 9, 2, color, 0.9, 1.2, 0);
-        }
+        if (!fx) return;
+        const c = new THREE.Color(color), t = [c.r * c.r * 3 + .15, c.g * c.g * 3 + .15, c.b * c.b * 3 + .15];
+        fx.onda(pos, radio, .65, t); if (!preferencias().reducirDestellos) fx.emitir(fx.BRILLO, pos.x, pos.y, pos.z, 0, 0, 0, .35, radio * .3, radio * .55, ...t, .7);
+        for (let i = 0; i < 70; i++) { const a = i / 70 * Math.PI * 2, v = radio * 1.5; fx.emitir(fx.CHISPA, pos.x, pos.y, pos.z, Math.cos(a) * v, (Math.random() - .5) * 60, Math.sin(a) * v, .7, 1.3, .1, ...t.map(x => x * 1.6), 1, 1.1, 0); }
+        trauma = Math.min(1, trauma + .3);
     }
 
     // ========================================================================
@@ -1800,7 +1925,7 @@ window.Arena3D = (function () {
         yo.pos.copy(destino);
         V.camPos.add(delta); // la cámara salta con el avión (sin barrido mareante)
         yo.invulnerable = Math.max(yo.invulnerable, 1.0);
-        (yo.estelas || []).forEach(e => { e.puntos.length = 0; });
+        fijarPose(yo);
         S.sonarEspecial('salto', nivel);
     }
 
@@ -2302,21 +2427,26 @@ window.Arena3D = (function () {
     // ========================================================================
     // CÁMARA DE PERSECUCIÓN 3D
     // ========================================================================
-    function actualizarCamara(dt, elapsed) {
-        const cam = S.camera;
-        const objetivo = yo;
-        if (!objetivo) return;
-        const fwd = V.fwd.set(0, 0, -1).applyQuaternion(objetivo.quat);
-        const arrAvion = V.up.set(0, 1, 0).applyQuaternion(objetivo.quat);
-        // Arriba de la cámara: el del mundo, salvo en vuelo vertical o invertido (sigue al avión)
-        const reducirMovimiento = preferencias().reducirMovimiento;
-        const w = reducirMovimiento ? 0 : Math.max(suave(0.55, 0.92, Math.abs(fwd.y)), arrAvion.y < 0 ? 0.85 : 0) * 0.9 + 0.1;
-        V.camUp.lerp(V.tmp.copy(V.EJE_Y).lerp(arrAvion, w).normalize(), 1 - Math.exp(-6 * dt)).normalize();
+    const VISTAS = [{ nombre: 'Persecución', dist: 21, alto: 5.6, fov: 63 }, { nombre: 'Táctica', dist: 36, alto: 11, fov: 58 }, { nombre: 'Morro', dist: -9, alto: .6, fov: 72 }];
+    const estadoCamara = { empuje: 0, lateral: 0, vertical: 0, velAntes: 0 };
+    function cambiarVista() {
+        vistaCamara = (vistaCamara + 1) % VISTAS.length; avisar(`Cámara: ${VISTAS[vistaCamara].nombre}`, 'info', 1.1); S.sonar('navegar');
+    }
 
-        let dist = 30, alto = 8.5;
+    function actualizarCamara(dt, elapsed) {
+        const cam = S.camera, objetivo = yo;
+        if (!objetivo) return;
+        // La cámara sigue la pose dibujada, no la del último paso físico.
+        const pos = objetivo.vistaPos || objetivo.pos, quat = objetivo.vistaQuat || objetivo.quat, calma = preferencias().reducirMovimiento;
+        const fwd = V.fwd.set(0, 0, -1).applyQuaternion(quat), arrAvion = V.up.set(0, 1, 0).applyQuaternion(quat);
+        const vista = VISTAS[vistaCamara], morro = vista.dist < 0;
+        // Arriba de la cámara: el del mundo, salvo en vuelo vertical o invertido (sigue al avión)
+        const w = morro ? 1 : calma ? 0 : Math.max(suave(.55, .92, Math.abs(fwd.y)), arrAvion.y < 0 ? .85 : 0) * .84 + .16;
+        V.camUp.lerp(V.tmp.copy(V.EJE_Y).lerp(arrAvion, w).normalize(), 1 - Math.exp(-(morro ? 16 : 6) * dt)).normalize();
+
         if (terminado || objetivo.muerto) {
             // Vista orbital lenta sobre el lugar del derribo o del final
-            const a = reducirMovimiento ? 0 : elapsed * 0.25;
+            const a = calma ? 0 : elapsed * .25;
             V.tmp.copy(objetivo.pos);
             // El lugar del impacto puede estar dentro de la roca: partir de un
             // ancla exterior permite conservar una órbita visible tras el choque.
@@ -2325,38 +2455,49 @@ window.Arena3D = (function () {
                 const r = (c.radioVisual || c.r) + 3;
                 if (Math.hypot(c.x - V.tmp.x, c.y - V.tmp.y, c.z - V.tmp.z) < r) V.tmp.y = c.y + r + 1;
             });
-            V.obj.set(V.tmp.x + Math.cos(a) * 120, V.tmp.y + 45, V.tmp.z + Math.sin(a) * 120);
+            const radio = objetivo.muerto ? 95 : 52;
+            V.obj.set(V.tmp.x + Math.cos(a) * radio, V.tmp.y + radio * .36, V.tmp.z + Math.sin(a) * radio);
+            if (!mundo.bioma.espacio) V.obj.y = Math.max(V.obj.y, alturaSuelo(V.obj.x, V.obj.z) + 12);
             V.camPos.lerp(V.obj, 1 - Math.exp(-2 * dt));
-            const distancia = V.camPos.distanceTo(V.tmp);
-            const libre = distanciaCamaraSegura(V.tmp, V.camPos, mundo.columnas, mundo.asteroides);
+            const distancia = V.camPos.distanceTo(V.tmp), libre = distanciaCamaraSegura(V.tmp, V.camPos, mundo.columnas, mundo.asteroides);
             if (distancia > libre && distancia > 0) V.camPos.sub(V.tmp).multiplyScalar(libre / distancia).add(V.tmp);
-            cam.position.copy(V.camPos);
-            cam.up.set(0, 1, 0);
-            cam.lookAt(objetivo.pos);
+            cam.position.copy(V.camPos); cam.up.set(0, 1, 0); cam.lookAt(objetivo.pos);
             return;
         }
-        if (objetivo.tonel > 0) dist += 4;
-        V.obj.copy(objetivo.pos).addScaledVector(fwd, -dist).addScaledVector(V.camUp, alto);
-        const distanciaDeseada = V.obj.distanceTo(objetivo.pos);
-        const distanciaLibre = distanciaCamaraSegura(objetivo.pos, V.obj, mundo.columnas, mundo.asteroides);
-        if (distanciaLibre < distanciaDeseada) V.obj.sub(objetivo.pos).multiplyScalar(distanciaLibre / distanciaDeseada).add(objetivo.pos);
-        V.camPos.lerp(V.obj, 1 - Math.exp(-9 * dt));
-        // La recuperación de distancia es suave; la entrada en una roca se evita inmediatamente.
-        const distanciaActual = V.camPos.distanceTo(objetivo.pos);
-        const limiteActual = distanciaCamaraSegura(objetivo.pos, V.camPos, mundo.columnas, mundo.asteroides);
-        if (distanciaActual > limiteActual && distanciaActual > 0) V.camPos.sub(objetivo.pos).multiplyScalar(limiteActual / distanciaActual).add(objetivo.pos);
-        // Sacudida por trauma (impactos, explosiones), suprimida junto a obstáculos.
-        const sac = (reducirMovimiento || distanciaLibre < distanciaDeseada ? 0 : trauma * trauma) * (S.intensidadSacudida ? S.intensidadSacudida() : 1);
+        // Inercia de cámara: acelerar la aleja, frenar la acerca y girar abre el encuadre hacia dentro.
+        const E1 = estadoCamara, k = 1 - Math.exp(-3.2 * dt), m = objetivo.mandos || { giro: 0, cabeceo: 0 }, crucero = objetivo.perfil.crucero * objetivo.factorVel;
+        const acel = dt > 0 ? limitar((objetivo.vel - E1.velAntes) / dt / 60, -1, 1) : 0; E1.velAntes = objetivo.vel;
+        E1.empuje += ((calma ? 0 : acel * 6.5) - E1.empuje) * k; E1.lateral += ((calma ? 0 : m.giro) - E1.lateral) * k; E1.vertical += ((calma ? 0 : m.cabeceo) - E1.vertical) * k;
+        const der = V.der.set(1, 0, 0).applyQuaternion(quat);
+        let distanciaLibre = Infinity, distanciaDeseada = 0;
+        if (morro) V.camPos.copy(pos).addScaledVector(fwd, 9).addScaledVector(arrAvion, vista.alto);
+        else {
+            const dist = vista.dist + E1.empuje + (objetivo.tonel > 0 ? 4 : 0) - enfasis * 2.5;
+            V.obj.copy(pos).addScaledVector(fwd, -dist).addScaledVector(V.camUp, vista.alto - E1.vertical * 1.6).addScaledVector(der, -E1.lateral * 3.4);
+            distanciaDeseada = V.obj.distanceTo(pos);
+            distanciaLibre = distanciaCamaraSegura(pos, V.obj, mundo.columnas, mundo.asteroides);
+            if (distanciaLibre < distanciaDeseada) V.obj.sub(pos).multiplyScalar(distanciaLibre / distanciaDeseada).add(pos);
+            // Compensa el avance del avión: el seguimiento no se queda atrás al acelerar.
+            V.camPos.addScaledVector(fwd, objetivo.vel * dt * (camaraLenta > 0 ? .3 : 1)).lerp(V.obj, 1 - Math.exp(-7.5 * dt));
+            // La recuperación de distancia es suave; la entrada en una roca se evita inmediatamente.
+            const distanciaActual = V.camPos.distanceTo(pos), limiteActual = distanciaCamaraSegura(pos, V.camPos, mundo.columnas, mundo.asteroides);
+            if (distanciaActual > limiteActual && distanciaActual > 0) V.camPos.sub(pos).multiplyScalar(limiteActual / distanciaActual).add(pos);
+            if (!mundo.bioma.espacio) V.camPos.y = Math.max(V.camPos.y, alturaSuelo(V.camPos.x, V.camPos.z) + 2.4);
+        }
+        // Sacudida por trauma (impactos, explosiones) y vibración del turbo, suprimidas junto a obstáculos.
+        const permitida = (calma || distanciaLibre < distanciaDeseada ? 0 : 1) * (S.intensidadSacudida ? S.intensidadSacudida() : 1);
+        const sac = trauma * trauma * permitida, vib = (objetivo.turboActivo ? .05 : 0) * permitida * limitar((objetivo.vel / crucero - 1) * 3, 0, 1) + limitar(objetivo.fuerzaG - 5, 0, 4) * .012 * permitida;
         trauma = Math.max(0, trauma - dt * 1.3);
         cam.position.set(
-            V.camPos.x + Math.sin(elapsed * 41) * sac * 1.4,
-            V.camPos.y + Math.sin(elapsed * 37 + 1) * sac * 1.4,
-            V.camPos.z + Math.sin(elapsed * 33 + 2) * sac * 1.4);
+            V.camPos.x + Math.sin(elapsed * 41) * sac * 1.2 + Math.sin(elapsed * 83) * vib,
+            V.camPos.y + Math.sin(elapsed * 37 + 1) * sac * 1.2 + Math.sin(elapsed * 97 + 2) * vib,
+            V.camPos.z + Math.sin(elapsed * 33 + 2) * sac * 1.2 + Math.sin(elapsed * 89 + 4) * vib);
         cam.up.copy(V.camUp);
-        V.tmp.copy(objetivo.pos).addScaledVector(fwd, 60).addScaledVector(V.camUp, 4);
+        V.tmp.copy(pos).addScaledVector(fwd, 70).addScaledVector(V.camUp, morro ? 0 : 3.4).addScaledVector(der, morro ? 0 : E1.lateral * 7);
         cam.lookAt(V.tmp);
-        const fovObj = 64 + (reducirMovimiento ? 0 : limitar((objetivo.vel - objetivo.perfil.crucero * objetivo.factorVel) / 60, -0.3, 1) * 10);
-        if (Math.abs(cam.fov - fovObj) > 0.05) { cam.fov += (fovObj - cam.fov) * (1 - Math.exp(-4 * dt)); cam.updateProjectionMatrix(); }
+        if (!calma) cam.rotateZ(Math.sin(elapsed * 29) * sac * .035);
+        const fovObj = vista.fov + (calma ? 0 : limitar((objetivo.vel - crucero) / 60, -.3, 1) * 13 - enfasis * 5);
+        if (Math.abs(cam.fov - fovObj) > .05) { cam.fov += (fovObj - cam.fov) * (1 - Math.exp(-4 * dt)); cam.updateProjectionMatrix(); }
     }
 
     // ========================================================================
@@ -2431,6 +2572,9 @@ window.Arena3D = (function () {
             <div id="arena-marcadores" class="arena-marcadores"></div>
             <div id="arena-reticula" class="arena-reticula"><span></span></div>
             <div id="arena-pip" class="arena-pip oculta"></div>
+            <div id="arena-bloqueo" class="arena-bloqueo oculta" aria-hidden="true"></div>
+            <div id="arena-amenaza" class="arena-amenaza oculta" role="alert" aria-label="Misil en camino"><b></b></div>
+            <div id="arena-armas" class="arena-armas oculta"></div>
             <canvas id="arena-rumbo" class="arena-rumbo" width="400" height="42" aria-label="Rumbo de vuelo"></canvas>
             <section id="arena-blanco" class="arena-blanco" aria-label="Seguimiento de objetivo">
                 <span class="blanco-titulo">SEGUIMIENTO <kbd id="arena-blanco-tecla"></kbd></span>
@@ -2457,12 +2601,12 @@ window.Arena3D = (function () {
             <div id="arena-leccion" class="arena-leccion oculta" role="status" aria-live="polite"></div>
             <section id="arena-mision" class="arena-mision oculta" aria-label="Objetivo de la operación"><strong id="arena-mision-fase" role="status"></strong><span id="arena-mision-detalle"></span></section>
             <div id="arena-baliza" class="arena-baliza oculta" aria-hidden="true"></div>
-            <div class="arena-ayuda">${E ? escapar(E.etiqueta('arriba')) : 'W'} / ${E ? escapar(E.etiqueta('abajo')) : 'S'} morro · ${E ? escapar(E.etiqueta('tonel')) : 'F'} tonel · ${E ? escapar(E.etiqueta('poder')) : 'R'} poder · ${E ? escapar(E.etiqueta('ping')) : 'G'} señalar · ${E ? escapar(E.etiqueta('rescatar')) : 'V'} rescatar</div>`;
+            <div class="arena-ayuda">${E ? escapar(E.etiqueta('arriba')) : 'W'} / ${E ? escapar(E.etiqueta('abajo')) : 'S'} morro · ${E ? escapar(E.etiqueta('tonel')) : 'F'} tonel · ${E ? escapar(E.etiqueta('poder')) : 'R'} poder · ${misiles ? `${escapar(etiquetaVuelo('misil'))} misil · ${escapar(etiquetaVuelo('bengalas'))} bengalas · ${escapar(etiquetaVuelo('camara'))} cámara` : `${E ? escapar(E.etiqueta('ping')) : 'G'} señalar · ${E ? escapar(E.etiqueta('rescatar')) : 'V'} rescatar`}</div>`;
         ['arena-marcadores', 'arena-reticula', 'arena-pip', 'arena-blanco', 'arena-blanco-tecla', 'arena-blanco-nombre', 'arena-blanco-datos', 'arena-blanco-solucion', 'arena-tiempo', 'arena-puntuacion', 'arena-feed', 'arena-vel', 'arena-alt', 'arena-turbo', 'arena-radar', 'arena-alerta', 'arena-reaparicion', 'arena-impacto', 'arena-tabla', 'arena-condor', 'arena-reserva', 'arena-energia-valor', 'arena-energia-estado', 'arena-leccion']
             .forEach(id => { dom[id] = document.getElementById(id); });
         dom['arena-energia-estado'].dataset.turbo=etiquetaVuelo('turbo');
         dom['arena-rumbo']=document.getElementById('arena-rumbo');
-        for(const id of ['arena-mision','arena-mision-fase','arena-mision-detalle','arena-baliza'])dom[id]=document.getElementById(id);
+        for(const id of ['arena-armas','arena-bloqueo','arena-amenaza','arena-mision','arena-mision-fase','arena-mision-detalle','arena-baliza'])dom[id]=document.getElementById(id);
         raiz.classList.remove('oculta');
     }
 
@@ -2556,8 +2700,8 @@ window.Arena3D = (function () {
         actualizarPanelBlanco();
         // Retícula: punto al que apunta el morro
         if (yo && !yo.muerto) {
-            const fwd = V.fwd.set(0, 0, -1).applyQuaternion(yo.quat);
-            proyectar(V.tmp.copy(yo.pos).addScaledVector(fwd, 520), salidaProy);
+            const fwd = V.fwd.set(0, 0, -1).applyQuaternion(yo.vistaQuat);
+            proyectar(V.tmp.copy(yo.vistaPos).addScaledVector(fwd, 520), salidaProy);
             dom['arena-reticula'].style.transform = `translate(${salidaProy.x.toFixed(0)}px, ${salidaProy.y.toFixed(0)}px)`;
             dom['arena-reticula'].classList.toggle('fijado', !!(objetivoFijado && objetivoFijado.angulo < 0.07));
             dom['arena-reticula'].classList.remove('oculta');
@@ -2574,7 +2718,7 @@ window.Arena3D = (function () {
 
         // Marcadores de cada piloto (nombre, distancia y salud) o flecha en el borde si está fuera de pantalla
         const cont = dom['arena-marcadores'];
-        const ancho = window.innerWidth, alto = window.innerHeight;
+        const ancho = window.innerWidth, alto = window.innerHeight, enBorde = [];
         todosLosPilotosVisibles().forEach(p => {
             if (!p.marcadorDom) {
                 const el = document.createElement('div');
@@ -2589,7 +2733,7 @@ window.Arena3D = (function () {
             el.style.display = '';
             el.className = 'marcador-arena ' + (rival ? 'rival' : 'aliado') + (objetivoFijado && objetivoFijado.p === p ? ' fijado' : '');
             const senal = senales.find(s => s.nombre === p.nombre);
-            if (senal) V.tmp.set(senal.x, senal.y, senal.z); else V.tmp.copy(p.pos);
+            if (senal) V.tmp.set(senal.x, senal.y, senal.z); else V.tmp.copy(p.vistaPos || p.pos);
             V.tmp.y += 9;
             proyectar(V.tmp, salidaProy);
             const dist = yo ? Math.round(p.pos.distanceTo(yo.pos)) : 0;
@@ -2610,12 +2754,17 @@ window.Arena3D = (function () {
                 const mx = ancho / 2 - 60, my = alto / 2 - 60;
                 const k = Math.min(Math.abs(mx / (Math.cos(ang) || 1e-6)), Math.abs(my / (Math.sin(ang) || 1e-6)));
                 el.classList.add('fuera');
-                el.style.transform = `translate(${(ancho / 2 + Math.cos(ang) * k).toFixed(0)}px, ${(alto / 2 + Math.sin(ang) * k).toFixed(0)}px)`;
+                // Varios pilotos en la misma dirección se apilan hacia el centro para poder leerlos.
+                const bx = ancho / 2 + Math.cos(ang) * k, sentido = Math.sin(ang) > 0 ? -1 : 1; let by = alto / 2 + Math.sin(ang) * k;
+                for (let n = 0; n < 8 && enBorde.some(o => Math.abs(o.x - bx) < 130 && Math.abs(o.y - by) < 46); n++) by += sentido * 23;
+                enBorde.push({ x: bx, y: by });
+                el.style.transform = `translate(${bx.toFixed(0)}px, ${by.toFixed(0)}px)`;
                 el.querySelector('.m-flecha').style.transform = `rotate(${ang}rad)`;
             }
         });
 
         dibujarRadar();
+        actualizarHudArmas();
 
         // Reaparición
         const elR = dom['arena-reaparicion'];
@@ -2628,11 +2777,37 @@ window.Arena3D = (function () {
         else dom['arena-tabla'].classList.add('oculta');
     }
 
+    // Carga de misiles, círculo de bloqueo y flecha hacia el misil que se acerca.
+    function actualizarHudArmas() {
+        const panel = dom['arena-armas'], cierre = dom['arena-bloqueo'], flecha = dom['arena-amenaza'];
+        if (!panel) return;
+        const t = misiles && yo ? misiles.telemetria(yo) : null, vivo = !!t && !yo.muerto && !terminado;
+        panel.classList.toggle('oculta', !t || terminado); cierre.classList.toggle('oculta', !vivo || !(t.bloqueo > 0)); flecha.classList.toggle('oculta', !vivo || !t.amenaza);
+        if (!t) return;
+        const firma = `${t.municion}|${t.bengalas}|${Math.round(t.recarga * 20)}`;
+        if (panel.dataset.firma !== firma) {
+            panel.dataset.firma = firma;
+            const fila = (n, max, clase) => Array.from({ length: max }, (_, i) => `<i class="${clase}${i < n ? ' listo' : ''}"${i === n && clase === 'misil' ? ` style="--carga:${Math.round(t.recarga * 100)}%"` : ''}></i>`).join('');
+            panel.innerHTML = `<div aria-label="${t.municion} misiles"><kbd>${escapar(etiquetaVuelo('misil'))}</kbd>${fila(t.municion, t.maximo, 'misil')}</div><div aria-label="${t.bengalas} bengalas"><kbd>${escapar(etiquetaVuelo('bengalas'))}</kbd>${fila(t.bengalas, t.maximoBengalas, 'bengala')}</div>`;
+        }
+        if (vivo && t.bloqueo > 0 && t.objetivo) {
+            proyectar(t.objetivo.vistaPos, salidaProy); const visible = salidaProy.dentro; cierre.classList.toggle('oculta', !visible);
+            if (visible) { cierre.style.transform = `translate(${salidaProy.x.toFixed(1)}px,${salidaProy.y.toFixed(1)}px) scale(${(2.3 - t.bloqueo * 1.3).toFixed(3)}) rotate(${((1 - t.bloqueo) * 90).toFixed(1)}deg)`; cierre.classList.toggle('fijo', t.bloqueado); }
+        }
+        if (vivo && t.amenaza) {
+            // En coordenadas de cámara: arriba = delante, abajo = detrás.
+            const d = V.tmp.set(t.amenaza.pos.x, t.amenaza.pos.y, t.amenaza.pos.z).sub(yo.vistaPos).applyQuaternion(V.q.copy(yo.vistaQuat).invert());
+            flecha.style.transform = `rotate(${Math.atan2(d.x, -d.z)}rad)`; flecha.style.setProperty('--prisa', limitar(1 - t.distancia / 900, 0, 1).toFixed(2));
+            const texto = `${Math.round(t.distancia)} m`; if (flecha.firstElementChild.dataset.d !== texto) { flecha.firstElementChild.dataset.d = texto; flecha.firstElementChild.textContent = texto; }
+            flecha.firstElementChild.style.transform = `translateX(-50%) rotate(${-Math.atan2(d.x, -d.z)}rad)`;
+        }
+    }
+
     function dibujarRumbo(){
         const cv=dom['arena-rumbo'];if(!cv||!yo)return;
         const f=V.fwd.set(0,0,-1).applyQuaternion(yo.quat),rumbo=(Math.atan2(f.x,-f.z)*180/Math.PI+360)%360;
-        const g=cv.getContext('2d');g.clearRect(0,0,400,42);g.strokeStyle='#d5efba';g.fillStyle='#d5efba';g.lineWidth=1;g.shadowColor='#152a20';g.shadowBlur=3;
-        g.font='14px Rajdhani, sans-serif';g.textAlign='center';
+        const g=cv.getContext('2d');g.clearRect(0,0,400,42);g.strokeStyle='#f1f7f4';g.fillStyle='#f1f7f4';g.lineWidth=1.4;g.shadowColor='#04101a';g.shadowBlur=3;
+        g.font='600 14px Rajdhani, sans-serif';g.textAlign='center';
         const base=Math.floor(rumbo/10)*10;
         for(let v=base-40;v<=base+40;v+=10){const x=200+(v-rumbo)*4;if(x<8||x>392)continue;g.beginPath();g.moveTo(x,23);g.lineTo(x,v%30===0?14:19);g.stroke();const n=(v+720)%360;if(v%30===0)g.fillText(n===0?'N':n===90?'E':n===180?'S':n===270?'O':String(n).padStart(3,'0'),x,11);}
         g.beginPath();g.moveTo(194,30);g.lineTo(200,24);g.lineTo(206,30);g.stroke();
@@ -2645,9 +2820,9 @@ window.Arena3D = (function () {
         const g = cv.getContext('2d');
         const W = cv.width, c = W / 2, R = c - 8, alcance = 1600;
         g.clearRect(0, 0, W, W);
-        g.fillStyle = 'rgba(6,14,28,0.62)';
+        g.fillStyle = 'rgba(7,20,28,0.55)';
         g.beginPath(); g.arc(c, c, R, 0, Math.PI * 2); g.fill();
-        g.strokeStyle = 'rgba(150,200,255,0.25)'; g.lineWidth = 1.5;
+        g.strokeStyle = 'rgba(241,247,244,0.28)'; g.lineWidth = 1.5;
         [1, 0.5].forEach(f => { g.beginPath(); g.arc(c, c, R * f, 0, Math.PI * 2); g.stroke(); });
         const fwd = V.fwd.set(0, 0, -1).applyQuaternion(yo.quat);
         const rumbo = Math.atan2(fwd.x, -fwd.z); // 0 = norte (-Z)
@@ -2661,7 +2836,7 @@ window.Arena3D = (function () {
             return [c + px, c + py];
         };
         // Límite de la arena
-        g.strokeStyle = 'rgba(255,181,71,0.5)';
+        g.strokeStyle = 'rgba(255,196,107,0.55)';
         g.beginPath();
         for (let i = 0; i <= 48; i++) { const a = i / 48 * Math.PI * 2; const [x, y] = aRadar(Math.cos(a) * RADIO_ARENA, Math.sin(a) * RADIO_ARENA); i ? g.lineTo(x, y) : g.moveTo(x, y); }
         g.stroke();
@@ -2669,7 +2844,7 @@ window.Arena3D = (function () {
             if (p.muerto) return;
             const rival = p.esBot ? esRivalDe(p.equipo, yo.equipo) : p.esRival;
             const [x, y] = aRadar(p.pos.x, p.pos.z);
-            g.fillStyle = rival ? '#ff5470' : '#3ddc97';
+            g.fillStyle = rival ? '#ff5f55' : '#74e4dc';
             const arriba = p.pos.y > yo.pos.y + 60, abajo = p.pos.y < yo.pos.y - 60;
             g.beginPath();
             if (arriba) { g.moveTo(x, y - 5); g.lineTo(x + 4.5, y + 3.5); g.lineTo(x - 4.5, y + 3.5); }
@@ -2826,7 +3001,7 @@ window.Arena3D = (function () {
             V = {
                 fwd: new THREE.Vector3(), up: new THREE.Vector3(), der: new THREE.Vector3(), obj: new THREE.Vector3(), cruz: new THREE.Vector3(),
                 tmp: new THREE.Vector3(), proy: new THREE.Vector3(), camPos: new THREE.Vector3(), camUp: new THREE.Vector3(0, 1, 0),
-                q: new THREE.Quaternion(), EJE_X: new THREE.Vector3(1, 0, 0), EJE_Y: new THREE.Vector3(0, 1, 0)
+                q: new THREE.Quaternion(), q2: new THREE.Quaternion(), EJE_X: new THREE.Vector3(1, 0, 0), EJE_Y: new THREE.Vector3(0, 1, 0), EJE_Z: new THREE.Vector3(0, 0, 1)
             };
         }
         detener();
@@ -2890,11 +3065,20 @@ window.Arena3D = (function () {
         mundo = construirMundo(cfg.mapa,!!misionVuelo);
         S.scene.add(mundo.grupo);
         aplicarAmbiente();
+        // Si la carga ya resolvió este mundo no hace nada; si no, termina antes del primer fotograma.
+        if (window.AmbienteVueloCondor) window.AmbienteVueloCondor.preparar(S, mundo);
         if(!mundo.realista&&window.AtmosferaCondor)mundo.atmosfera=window.AtmosferaCondor.crear(THREE,mundo);
         S.camera.far = mundo.realista?30000:9000;
         S.camera.near = 0.5;
         S.camera.fov = 64;
         S.camera.updateProjectionMatrix();
+
+        if (window.EfectosVueloCondor) {
+            const l = mundo.realista && window.LuzCieloCondor ? window.LuzCieloCondor.paleta(mundo) : null;
+            fx = window.EfectosVueloCondor.crear(THREE, { padre: S.scene, calidad: () => S.calidadGrafica ? S.calidadGrafica() : 'alta', preferencias, luces: S.luces,
+                luz: l ? { sol: mundo.direccionSol, color: l.luz, ambiente: l.ambiente, aire: l.horizonte } : undefined,
+                altura: alturaSuelo, nivelAgua: mundo.bioma.agua && !mundo.bioma.agua.lava ? mundo.bioma.agua.y : -1e5 });
+        }
 
         // Equipo de cada piloto según la sala
         const equipoLocal = mp.equipoLocal || 1;
@@ -2920,8 +3104,7 @@ window.Arena3D = (function () {
         ultimoAvisoEnergia=-10;
         if(leccionVuelo) {yo.pos.y=Math.max(yo.pos.y,700);yo.mesh.position.copy(yo.pos);}
         if(leccionVuelo?.tipo==='persecucion'){crearInstructor();reiniciarLeccion(yo,'persecucion');yo.mesh.position.copy(yo.pos);yo.mesh.quaternion.copy(yo.quat);}
-        yo.mesh.renderOrder = 10;
-        V.camPos.copy(yo.pos).addScaledVector(V.tmp.set(0, 0, 1).applyQuaternion(yo.quat), 30).y += 9;
+        V.camPos.copy(yo.pos).addScaledVector(V.tmp.set(0, 0, 1).applyQuaternion(yo.quat), 22).y += 6;
         V.camUp.set(0, 1, 0);
 
         // Pilotos IA de práctica (todos rivales en deathmatch; aliados/rivales en 2 vs 2)
@@ -2948,9 +3131,11 @@ window.Arena3D = (function () {
         });
 
         if (cfg.entrenamiento) yo.cargaPoder = 100;
+        bots.concat(yo).forEach(fijarPose);
+        prepararMisiles();
         construirHud();
         if(misionVuelo){
-            const aro=new THREE.Mesh(new THREE.TorusGeometry(55,.8,6,64),new THREE.MeshBasicMaterial({color:0xd5efba,transparent:true,opacity:.55,depthWrite:false}));
+            const aro=new THREE.Mesh(new THREE.TorusGeometry(55,.8,6,64),new THREE.MeshBasicMaterial({color:0xffc46b,transparent:true,opacity:.7,depthWrite:false,fog:false}));
             mundo.grupo.add(aro);misionVuelo.aro=aro;
         }
         if(!leccionVuelo&&!misionVuelo) prepararRarezas(window.__rarezasForzadas || null);
@@ -2999,24 +3184,68 @@ window.Arena3D = (function () {
         const botonObjetivo = !!(E && E.boton('objetivo'));
         if(botonObjetivo&&!botonObjetivoPrevio&&!menuAbierto&&!terminado)buscarObjetivo(true);
         botonObjetivoPrevio=botonObjetivo;
-        if (!terminado) pasosFijos(dtReloj, simularPaso);
+        // Cámara lenta breve: solo contra la IA y solo escala la simulación, nunca el reloj de red.
+        camaraLenta = Math.max(0, camaraLenta - dtReloj); enfasis = Math.max(0, enfasis - dtReloj * 1.4);
+        const ritmo = camaraLenta > 0 ? .3 : 1;
+        if (!terminado) pasosFijos(dtReloj * ritmo, simularPaso);
+        dibujarPilotos(dt * ritmo);
         actualizarSenales(dt);
         actualizarAtmósferaVisual(dt);
-        if (!terminado && yo && !yo.muerto && window.MusicaCondor) window.MusicaCondor.escena(yo.vida < yo.vidaMax * 0.25 ? 'peligro' : 'combate');
+        if (!terminado && yo && !yo.muerto && window.MusicaCondor) actualizarMusica(dt);
         actualizarCamara(dt, elapsed);
         if(mundo.paisaje)mundo.paisaje.actualizar(dt,S.camera,S.preferenciasVisuales?S.preferenciasVisuales():preferencias(),S.calidadGrafica?S.calidadGrafica():'alta');
-        if(mundo.cieloVolumetrico)mundo.cieloVolumetrico.actualizar(dt,S.camera,S.preferenciasVisuales?S.preferenciasVisuales():preferencias(),S.calidadGrafica?S.calidadGrafica():'alta');
+        if(mundo.cieloVolumetrico)mundo.cieloVolumetrico.actualizar(dt,S.camera,S.preferenciasVisuales?S.preferenciasVisuales():preferencias(),S.calidadGrafica?S.calidadGrafica():'alta',S.renderer);
+        if(mundo.vida)mundo.vida.actualizar(dt,S.camera,S.preferenciasVisuales?S.preferenciasVisuales():preferencias(),S.calidadGrafica?S.calidadGrafica():'alta');
+        if (fx) fx.actualizar(dt * ritmo, S.camera);
+        actualizarOptica(dt);
         if(mundo.atmosfera)mundo.atmosfera.actualizar(dt,S.camera,S.scene.fog,S.calidadGrafica?S.calidadGrafica():'alta',S.preferenciasVisuales?S.preferenciasVisuales():preferencias());
         actualizarHud(dt);
         if (!mundo.realista && mundo.agua && mundo.bioma.agua && mundo.bioma.agua.lava) mundo.agua.material.emissiveIntensity = 0.8 + (preferencias().reducirDestellos ? 0 : Math.sin(elapsed * 0.6) * 0.035);
         if (mundo.cielo) mundo.cielo.position.copy(S.camera.position);
-        S.motorAudio(!terminado && yo && !yo.muerto, yo ? Math.min(1.4, yo.vel / (yo.perfil.crucero * yo.factorVel)) : 0, yo && yo.tonel > 0, yo && yo.nave);
+        S.motorAudio(!terminado && yo && !yo.muerto, yo ? Math.min(1.4, yo.vel / (yo.perfil.crucero * yo.factorVel)) : 0, yo && (yo.turboActivo || yo.tonel > 0), yo && yo.nave,
+            yo ? { g: yo.fuerzaG, interior: VISTAS[vistaCamara].dist < 0, rasante: mundo.bioma.espacio ? 0 : 1 - limitar((yo.pos.y - alturaSuelo(yo.pos.x, yo.pos.z)) / 90, 0, 1) } : undefined);
+        const quema = !!(yo && !yo.muerto && yo.turboActivo);
+        if (quema && !turboAntes) S.sonar('poscombustion'); turboAntes = quema;
+    }
+
+    // La música sigue la pelea: patrulla, combate, vida crítica o duelo con un as. Con inercia, para no saltar.
+    let tensionMusical = 0, turboAntes = false;
+    function actualizarMusica(dt) {
+        let cerca = 0, as = false;
+        for (const p of todosLosPilotosVisibles()) {
+            if (p === yo || p.muerto || (p.equipo && p.equipo === yo.equipo)) continue;
+            const d = p.pos.distanceTo(yo.pos); cerca = Math.max(cerca, 1 - limitar((d - 250) / 1400, 0, 1)); if (p.as && d < 1500) as = true;
+        }
+        const blanco = limitar(cerca * .7 + (sacudidaReciente() ? .35 : 0), 0, 1), k = blanco > tensionMusical ? .9 : .14;
+        tensionMusical += (blanco - tensionMusical) * (1 - Math.exp(-k * dt));
+        window.MusicaCondor.intensidad?.(tensionMusical);
+        const critica = yo.vida < yo.vidaMax * .25;
+        window.MusicaCondor.escena(critica ? 'peligro' : as ? 'as' : tensionMusical < .12 && !cfgCompetitiva() ? 'vuelo' : 'combate');
+    }
+    const cfgCompetitiva = () => !(cfg && cfg.practica);
+    const sacudidaReciente = () => trauma > .12 || (yo && (yo.invulnerable > 0 ? false : yo.vida < yo.vidaMax * .5));
+
+    // Lo que la cámara "siente" del vuelo: velocidad, golpes y fuerza G. Solo afecta a la imagen.
+    let destelloVuelo = 0;
+    function actualizarOptica(dt) {
+        const A = window.AmbienteVueloCondor;
+        if (!A) return;
+        destelloVuelo = Math.max(0, destelloVuelo - dt * 2.6);
+        const vivo = yo && !yo.muerto && !terminado, crucero = yo ? yo.perfil.crucero * yo.factorVel : 1;
+        A.seguir(S, mundo, dt, {
+            yo: vivo ? yo : null, pilotos: todosLosPilotosVisibles().concat(vivo ? [yo] : []),
+            velocidad: vivo ? limitar((yo.vel / crucero - 1.02) * 1.7, 0, 1) : 0,
+            dano: vivo ? limitar(1 - yo.vida / yo.vidaMax * 2.6, 0, .85) : 0,
+            desmayo: vivo ? limitar(((yo.fuerzaG || 1) - 6.6) / 5, 0, .7) : 0,
+            destello: destelloVuelo, altura: alturaSuelo
+        });
     }
 
     function simularPaso(dt, elapsed) {
         if (terminado || !activo) return;
-        const ent = leerEntrada();
+        const ent = suavizarEntrada(leerEntrada(), dt);
         if (yo) {
+            yo.antesPos.copy(yo.pos); yo.antesQuat.copy(yo.quat); yo.mandos = ent;
             if (yo.muerto) {
                 yo.tiempoMuerto += dt;
                 // Latido mientras está caído: el anfitrión no lo da por desconectado
@@ -3040,7 +3269,7 @@ window.Arena3D = (function () {
                     }else if(leccionVuelo.tipo==='evasion')actualizarEvasionVuelo(dt);
                     else PIL.avanzarPractica(leccionVuelo,yo,dt);
                 }
-                const choque = detectarChoque(yo);
+                const choque = rozarSuperficie(yo) ? null : detectarChoque(yo);
                 if (choque && !(yo.invulnerable > 0 && mundo.bioma.espacio)) morirLocal('', choque);
                 else {
                     yo.mesh.position.copy(yo.pos);
@@ -3060,9 +3289,18 @@ window.Arena3D = (function () {
         }
 
         buscarObjetivo();
+        for (const id in remotos) { const q = remotos[id]; q.antesPos.copy(q.pos); q.antesQuat.copy(q.quat); }
         actualizarRemotos(dt);
-        bots.forEach(b => actualizarBot(b, dt));
+        bots.forEach(b => {
+            b.antesPos.copy(b.pos); b.antesQuat.copy(b.quat);
+            const x = b.pos.x, y = b.pos.y, z = b.pos.z;
+            actualizarBot(b, dt);
+            // La reaparición teletransporta al piloto: solo cuenta el vuelo real
+            const tramo = Math.hypot(b.pos.x - x, b.pos.y - y, b.pos.z - z);
+            if (tramo < 60) estadIA.recorrido += tramo;
+        });
         actualizarProyectiles(dt);
+        if (yo) { actualizarMisiles(dt, ent); actualizarAudacia(dt); }
         actualizarPoderesArena(dt, elapsed);
         actualizarRarezas(dt, elapsed);
         S.actualizarParticulas(dt);
@@ -3078,14 +3316,18 @@ window.Arena3D = (function () {
             bots.forEach(eliminarPiloto);bots=[];
             misionVuelo.oleada=e.oleada;
             const ruta=M.rutaBlanco(e.oleada,0);
-            const blanco=crearBot({nombre:`Enlace Obsidiana ${e.oleada}`,nave:'NAVE_F22',color:0xff7540,equipo:2,vidaMax:110,escudoMax:30},1);
-            blanco.rolMision='enlace';blanco.pos.set(ruta.x,ruta.y,ruta.z);blanco.mesh.position.copy(blanco.pos);misionVuelo.blanco=blanco;bots.push(blanco);
+            // Cada oleada sube el listón: escoltas ligeras, cazas furtivos y, al final, los ases.
+            const O=[{enlace:'NAVE_F22',escolta:['NAVE_F35','NAVE_F35'],vida:110,escudo:30},{enlace:'NAVE_B2',escolta:['NAVE_SU57','NAVE_J20'],vida:120,escudo:40},{enlace:'NAVE_VALKIRIA',escolta:['NAVE_HALCON','NAVE_SU57'],vida:150,escudo:60,as:true}][Math.min(2,Math.max(0,e.oleada-1))];
+            const blanco=crearBot({nombre:`Enlace Obsidiana ${e.oleada}`,nave:O.enlace,color:0xff7540,equipo:2,vidaMax:110,escudoMax:30},1);
+            blanco.rolMision='enlace';blanco.pos.set(ruta.x,ruta.y,ruta.z);fijarPose(blanco);misionVuelo.blanco=blanco;bots.push(blanco);
             selectorBlancos.restablecer();selectorBlancos.elegir([{id:blanco.nombre,rival:true,distancia:blanco.pos.distanceTo(yo.pos),angulo:0}]);
             for(let i=0;i<2;i++){
-                const escolta=crearBot({nombre:`Escolta ${e.oleada}-${i+1}`,nave:'NAVE_F35',color:0xb86cff,equipo:2,vidaMax:110,escudoMax:30},i+2);
-                escolta.pos.set(ruta.x+(i?80:-80),ruta.y+60,ruta.z+100);escolta.mesh.position.copy(escolta.pos);bots.push(escolta);
+                const escolta=crearBot({nombre:O.as?['As Supay','As Anchancho'][i]:`Escolta ${e.oleada}-${i+1}`,nave:O.escolta[i],color:O.as?0xff2f55:0xb86cff,equipo:2,vidaMax:O.vida,escudoMax:O.escudo},i+2);
+                if(O.as){escolta.as=true;escolta.punteria=Math.min(.95,escolta.punteria+.12);}
+                escolta.pos.set(ruta.x+(i?80:-80),ruta.y+60,ruta.z+100);fijarPose(escolta);bots.push(escolta);
             }
-            avisar(`Torre Killa: enlace ${e.oleada} localizado. Intercepta antes de ${M.definicion.ventana} s.`,'info',4);
+            avisar(O.as?'Torre Killa: último enlace con dos ases de escolta. Usa el relieve y las bengalas.':`Torre Killa: enlace ${e.oleada} localizado. Intercepta antes de ${M.definicion.ventana} s.`,O.as?'aviso':'info',4);
+            S.sonar(O.as?'oleada_as':'oleada');
         }
         if(e.final)terminarPartida(e.motivo);
     }
@@ -3230,7 +3472,11 @@ window.Arena3D = (function () {
         bots.forEach(eliminarPiloto);
         bots = [];
         if (yo) { eliminarPiloto(yo); yo = null; }
+        misiles = null; mallasMisil.forEach(quitarMallaMisil); mallasMisil.clear();
+        if (fx) { fx.liberar(); fx = null; }
+        palanca.cabeceo = palanca.giro = 0; palanca.misil = palanca.bengalas = false;
         if (mundo && mundo.grupo.parent) mundo.grupo.parent.remove(mundo.grupo);
+        if (S && window.AmbienteVueloCondor) window.AmbienteVueloCondor.salir(S);
         if (S && S.luces && S.luces.sol && mundo && mundo._sombraAntes !== undefined) S.luces.sol.castShadow = mundo._sombraAntes;
         if (S && S.camera) { S.camera.far = 280; S.camera.near = 0.1; S.camera.fov = 50; S.camera.up.set(0, 1, 0); S.camera.updateProjectionMatrix(); }
         const raiz = document.getElementById('hud-arena');
@@ -3245,9 +3491,11 @@ window.Arena3D = (function () {
         if (!abajo) { if (accion === 'poder') { soltarCargaArena(); return true; } return false; }
         if (accion === 'objetivo') { if(!menuAbierto&&!terminado) buscarObjetivo(true); return true; }
         if (accion === 'tonel') { tonelLocal(); return true; }
+        if (accion === 'camara') { if (!menuAbierto && !terminado) cambiarVista(); return true; }
+        if ((accion === 'misil' || accion === 'bengalas') && conMisiles()) return true; // se leen por flanco en la simulación
         if (accion === 'poder') { activarSuperpoder(); return true; }
         if (accion === 'pausa') { alternarMenu(); return true; }
-        if (['ping', 'ayuda', 'retirada'].includes(accion)) { emitirSenal(accion === 'ping' ? 'marcar' : accion); return true; }
+        if (['ping', 'ayuda', 'retirada'].includes(accion)) { if (cfg.practica) return true; emitirSenal(accion === 'ping' ? 'marcar' : accion); return true; }
         return false;
     }
 
@@ -3264,9 +3512,20 @@ window.Arena3D = (function () {
         if (window.InterfazJuego && window.InterfazJuego.mostrarOverlayPausa) window.InterfazJuego.mostrarOverlayPausa(menuAbierto, false, !leccionVuelo&&!misionVuelo);
     }
 
+    // Construye y resuelve un mundo por adelantado, durante la pantalla de carga.
+    async function precalentar(servicios, { mapa = 2, titicaca = true } = {}, ceder, alProgresar) {
+        if (activo || control) return false;
+        S = servicios; THREE = S.THREE;
+        const anterior = mundo, m = construirMundo(mapa, titicaca);
+        mundo = anterior;
+        if (window.AmbienteVueloCondor) await window.AmbienteVueloCondor.preparar(S, m, ceder, alProgresar);
+        return m;
+    }
+
     return {
         iniciar,
         actualizar,
+        precalentar,
         detener,
         sincronizarRed,
         alPulsarTecla,
@@ -3278,6 +3537,11 @@ window.Arena3D = (function () {
         activo: () => control ? true : activo,
         terminado: () => control ? control.terminado() : terminado,
         menuAbierto: () => control ? control.menuAbierto() : menuAbierto,
+        telemetria: () => {
+            if (control || !activo || terminado || !yo) return null;
+            V.tmp.set(0, 0, -1).applyQuaternion(yo.quat);
+            return { modo: 'arena', vel: Math.round(yo.vel), rumbo: Math.round((Math.atan2(V.tmp.x, -V.tmp.z) * 180 / Math.PI + 360) % 360), disparos: estadisticas.disparos, bots: bots.length, recorridoIA: Math.round(estadIA.recorrido), disparosIA: estadIA.disparos };
+        },
         // Para pruebas automáticas y diagnóstico
         diagnostico: () => control ? control.diagnostico() : ({
             ejercicioVuelo:informeLeccion(),
@@ -3293,6 +3557,8 @@ window.Arena3D = (function () {
             ia: Object.assign({}, estadIA),
             marcador: tablaOrdenada(),
             proyectiles: proyectiles.length,
+            misiles: misiles ? (({ municion, bengalas, bloqueado, amenazas }) => ({ municion, bengalas, bloqueado, amenazas, enVuelo: misiles.misiles.length }))(misiles.telemetria(yo)) : null,
+            efectos: fx ? fx.diagnostico() : null,
             alturaSuelo: yo ? Math.round(alturaSuelo(yo.pos.x, yo.pos.z)) : null
         }),
         // Pruebas: forzar una situación concreta

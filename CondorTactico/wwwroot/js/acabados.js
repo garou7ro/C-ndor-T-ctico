@@ -170,12 +170,12 @@
                 a=step(.69,h)*(.60+.40*diagonal);b=step(h,.19)*diagonal;
             }else if(uAcabadoEsquema<3.5){
                 vec2 q=vec2(abs(p.x)*1.8+p.y*.20,p.y*2.0),f=fract(q);
-                float canal=(1.-smoothstep(.035,.065,min(f.x,f.y)));
+                float canal=(1.-smoothstep(.055,.095,min(f.x,f.y)));
                 float nodo=1.-smoothstep(.075,.12,length(f-vec2(.12,.12)));
-                a=canal*.35;b=max(nodo,(1.-smoothstep(.012,.028,abs(f.x-.16)))*step(.12,f.y)*step(f.y,.72))*.30;
+                a=canal*.95;b=max(nodo,(1.-smoothstep(.012,.028,abs(f.x-.16)))*step(.12,f.y)*step(f.y,.72))*.85;
             }else{
                 float ola=sin(p.y*2.5+sin(abs(p.x)*2.8)*1.15+abs(p.x)*.65);
-                a=smoothstep(.40,.76,ola)*.62;b=(1.-smoothstep(-.86,-.72,ola))*.35;
+                a=smoothstep(.34,.62,ola)*.95;b=(1.-smoothstep(-.86,-.62,ola))*.8;
             }
             return mix(mix(base,oscuro,clamp(a,0.,1.)),claro,clamp(b,0.,1.));
         }

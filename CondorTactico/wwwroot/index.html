@@ -7,7 +7,9 @@
     <title>Cóndor Táctico 3D</title>
     <link rel="stylesheet" href="css/estilos.css" />
     <link rel="stylesheet" href="css/hud-vuelo.css" />
+    <link rel="stylesheet" href="css/mandos-pantalla.css" />
     <link rel="stylesheet" href="css/direccion-arte.css" />
+    <link rel="stylesheet" href="css/presentacion.css" />
 </head>
 <body>
     <!-- Escena 3D (WebGL acelerado por GPU) -->
@@ -15,27 +17,28 @@
     <div class="vineta-escena"></div>
 
     <!-- 1. PANTALLA DE INICIO: carga real de modelos, texturas y shaders -->
-    <section id="pantalla-carga" aria-live="polite">
-        <div class="carga-centro">
-            <div class="carga-emblema">
-                <span class="carga-anillo"></span>
-                <img src="assets/logo.png" alt="" class="carga-logo" />
-            </div>
-            <h1 class="carga-titulo">Cóndor Táctico</h1>
-            <p class="carga-subtitulo">Combate aéreo en 3D</p>
+    <section id="pantalla-carga" aria-label="Cargando el juego">
+        <canvas id="lienzo-carga" aria-hidden="true"></canvas>
+        <div class="carga-marca">
+            <svg class="marca-insignia" viewBox="0 0 60 60" aria-hidden="true"><path d="M30 4 51 16v25L30 56 9 41V16Z" fill="none" stroke="currentColor" stroke-width="1"/><path d="m14 20 13 8 3-11 3 11 13-8-9 16-7 8-7-8Z" fill="currentColor"/><path d="M17 44h7m12 0h7" stroke="currentColor"/></svg>
+            <h1 class="carga-titulo">Cóndor<span>Táctico</span></h1>
+            <p class="carga-subtitulo">Amanecer sobre los Andes</p>
         </div>
         <div class="carga-pie">
-            <div class="carga-fila">
-                <span id="texto-carga" class="carga-etapa">Iniciando motor gráfico…</span>
+            <div class="carga-consejo-bloque"><b id="etiqueta-consejo"></b><span id="consejo-carga" class="carga-consejo"></span></div>
+            <div class="carga-linea">
+                <span id="texto-carga" class="carga-etapa" aria-live="polite">Iniciando motor gráfico…</span>
                 <span id="porcentaje-carga" class="carga-porcentaje">0%</span>
             </div>
-            <div class="barra barra-carga"><div id="barra-carga-fill" class="barra-relleno"></div></div>
-            <div class="carga-fila secundaria">
-                <span id="texto-gpu-carga" class="carga-gpu"></span>
-                <span id="consejo-carga" class="carga-consejo"></span>
-            </div>
+            <div id="barra-carga" class="barra barra-carga" role="progressbar" aria-label="Progreso de carga" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="barra-carga-fill" class="barra-relleno"></div></div>
+            <ul class="carga-etapas">
+                <li data-etapa="motor">Motor</li><li data-etapa="flota">Flota</li><li data-etapa="hangar">Hangar</li><li data-etapa="shaders">Luz y materiales</li><li data-etapa="territorio">Territorio</li>
+            </ul>
+            <span id="texto-gpu-carga" class="carga-gpu"></span>
         </div>
     </section>
+
+    <script src="js/pantalla-carga.js"></script>
 
     <!-- 2. MENÚ PRINCIPAL SOBRE EL HANGAR 3D -->
     <div id="capa-menu-principal" class="oculta">
@@ -280,6 +283,7 @@
     <script src="lib/three.min.js"></script>
     <script src="lib/GLTFLoader.js"></script>
     <script src="js/iconos.js"></script>
+    <script src="js/relieve-campana.js"></script>
     <script src="js/escenarios.js"></script>
     <script src="js/poderes.js"></script>
     <script src="js/musica.js"></script>
@@ -294,8 +298,10 @@
     <script src="js/blancos.js"></script>
     <script src="js/campana-vuelo.js"></script>
     <script src="js/atmosfera.js"></script>
+    <script src="js/luz-cielo.js"></script>
     <script src="js/paisaje-realista.js"></script>
     <script src="js/cielo-volumetrico.js"></script>
+    <script src="js/vida-paisaje.js"></script>
     <script src="js/formacion.js"></script>
     <script src="js/equilibrio.js"></script>
     <script src="js/vuelo3d.js"></script>
@@ -304,14 +310,21 @@
     <script src="js/red-control.js"></script>
     <script src="js/prediccion-control.js"></script>
     <script src="js/control-visual.js"></script>
+    <script src="js/orbita.js"></script>
+    <script src="js/ambiente-vuelo.js"></script>
+    <script src="js/efectos-vuelo.js"></script>
+    <script src="js/misiles-vuelo.js"></script>
     <script src="js/arena3d.js"></script>
     <script src="js/cinematica.js"></script>
+    <script src="js/hangar-atmosfera.js"></script>
     <script src="js/hangar.js"></script>
     <script src="js/vista-articulo.js"></script>
     <script src="js/jefes.js"></script>
     <script src="js/rendimiento.js"></script>
     <script src="js/motor3d.js"></script>
     <script src="js/interfaz.js"></script>
+    <script src="js/mandos-pantalla.js"></script>
+    <script src="js/transicion.js"></script>
     <script src="js/presentacion.js"></script>
     <script>
         window.addEventListener('DOMContentLoaded', async () => {
@@ -329,35 +342,9 @@
                 el.innerHTML = IconosJuego.obtener(el.getAttribute('data-ico'));
             });
 
-            const fill = document.getElementById('barra-carga-fill');
-            const txt = document.getElementById('texto-carga');
-            const txtPct = document.getElementById('porcentaje-carga');
-            const txtGpu = document.getElementById('texto-gpu-carga');
-            const txtConsejo = document.getElementById('consejo-carga');
             const pantallaCarga = document.getElementById('pantalla-carga');
             const menuPrincipal = document.getElementById('capa-menu-principal');
             let juegoListo = false;
-
-            const consejos = [
-                'Shift hace un tonel: los disparos te atraviesan durante un instante.',
-                'Rozar proyectiles durante el tonel recarga el superpoder.',
-                'Los enemigos brillan justo antes de disparar.',
-                'Cada avión tiene su propio manejo: prueba Prisma NX si buscas agilidad.',
-                'Destruir meteoros a distancia da más puntos que esquivarlos.',
-                'En el Deathmatch 3D puedes volar en cualquier dirección: S sube el morro y Shift activa el turbo.',
-                'Las mejoras son de cada avión: elige en la tienda cuál quieres mejorar.',
-                'Ganar partidas competitivas entre humanos sube tu MMR y tu liga.',
-                'Los poderes cargables se cargan manteniendo la tecla: suéltala cuando la barra llegue al máximo.',
-                'Dicen que a veces un Cóndor Dorado cruza el cielo del mundo 3D. Vuela a través de él.',
-                'Algunas partidas traen fenómenos raros: auroras, eclipses, tormentas... Apúntalos en tu bitácora.',
-                'Si ves un suministro con los colores del arcoíris, ¡recógelo! Es un Núcleo Prismático.'
-            ];
-            let indiceConsejo = Math.floor(Math.random() * consejos.length);
-            txtConsejo.textContent = consejos[indiceConsejo];
-            const rotarConsejos = setInterval(() => {
-                indiceConsejo = (indiceConsejo + 1) % consejos.length;
-                txtConsejo.textContent = consejos[indiceConsejo];
-            }, 3500);
 
             // Primero se pinta la pantalla de inicio; el trabajo pesado empieza en el fotograma siguiente
             await new Promise(r => {
@@ -377,8 +364,7 @@
 
             function entrarAlMenu() {
                 if (pantallaCarga.classList.contains('oculta')) return;
-                clearInterval(rotarConsejos);
-                pantallaCarga.classList.add('oculta');
+                PantallaCarga.retirar();
                 menuPrincipal.classList.remove('oculta');
                 // Iniciar sesión o crear la cuenta (o, en el navegador, pedir el nombre)
                 if (window.InterfazJuego && InterfazJuego.comprobarPrimerInicio) setTimeout(InterfazJuego.comprobarPrimerInicio, 450);
@@ -387,23 +373,18 @@
             function marcarListo() {
                 if (juegoListo) return;
                 juegoListo = true;
-                fill.style.width = '100%';
-                txtPct.textContent = '100%';
-                setTimeout(entrarAlMenu, 380);
+                PantallaCarga.completar();
+                setTimeout(entrarAlMenu, 520);
             }
 
             // Red de seguridad: si algún recurso no respondiera, el jugador nunca queda bloqueado
             const guardaCarga = setTimeout(() => {
-                txt.textContent = 'Continuando con los recursos disponibles…';
+                PantallaCarga.progreso(1, 'Continuando con los recursos disponibles…');
                 marcarListo();
             }, 20000);
 
             Motor3D.precargarJuego((fraccion, etapa) => {
-                const pct = Math.round(fraccion * 100);
-                fill.style.width = pct + '%';
-                txtPct.textContent = pct + '%';
-                if (etapa.startsWith('GPU')) txtGpu.textContent = etapa;
-                else txt.textContent = etapa;
+                PantallaCarga.progreso(fraccion, etapa);
             }, tiemposArranque).then(resultado => {
                 clearTimeout(guardaCarga);
                 try {

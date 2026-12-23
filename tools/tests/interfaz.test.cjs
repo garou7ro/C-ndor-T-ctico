@@ -20,7 +20,7 @@ function interfaz(nativo = false) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../../CondorTactico/wwwroot/js/jefes.js'), 'utf8'), contexto);
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../../CondorTactico/wwwroot/js/acabados.js'), 'utf8'), contexto);
     let fuente = fs.readFileSync(path.join(__dirname, '../../CondorTactico/wwwroot/js/interfaz.js'), 'utf8');
-    fuente = fuente.replace('    return {\n        empezarPrologo,', '    window.auditar = { estado: () => estado, sala: () => salaMultijugador, sesion, procesarPaquetesLobby, crearSala, jugadorLocalSala, comprarItem, articulo, refrescarMenuPrincipal, procesarMensajeNativo, misionesCampana, abrirVistaArticulo, lanzarPartidaMultijugador, accionProgreso, progresarOperacionesLocal, datosOperaciones, iniciarPartidaComoAnfitrion, presenciaLocal, fichaAvionHtml, galeria: () => galeriaFlota, aplicarPersonalizacionGaleria, verificarNuevosLogros };\n    return {\n        empezarPrologo,');
+    fuente = fuente.replace('    return {\n        empezarPrologo,', '    window.auditar = { tickSala, iniciarSala: estadoInicioSala, estado: () => estado, sala: () => salaMultijugador, sesion, procesarPaquetesLobby, crearSala, jugadorLocalSala, comprarItem, articulo, refrescarMenuPrincipal, procesarMensajeNativo, misionesCampana, abrirVistaArticulo, lanzarPartidaMultijugador, accionProgreso, progresarOperacionesLocal, datosOperaciones, iniciarPartidaComoAnfitrion, presenciaLocal, fichaAvionHtml, galeria: () => galeriaFlota, aplicarPersonalizacionGaleria, verificarNuevosLogros };\n    return {\n        empezarPrologo,');
     vm.runInContext(fuente, contexto);
     return { document, ui: window.InterfazJuego, a: window.auditar, mensajes, elementos, eventos, giros, zoom, previsualizaciones, guardados, temporizadores, ultimaRestauracion: () => ultimaRestauracion, volumen: () => volumen, inicio: () => inicio, vistaPrevia: () => vistaPrevia, restauraciones: () => restauraciones };
 }
@@ -474,4 +474,33 @@ test('un fallo de escritura permite volver a intentar la compra desde su vista p
  const r=interfaz(true);r.a.sesion.iniciada=true;r.a.abrirVistaArticulo(r.a.articulo('PODER_ESCUDO'),'tienda');r.elementos.get('galeria-equipar').onclick();assert(r.elementos.get('galeria-equipar').disabled);
  t.mock.method(console,'error',()=>{});r.a.procesarMensajeNativo({tipo:'errorBaseDatos',mensaje:'Escritura no disponible'});
  assert.equal(r.elementos.get('galeria-equipar').disabled,false);assert.equal(r.a.estado().monedas,600);assert.equal(r.a.estado().comprados.includes('PODER_ESCUDO'),false);
+});
+
+test('la sala incompleta activa pilotos IA sola tras la espera y respeta el mínimo de cada modalidad', () => {
+    for (const [modalidad, total] of [['Multijugador_1v1', 2], ['Multijugador_Deathmatch', 2], ['Multijugador_2v2', 4], ['Multijugador_Cooperativo', 2]]) {
+        const r = interfaz();
+        r.a.crearSala({ modalidad, esHost: true });
+        r.a.tickSala();
+        assert.equal(r.a.sala().jugadores.length, 1);
+        assert.match(r.a.iniciarSala().motivo, /IA en/);
+        r.a.sala().esperaSuplencia -= 10001;
+        r.a.tickSala();
+        assert.equal(r.a.sala().jugadores.filter(j => j.esBot).length, total - 1, modalidad);
+        r.a.jugadorLocalSala().listo = true;
+        assert.equal(r.a.iniciarSala().ok, true, modalidad);
+    }
+});
+
+test('la IA no suple si el piloto es invitado o ya hay otro humano', () => {
+    const invitado = interfaz();
+    invitado.a.crearSala({ modalidad: 'Multijugador_1v1', esHost: false });
+    invitado.a.sala().esperaSuplencia = Date.now() - 20000;
+    invitado.a.tickSala();
+    assert.equal(invitado.a.sala().jugadores.some(j => j.esBot), false);
+    const anfitrion = interfaz();
+    anfitrion.a.crearSala({ modalidad: 'Multijugador_2v2', esHost: true });
+    anfitrion.a.sala().jugadores.push({ nombre: 'Rival', equipo: 2, esLocal: false, esBot: false, listo: true, visto: Date.now() });
+    anfitrion.a.sala().esperaSuplencia = Date.now() - 20000;
+    anfitrion.a.tickSala();
+    assert.equal(anfitrion.a.sala().jugadores.some(j => j.esBot), false);
 });

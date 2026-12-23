@@ -7,6 +7,7 @@
     let seleccionado = elementos[0];
     function seleccionar(boton) {
         if (!elementos.includes(boton)) return;
+        if (boton !== seleccionado && window.Motor3D) window.Motor3D.sonarEfecto('navegar');
         elementos.forEach(b => b.classList.toggle('seleccionada', b === boton));
         seleccionado = boton;
         contexto.textContent = boton.dataset.menuDescripcion;

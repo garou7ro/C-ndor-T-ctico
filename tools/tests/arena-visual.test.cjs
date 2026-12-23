@@ -16,7 +16,7 @@ function visual() {
                 V={fwd:vec(),up:vec(),tmp:vec(),obj:vec(),camPos:vec().copy(posicion),camUp:new THREE.Vector3(0,1,0),EJE_Y:new THREE.Vector3(0,1,0)};
                 S={camera:new THREE.PerspectiveCamera(64,1,.5,9000)};
                 yo={pos:vec().copy(posicion),quat:new THREE.Quaternion(),muerto:true};
-                mundo={columnas,asteroides};terminado=true;opcionesArena={reducirMovimiento:true};
+                mundo={columnas,asteroides,bioma:{espacio:true}};terminado=true;opcionesArena={reducirMovimiento:true};
                 actualizarCamara(1,0);return S.camera.position;
             },
             material: (tipo, parametros) => { THREE = externalTHREE; const m = { visual: { tiempo: { value: 0 }, detalle: { value: 1 }, suave: { value: 0 } } }; return { material: materialPaisaje(m,tipo,parametros), mundo: m }; },

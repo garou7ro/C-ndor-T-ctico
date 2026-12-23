@@ -44,7 +44,8 @@ window.InterfazJuego = (function () {
     ];
 
     // El taller comparte sus artículos con el render; C# mantiene la autoridad de precios.
-    if (window.AcabadosCondor) catalogoArticulos.push(...window.AcabadosCondor.catalogo.map(a => ({ ...a })));
+    // Las pinturas ya están arriba: aquí solo esquemas y stickers, sin repetir artículos en la tienda.
+    if (window.AcabadosCondor) catalogoArticulos.push(...window.AcabadosCondor.catalogo.filter(a => a.categoria !== 'Apariencia').map(a => ({ ...a })));
 
     // Modelos distintos de la galería; los precios cobrados se sincronizan con C#.
     const ampliacionFlota = [
@@ -181,6 +182,9 @@ window.InterfazJuego = (function () {
         }
     });
     let estado = crearEstadoInicial();
+
+    // En equipos sin tarjeta gráfica se empieza en Baja; si el piloto elige otra calidad, manda su elección.
+    const calidadEfectiva = () => !estado.config.calidadElegida && window.Motor3D.sinAceleracion?.() ? 'baja' : estado.config.calidadGrafica || 'alta';
 
     const CONFIG_POR_DEFECTO = { volumenEfectos: 85, volumenMusica: 25, audioSilenciado: false, controlRaton: false, invertirCabeceo: false, pantallaCompleta: false, idioma: 'ES', dificultad: 'normal', calidadGrafica: 'alta', perfilVisual: 'cinematico', mostrarRendimiento: false, intensidadCinematica: 80, intensidadSacudida: 1.0 };
 
@@ -1090,7 +1094,7 @@ window.InterfazJuego = (function () {
                 {
                     ...estado.config,
                     dificultad: estado.config.dificultad || 'normal',
-                    calidadGrafica: estado.config.calidadGrafica || 'alta',
+                    calidadGrafica: calidadEfectiva(),
                     intensidadCinematica: estado.config.intensidadCinematica ?? 80,
                     reducirMovimiento: !!estado.config.reducirMovimiento,
                     reducirDestellos: !!estado.config.reducirDestellos,
@@ -1513,7 +1517,8 @@ window.InterfazJuego = (function () {
             return false;
         });
         const sinRespuesta = !salaMultijugador.esHost && humanosRemotos().length === 0 && ahora - salaMultijugador.creadaEn > 8000;
-        const cambio = antes !== salaMultijugador.jugadores.length || sinRespuesta !== !!salaMultijugador.sinRespuesta;
+        const suplencia = suplirAusentesConIA(ahora);
+        const cambio = suplencia || antes !== salaMultijugador.jugadores.length || sinRespuesta !== !!salaMultijugador.sinRespuesta;
         salaMultijugador.sinRespuesta = sinRespuesta;
         if (cambio && seccionModalActual === 'multijugador') renderizarSalaEspera();
     }
@@ -1825,7 +1830,10 @@ window.InterfazJuego = (function () {
     function estadoInicioSala() {
         const sala = salaMultijugador;
         const n = sala.jugadores.length;
-        if (n < sala.minJugadores) return { ok: false, motivo: `Faltan ${sala.minJugadores - n} piloto${sala.minJugadores - n > 1 ? 's' : ''}` };
+        if (n < sala.minJugadores) {
+            const segundos = sala.esperaSuplencia ? Math.max(0, Math.ceil((ESPERA_SUPLENCIA_MS - (Date.now() - sala.esperaSuplencia)) / 1000)) : 0;
+            return { ok: false, motivo: `Faltan ${sala.minJugadores - n} piloto${sala.minJugadores - n > 1 ? 's' : ''}${segundos ? ` · IA en ${segundos} s` : ''}` };
+        }
         const sinListo = sala.jugadores.filter(j => !j.listo).length;
         if (sinListo > 0) return { ok: false, motivo: `${sinListo} piloto${sinListo > 1 ? 's' : ''} sin confirmar` };
         if (esPorEquipos(sala.modalidad)) {
@@ -1834,6 +1842,41 @@ window.InterfazJuego = (function () {
         }
         if (sala.modalidad === 'Multijugador_1v1' && sala.jugadores.filter(j => j.equipo === 1).length !== 1) return { ok: false, motivo: 'Debe haber un piloto en cada bando' };
         return { ok: true, motivo: 'Todo listo' };
+    }
+
+    // Suplencia automática: si el anfitrión sigue solo, la IA ocupa los puestos que faltan para el mínimo.
+    // Con otros humanos conectados no se añade IA: el protocolo de red no replica sus aviones.
+    const ESPERA_SUPLENCIA_MS = 10000;
+    function puedeSuplirSala() {
+        const sala = salaMultijugador;
+        return !!sala && sala.esHost && humanosRemotos().length === 0 && sala.jugadores.length < sala.minJugadores;
+    }
+    function suplirAusentesConIA(ahora) {
+        const sala = salaMultijugador;
+        if (!puedeSuplirSala()) { sala.esperaSuplencia = null; return false; }
+        if (!sala.esperaSuplencia) sala.esperaSuplencia = ahora;
+        if (ahora - sala.esperaSuplencia < ESPERA_SUPLENCIA_MS) {
+            // Solo cambia el texto: redibujar la sala cada segundo cerraría los selectores abiertos
+            const motivo = document.querySelector('.lobby-estado .insignia');
+            if (motivo) motivo.textContent = estadoInicioSala().motivo;
+            return false;
+        }
+        let agregados = 0;
+        while (sala.jugadores.length < sala.minJugadores) { agregarPilotoIA(); agregados++; }
+        sala.esperaSuplencia = null;
+        mostrarToast(`Sala incompleta: ${agregados === 1 ? 'se activó 1 piloto IA' : `se activaron ${agregados} pilotos IA`}`);
+        sonar('item');
+        return true;
+    }
+    function agregarPilotoIA() {
+        const sala = salaMultijugador;
+        let n = 1;
+        while (sala.jugadores.some(j => j.id === 'IA_' + n)) n++;
+        const naves = ['NAVE_F35', 'NAVE_F22', 'NAVE_B2', 'NAVE_CONDOR_X', 'NAVE_HALCON', 'NAVE_VIBORA', 'NAVE_TITAN'];
+        const colores = catalogoArticulos.filter(a => a.categoria === 'Apariencia').map(a => a.color);
+        const equipoA = sala.jugadores.filter(j => j.equipo === 1).length;
+        const equipo = (sala.modalidad === 'Multijugador_Cooperativo' || sala.modalidad === 'Multijugador_Deathmatch') ? 1 : (sala.modalidad === 'Multijugador_1v1' ? 2 : (equipoA < 2 ? 1 : 2));
+        sala.jugadores.push({ id: 'IA_' + n, nombre: `Piloto IA ${n}`, esBot: true, esLocal: false, nave: naves[(n - 1) % naves.length], color: colores[(n + 1) % colores.length], equipo, listo: true });
     }
 
     function cambiarSeleccionSala(cambios) {
@@ -1983,12 +2026,7 @@ window.InterfazJuego = (function () {
         });
         const btnBot = cuerpo.querySelector('[data-bot]');
         if (btnBot) btnBot.onclick = () => {
-            const n = sala.jugadores.filter(j => j.esBot).length + 1;
-            const naves = ['NAVE_F35', 'NAVE_F22', 'NAVE_B2', 'NAVE_CONDOR_X', 'NAVE_HALCON', 'NAVE_VIBORA', 'NAVE_TITAN'];
-            const colores = catalogoArticulos.filter(a => a.categoria === 'Apariencia').map(a => a.color);
-            const equipoA = sala.jugadores.filter(j => j.equipo === 1).length;
-            const equipo = (sala.modalidad === 'Multijugador_Cooperativo' || sala.modalidad === 'Multijugador_Deathmatch') ? 1 : (sala.modalidad === 'Multijugador_1v1' ? 2 : (equipoA < 2 ? 1 : 2));
-            sala.jugadores.push({ id: 'IA_' + n, nombre: `Piloto IA ${n}`, esBot: true, esLocal: false, nave: naves[(n - 1) % naves.length], color: colores[(n + 1) % colores.length], equipo, listo: true });
+            agregarPilotoIA();
             sonar('item');
             renderizarSalaEspera();
         };
@@ -2508,7 +2546,7 @@ window.InterfazJuego = (function () {
     function renderizarModalAjustes(pestana) {
         if (cancelarCapturaTecla) cancelarCapturaTecla();
         if (!pestana) {
-            borradorAjustes = Object.assign({}, CONFIG_POR_DEFECTO, estado.config, { nombrePiloto: estado.nombrePiloto });
+            borradorAjustes = Object.assign({}, CONFIG_POR_DEFECTO, estado.config, { calidadGrafica: calidadEfectiva(), nombrePiloto: estado.nombrePiloto });
             pestana = 'juego';
         }
         crearPestanas(pestanasModal(), [
@@ -2613,6 +2651,7 @@ window.InterfazJuego = (function () {
             }
             estado.nombreConfirmado = true;
             const { nombrePiloto, ...config } = b;
+            if (config.calidadGrafica !== calidadEfectiva()) config.calidadElegida = true;
             estado.config = Object.assign({}, estado.config, config);
             guardarEstadoLocal();
             refrescarMenuPrincipal();
@@ -2701,6 +2740,8 @@ window.InterfazJuego = (function () {
             cadenciaFactor: s.cadencia,
             multijugador: extra && extra.multijugador ? extra.multijugador : null
         });
+        window.TransicionCondor?.revelar({ titulo: etiquetaPartidaActual(), detalle: 'Autorizado para despegar', duracion: 1250 });
+        sonar('arranque');
         mostrarIntroMision(modalidad, nivel);
         actualizarSalidaTutorial();
         if (window.MusicaCondor) { window.MusicaCondor.activar(); window.MusicaCondor.escena('combate'); }
@@ -2754,6 +2795,7 @@ window.InterfazJuego = (function () {
         document.getElementById('hud-combate').classList.add('oculta');
         document.getElementById('overlay-resultado').classList.add('oculta');
         document.getElementById('capa-menu-principal').classList.remove('oculta');
+        window.TransicionCondor?.revelar();
         actualizarSalidaTutorial();
         refrescarMenuPrincipal();
     }
@@ -3479,7 +3521,7 @@ window.InterfazJuego = (function () {
         if (accesibilidad) html += casilla('altoContraste', 'Contraste alto', 'Bordes definidos, texto claro y fondos opacos.') + casilla('reducirMovimiento', 'Reducir movimiento', 'Desactiva animaciones decorativas y sacudida de cámara.') + casilla('reducirDestellos', 'Reducir destellos', 'Atenúa avisos de impacto y efectos luminosos.') + rango('escalaHUD', 'Tamaño del HUD (%)', 100, 150, 10, b.escalaHUD || 100);
         else {
             html += rango('sensibilidadRaton', 'Sensibilidad del ratón', 0.25, 2, 0.05, b.sensibilidadRaton ?? 1) + rango('sensibilidadMando', 'Sensibilidad del mando', 0.25, 2, 0.05, b.sensibilidadMando ?? 1) + rango('zonaMuerta', 'Zona muerta del mando', 0, 0.4, 0.01, b.zonaMuerta ?? 0.15);
-            const nombres = { arriba: 'Morro / movimiento arriba', abajo: 'Morro / movimiento abajo', izquierda: 'Girar izquierda', derecha: 'Girar derecha', disparar: 'Disparar', tonel: 'Tonel', poder: 'Superpoder', pausa: 'Pausa', turbo: 'Turbo', frenar: 'Frenar', alabeoIzq: 'Alabeo izquierdo', alabeoDer: 'Alabeo derecho', marcador: 'Marcador', objetivo: 'Cambiar objetivo (arena 3D)', ping: 'Marcar objetivo', ayuda: 'Pedir ayuda', retirada: 'Pedir retirada' };
+            const nombres = { arriba: 'Morro / movimiento arriba', abajo: 'Morro / movimiento abajo', izquierda: 'Girar izquierda', derecha: 'Girar derecha', disparar: 'Disparar', tonel: 'Tonel', poder: 'Superpoder', pausa: 'Pausa', turbo: 'Turbo', frenar: 'Frenar', alabeoIzq: 'Alabeo izquierdo', alabeoDer: 'Alabeo derecho', marcador: 'Marcador', objetivo: 'Cambiar objetivo (arena 3D)', misil: 'Misil guiado (vuelo contra la IA)', bengalas: 'Bengalas (vuelo contra la IA)', camara: 'Cambiar cámara (vuelo 3D)', ping: 'Marcar objetivo', ayuda: 'Pedir ayuda', retirada: 'Pedir retirada' };
             html += '<h3>Personaliza tus teclas</h3><p class="tarjeta-texto">Pulsa una acción y después la tecla que quieras usar. Esc cancela. Se aplica a los dos motores; los controles del ratón siguen disponibles.</p><div class="teclas-configurables">' + Object.entries(nombres).map(([id, texto]) => `<button class="boton secundario" data-reasignar="${id}"><span>${texto}</span><kbd>${escapar((b.mapaTeclas?.[id] || window.EntradaJuego?.predeterminados()?.[id] || []).toString().replaceAll('Key', '').replaceAll('Arrow', ''))}</kbd></button>`).join('') + '</div>';
         }
         html += '</section>';

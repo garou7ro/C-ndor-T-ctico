@@ -8,6 +8,7 @@
 // ============================================================================
 
 window.EscenariosCombate = (function () {
+    const Relieve = window.RelieveCampana;
     const PERIODO = 160;
     const OMEGA = (Math.PI * 2) / PERIODO;
     const CORREDOR = 20.5;
@@ -57,254 +58,12 @@ window.EscenariosCombate = (function () {
     }
 
     // ------------------------------------------------------------------------
-    // TEXTURAS PROCEDURALES DE DETALLE (256 px, sin costuras, deterministas)
+    // LIENZO AUXILIAR (halo solar y aurora)
     // ------------------------------------------------------------------------
     function lienzo(tam = 256) {
         const c = document.createElement('canvas');
         c.width = c.height = tam;
         return c;
-    }
-
-    // Dibuja con envoltura toroidal para que la textura se repita sin cortes
-    function conEnvoltura(tam, fn) {
-        for (let dx = -tam; dx <= tam; dx += tam) {
-            for (let dy = -tam; dy <= tam; dy += tam) fn(dx, dy);
-        }
-    }
-
-    function texturaDetalle(tipo, semilla = 7) {
-        const tam = 256;
-        const c = lienzo(tam);
-        const ctx = c.getContext('2d');
-        const r = rng(semilla);
-        ctx.fillStyle = '#c4c4c4';
-        ctx.fillRect(0, 0, tam, tam);
-
-        const motas = (n, min, max, claro, oscuro, alfa) => {
-            for (let i = 0; i < n; i++) {
-                const x = r() * tam, y = r() * tam, s = min + r() * (max - min);
-                ctx.fillStyle = r() < 0.5 ? `rgba(255,255,255,${alfa * claro})` : `rgba(0,0,0,${alfa * oscuro})`;
-                conEnvoltura(tam, (dx, dy) => { ctx.beginPath(); ctx.arc(x + dx, y + dy, s, 0, Math.PI * 2); ctx.fill(); });
-            }
-        };
-        const grietas = (n, grosor, alfa) => {
-            ctx.strokeStyle = `rgba(0,0,0,${alfa})`;
-            ctx.lineWidth = grosor;
-            for (let i = 0; i < n; i++) {
-                let x = r() * tam, y = r() * tam;
-                const pasos = 5 + Math.floor(r() * 6);
-                const puntos = [[x, y]];
-                for (let k = 0; k < pasos; k++) {
-                    x += (r() - 0.5) * 34; y += (r() - 0.5) * 34;
-                    puntos.push([x, y]);
-                }
-                conEnvoltura(tam, (dx, dy) => {
-                    ctx.beginPath();
-                    puntos.forEach(([px, py], k) => k ? ctx.lineTo(px + dx, py + dy) : ctx.moveTo(px + dx, py + dy));
-                    ctx.stroke();
-                });
-            }
-        };
-
-        if (tipo === 'pasto') {
-            motas(900, 0.6, 1.8, 0.10, 0.18, 1);
-            ctx.lineWidth = 1;
-            for (let i = 0; i < 1400; i++) {
-                const x = r() * tam, y = r() * tam;
-                ctx.strokeStyle = r() < 0.5 ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.12)';
-                ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (r() - 0.5) * 3, y - 2 - r() * 4); ctx.stroke();
-            }
-        } else if (tipo === 'arena') {
-            motas(2200, 0.4, 1.1, 0.12, 0.12, 1);
-            ctx.strokeStyle = 'rgba(0,0,0,0.07)';
-            ctx.lineWidth = 2;
-            for (let y = 0; y < tam; y += 16) {
-                ctx.beginPath();
-                for (let x = 0; x <= tam; x += 8) {
-                    const yy = y + Math.sin((x / tam) * Math.PI * 4 + y * 0.3) * 3;
-                    x ? ctx.lineTo(x, yy) : ctx.moveTo(x, yy);
-                }
-                ctx.stroke();
-            }
-        } else if (tipo === 'roca') {
-            motas(700, 1, 4, 0.10, 0.20, 1);
-            grietas(26, 1.2, 0.28);
-        } else if (tipo === 'grietas') {
-            motas(1200, 0.5, 1.5, 0.06, 0.10, 1);
-            grietas(60, 1.6, 0.45);
-        } else if (tipo === 'nieve') {
-            motas(500, 1.5, 5, 0.18, 0.06, 1);
-            motas(260, 0.4, 0.9, 0.9, 0.0, 1);
-        } else if (tipo === 'basalto') {
-            ctx.fillStyle = '#9a9a9a';
-            ctx.fillRect(0, 0, tam, tam);
-            motas(900, 0.8, 3, 0.08, 0.25, 1);
-            grietas(70, 1.3, 0.5);
-        } else if (tipo === 'metal') {
-            ctx.fillStyle = '#b4b8c0';
-            ctx.fillRect(0, 0, tam, tam);
-            for (let i = 0; i < 4; i++) {
-                for (let j = 0; j < 4; j++) {
-                    const tono = 170 + Math.floor(r() * 30);
-                    ctx.fillStyle = `rgb(${tono},${tono + 3},${tono + 10})`;
-                    ctx.fillRect(i * 64 + 2, j * 64 + 2, 60, 60);
-                }
-            }
-            ctx.fillStyle = 'rgba(0,0,0,0.35)';
-            for (let k = 0; k <= tam; k += 64) { ctx.fillRect(k - 1, 0, 2, tam); ctx.fillRect(0, k - 1, tam, 2); }
-            ctx.fillStyle = 'rgba(0,0,0,0.4)';
-            for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
-                [[8, 8], [56, 8], [8, 56], [56, 56]].forEach(([a, b]) => { ctx.beginPath(); ctx.arc(i * 64 + a, j * 64 + b, 1.6, 0, Math.PI * 2); ctx.fill(); });
-            }
-        }
-        const tex = new THREE.CanvasTexture(c);
-        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-        tex.anisotropy = 4;
-        return tex;
-    }
-
-    // Franjas luminosas de la trinchera orbital (mapa de emisión)
-    function texturaEmisionTrinchera() {
-        const tam = 256;
-        const c = lienzo(tam);
-        const ctx = c.getContext('2d');
-        ctx.fillStyle = '#000';
-        ctx.fillRect(0, 0, tam, tam);
-        ctx.fillStyle = '#fff';
-        ctx.fillRect(126, 0, 4, tam);
-        for (let y = 20; y < tam; y += 64) ctx.fillRect(0, y, 18, 3);
-        for (let y = 52; y < tam; y += 64) ctx.fillRect(238, y, 18, 3);
-        const tex = new THREE.CanvasTexture(c);
-        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-        return tex;
-    }
-
-    // Superficie del agua / lava / hielo: vetas alargadas que fluyen hacia la cámara
-    function texturaFluido(tipo) {
-        const tam = 256;
-        const c = lienzo(tam);
-        const ctx = c.getContext('2d');
-        const r = rng(tipo.length * 97);
-        if (tipo === 'lava') {
-            ctx.fillStyle = '#ff7a1a';
-            ctx.fillRect(0, 0, tam, tam);
-            for (let i = 0; i < 70; i++) {
-                const x = r() * tam, y = r() * tam, w = 10 + r() * 34, h = 6 + r() * 18;
-                ctx.fillStyle = `rgba(${16 + r() * 16},${7 + r() * 7},10,${0.9 + r() * 0.1})`;
-                const vertices = Array.from({ length: 7 }, (_, k) => { const a=k/7*Math.PI*2; const borde=.7+r()*.3; return [Math.cos(a)*w*borde,Math.sin(a)*h*borde]; });
-                conEnvoltura(tam, (dx, dy) => { ctx.beginPath(); vertices.forEach(([px,py],k)=>k?ctx.lineTo(x+dx+px,y+dy+py):ctx.moveTo(x+dx+px,y+dy+py)); ctx.closePath();ctx.fill(); });
-            }
-            for (let i = 0; i < 90; i++) {
-                const x = r() * tam, y = r() * tam;
-                ctx.fillStyle = 'rgba(255,230,120,0.55)';
-                conEnvoltura(tam, (dx, dy) => { ctx.beginPath(); ctx.arc(x + dx, y + dy, 1 + r() * 2.5, 0, Math.PI * 2); ctx.fill(); });
-            }
-        } else if (tipo === 'hielo') {
-            ctx.fillStyle = '#dceaf2';
-            ctx.fillRect(0, 0, tam, tam);
-            ctx.strokeStyle = 'rgba(40,90,140,0.35)';
-            ctx.lineWidth = 1.2;
-            for (let i = 0; i < 40; i++) {
-                let x = r() * tam, y = r() * tam;
-                ctx.beginPath(); ctx.moveTo(x, y);
-                for (let k = 0; k < 4; k++) { x += (r() - 0.5) * 50; y += (r() - 0.5) * 50; ctx.lineTo(x, y); }
-                ctx.stroke();
-            }
-        } else if (tipo === 'olas') {
-            ctx.fillStyle = '#9fb4c6';
-            ctx.fillRect(0, 0, tam, tam);
-            for (let i = 0; i < 140; i++) {
-                const x = r() * tam, y = r() * tam, ancho = 10 + r() * 26;
-                const claro = r() < 0.45;
-                ctx.strokeStyle = claro ? 'rgba(255,255,255,0.75)' : 'rgba(20,40,70,0.35)';
-                ctx.lineWidth = claro ? 1.6 : 2.2;
-                conEnvoltura(tam, (dx, dy) => {
-                    ctx.beginPath(); ctx.moveTo(x + dx - ancho, y + dy);
-                    ctx.quadraticCurveTo(x + dx, y + dy - 3.5, x + dx + ancho, y + dy); ctx.stroke();
-                });
-            }
-        } else {
-            ctx.fillStyle = '#c2d2de';
-            ctx.fillRect(0, 0, tam, tam);
-            for (let i = 0; i < 80; i++) {
-                const x = r() * tam, y = r() * tam, largo = 14 + r() * 40;
-                ctx.strokeStyle = r() < 0.4 ? 'rgba(255,255,255,0.4)' : 'rgba(30,60,90,0.16)';
-                ctx.lineWidth = r() < 0.3 ? 2 : 1;
-                conEnvoltura(tam, (dx, dy) => {
-                    ctx.beginPath(); ctx.moveTo(x + dx, y + dy);
-                    ctx.quadraticCurveTo(x + dx + 4, y + dy + largo * 0.5, x + dx, y + dy + largo); ctx.stroke();
-                });
-            }
-        }
-        const tex = new THREE.CanvasTexture(c);
-        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-        return tex;
-    }
-
-    // Ruido de valor fractal teselable (la textura se repite sin costuras)
-    function ruidoFractal(tam, semilla, octavas = 5) {
-        const r = rng(semilla);
-        const capas = [];
-        for (let o = 0; o < octavas; o++) {
-            const g = 4 << o;
-            const red = new Float32Array(g * g);
-            for (let i = 0; i < red.length; i++) red[i] = r();
-            capas.push({ g, red });
-        }
-        const salida = new Float32Array(tam * tam);
-        for (let y = 0; y < tam; y++) {
-            for (let x = 0; x < tam; x++) {
-                let v = 0, amp = 0.5, total = 0;
-                for (const { g, red } of capas) {
-                    const fx = x / tam * g, fy = y / tam * g;
-                    const x0 = Math.floor(fx), y0 = Math.floor(fy);
-                    const tx = fx - x0, ty = fy - y0;
-                    const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
-                    const a = red[(y0 % g) * g + (x0 % g)], b = red[(y0 % g) * g + ((x0 + 1) % g)];
-                    const c = red[((y0 + 1) % g) * g + (x0 % g)], d = red[((y0 + 1) % g) * g + ((x0 + 1) % g)];
-                    v += amp * ((a + (b - a) * sx) * (1 - sy) + (c + (d - c) * sx) * sy);
-                    total += amp;
-                    amp *= 0.5;
-                }
-                salida[y * tam + x] = v / total;
-            }
-        }
-        return salida;
-    }
-
-    // Planeta visto desde la órbita: océanos, continentes con relieve y capa de nubes independiente
-    function texturaPlaneta(capa) {
-        const tam = 512;
-        const c = lienzo(tam);
-        const ctx = c.getContext('2d');
-        const img = ctx.createImageData(tam, tam);
-        const px = img.data;
-        if (capa === 'nubes') {
-            const n = ruidoFractal(tam, 911, 6);
-            for (let i = 0; i < tam * tam; i++) {
-                const a = suave(0.5, 0.72, n[i]);
-                px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = 255;
-                px[i * 4 + 3] = Math.round(a * 235);
-            }
-        } else {
-            const alt = ruidoFractal(tam, 313, 6);
-            const hum = ruidoFractal(tam, 517, 4);
-            for (let i = 0; i < tam * tam; i++) {
-                const h = alt[i];
-                let col;
-                if (h < 0.5) col = mezclar(hex(0x061a3a), hex(0x15508a), suave(0.3, 0.5, h));
-                else if (h < 0.52) col = hex(0xc8b88a);
-                else {
-                    const verde = mezclar(hex(0x3a6a2a), hex(0x8a7a4a), suave(0.35, 0.65, hum[i]));
-                    col = mezclar(verde, hex(0xe8ecef), suave(0.7, 0.78, h));
-                }
-                px[i * 4] = col[0] * 255; px[i * 4 + 1] = col[1] * 255; px[i * 4 + 2] = col[2] * 255; px[i * 4 + 3] = 255;
-            }
-        }
-        ctx.putImageData(img, 0, 0);
-        const tex = new THREE.CanvasTexture(c);
-        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-        return tex;
     }
 
     // ------------------------------------------------------------------------
@@ -424,7 +183,7 @@ window.EscenariosCombate = (function () {
             amenaza: 0xffe11a,
             nombre: 'Ojo del Ciclón',
             momento: 'Tormenta nocturna',
-            ambiente: { fondo: 0x181530, niebla: 0x1e1a38, densidad: 0.011, sol: 0x9c9cff, intSol: 0.8, cielo: 0x6a66b8, suelo: 0x140f1c, intHemi: 0.75, exposicion: 1.12, solPos: [-20, 44, 8] },
+            ambiente: { fondo: 0x181530, niebla: 0x1e1a38, densidad: 0.011, sol: 0xaeb4e6, intSol: 0.8, cielo: 0x5c6590, suelo: 0x140f1c, intHemi: 0.75, exposicion: 1.12, solPos: [-20, 44, 8] },
             textura: 'grietas', escalaTextura: 11, rugosidad: 0.96,
             agua: null,
             clima: { tipo: 'lluvia_intensa', cantidad: 1000 },
@@ -696,81 +455,81 @@ window.EscenariosCombate = (function () {
                     g.translate(0, 1.1, 0);
                     const tr = [];
                     lugares.forEach(l => { for (let k = 0; k < 5; k++) tr.push({ x: l.x + (r() - 0.5) * 1.6, y: l.suelo - 0.2, z: l.z + (r() - 0.5) * 1.6, s: variar(0.6, 1.2), rx: (r() - 0.5) * 0.35, rz: (r() - 0.5) * 0.35 }); });
-                    agregar(crearInstancias(g, material({ color: 0x9aa64a, roughness: 0.9 }), tr, false));
+                    agregar(crearInstancias(g, Relieve.vestir(material({ color: 0x858c4a, roughness: 0.9 }), 'follaje'), tr, false));
                     break;
                 }
                 case 'chullpa': {
                     const g = geometria(new THREE.CylinderGeometry(1.1, 1.5, 4.2, 9));
                     g.translate(0, 2.1, 0);
-                    agregar(crearInstancias(g, material({ color: 0xb8a07a, roughness: 0.95 }), lugares.map(l => ({ x: l.x, y: l.suelo - 0.3, z: l.z, s: variar(0.8, 1.3) }))));
+                    agregar(crearInstancias(g, Relieve.vestir(material({ color: 0xb8a07a, roughness: 0.95 }), 'piedra'), lugares.map(l => ({ x: l.x, y: l.suelo - 0.3, z: l.z, s: variar(0.8, 1.3) }))));
                     const gt = geometria(new THREE.ConeGeometry(1.25, 1.2, 9));
                     gt.translate(0, 4.8, 0);
-                    agregar(crearInstancias(gt, material({ color: 0x8a6a4a }), lugares.map(l => ({ x: l.x, y: l.suelo - 0.3, z: l.z, s: 1 }))));
+                    agregar(crearInstancias(gt, Relieve.vestir(material({ color: 0x8a6a4a }), 'piedra'), lugares.map(l => ({ x: l.x, y: l.suelo - 0.3, z: l.z, s: 1 }))));
                     break;
                 }
                 case 'casa': {
                     const gc = geometria(new THREE.BoxGeometry(1.8, 1.2, 1.4));
                     gc.translate(0, 0.6, 0);
-                    const gr = geometria(new THREE.ConeGeometry(1.45, 0.9, 4));
-                    gr.rotateY(Math.PI / 4);
-                    gr.translate(0, 1.65, 0);
+                    const gr = geometria(Relieve.geometrias.tejado());
+                    gr.rotateY(Math.PI / 2);
+                    gr.translate(0, 1.18, 0);
                     const tr = lugares.map(l => ({ x: l.x, y: l.suelo, z: l.z, ry: r() * Math.PI, s: variar(0.8, 1.15) }));
-                    agregar(crearInstancias(gc, material({ color: 0xc8a882, roughness: 0.95 }), tr));
-                    agregar(crearInstancias(gr, material({ color: 0x9a3a26, roughness: 0.85 }), tr));
+                    agregar(crearInstancias(gc, Relieve.vestir(material({ color: 0xc8a882, roughness: 0.95 }), 'piedra'), tr));
+                    agregar(crearInstancias(gr, Relieve.vestir(material({ color: 0x84402c, roughness: 0.9 }), 'piedra'), tr));
                     break;
                 }
                 case 'arbol': {
-                    const g = geometria(new THREE.ConeGeometry(0.9, 3, 6));
-                    g.translate(0, 1.6, 0);
-                    agregar(crearInstancias(g, material({ color: 0x2f4a28, roughness: 0.9 }), lugares.map(l => ({ x: l.x, y: l.suelo, z: l.z, s: variar(0.7, 1.4) }))));
+                    const g = geometria(Relieve.geometrias.arbol());
+                    
+                    agregar(crearInstancias(g, Relieve.vestir(material({ color: 0x2f4a28, roughness: 0.9 }), 'follaje'), lugares.map(l => ({ x: l.x, y: l.suelo, z: l.z, s: variar(0.7, 1.4) }))));
                     break;
                 }
                 case 'isla_uros': {
                     const gi = geometria(new THREE.CylinderGeometry(3, 3.4, 0.5, 14));
                     const tr = lugares.map(l => ({ x: l.x, y: -8.3, z: l.z, sx: variar(0.8, 1.3), sz: variar(0.8, 1.3), sy: 1, ry: r() * 6 }));
-                    agregar(crearInstancias(gi, material({ color: 0xc8b46a, roughness: 1 }), tr));
+                    agregar(crearInstancias(gi, Relieve.vestir(material({ color: 0x9c8a55, roughness: 1 }), 'paja'), tr));
                     const gh = geometria(new THREE.ConeGeometry(0.75, 1.5, 6));
                     gh.translate(0, 0.9, 0);
                     const chozas = [];
                     tr.forEach(t => { for (let k = 0; k < 3; k++) chozas.push({ x: t.x + (r() - 0.5) * 3, y: -8.1, z: t.z + (r() - 0.5) * 3, s: variar(0.8, 1.1) }); });
-                    agregar(crearInstancias(gh, material({ color: 0xd8c27a, roughness: 1 }), chozas));
+                    agregar(crearInstancias(gh, Relieve.vestir(material({ color: 0xb39a5e, roughness: 1 }), 'paja'), chozas));
                     break;
                 }
                 case 'balsa': {
                     const g = geometria(new THREE.SphereGeometry(1, 10, 6));
-                    agregar(crearInstancias(g, material({ color: 0xbfa65a, roughness: 1 }), lugares.map(l => ({ x: l.x, y: -8.3, z: l.z, sx: 0.55, sy: 0.3, sz: 2.2, ry: r() * 0.8 - 0.4 }))));
+                    agregar(crearInstancias(g, Relieve.vestir(material({ color: 0xa08a50, roughness: 1 }), 'paja'), lugares.map(l => ({ x: l.x, y: -8.3, z: l.z, sx: 0.55, sy: 0.3, sz: 2.2, ry: r() * 0.8 - 0.4 }))));
                     break;
                 }
                 case 'roca': {
-                    const g = geometria(new THREE.DodecahedronGeometry(1, 0));
+                    const g = geometria(Relieve.geometrias.roca(3));
                     const [a, b] = d.escala || [1, 2];
-                    agregar(crearInstancias(g, material({ color: 0x6a5446, roughness: 0.95, flatShading: true }), lugares.map(l => ({ x: l.x, y: l.suelo + 0.1, z: l.z, s: variar(a, b), rx: r() * 3, ry: r() * 3 }))));
+                    agregar(crearInstancias(g, Relieve.vestir(material({ color: 0x6a5446, roughness: 0.95 }), 'piedra'), lugares.map(l => ({ x: l.x, y: l.suelo + 0.1, z: l.z, s: variar(a, b), rx: r() * 3, ry: r() * 3 }))));
                     break;
                 }
                 case 'chimenea': {
                     // Chimeneas de hadas: columna erosionada con sombrero de roca dura
-                    const gc = geometria(new THREE.CylinderGeometry(0.9, 1.6, 1, 8));
+                    const gc = geometria(new THREE.CylinderGeometry(0.9, 1.6, 1, 14, 6));
                     gc.translate(0, 0.5, 0);
-                    const gs = geometria(new THREE.CylinderGeometry(1.6, 1.3, 0.8, 8));
+                    const gs = geometria(new THREE.CylinderGeometry(1.6, 1.3, 0.8, 14, 2));
                     const columnas = [], sombreros = [];
                     lugares.forEach(l => {
                         const alto = variar(6, 14);
                         columnas.push({ x: l.x, y: l.suelo - 0.3, z: l.z, sx: 1, sz: 1, sy: alto });
                         sombreros.push({ x: l.x, y: l.suelo - 0.3 + alto + 0.3, z: l.z, s: variar(0.9, 1.2) });
                     });
-                    agregar(crearInstancias(gc, material({ color: 0x8a5a48, roughness: 0.95 }), columnas));
-                    agregar(crearInstancias(gs, material({ color: 0x4a2e2a, roughness: 0.95 }), sombreros));
+                    agregar(crearInstancias(gc, Relieve.vestir(material({ color: 0x8a5a48, roughness: 0.95 }), 'piedra'), columnas));
+                    agregar(crearInstancias(gs, Relieve.vestir(material({ color: 0x4a2e2a, roughness: 0.95 }), 'piedra'), sombreros));
                     break;
                 }
                 case 'aguja_hielo': {
-                    const g = geometria(new THREE.ConeGeometry(1.4, 6, 5));
-                    g.translate(0, 3, 0);
-                    agregar(crearInstancias(g, material({ color: 0xbfe2f6, emissive: 0x1a5a8a, emissiveIntensity: 0.25, roughness: 0.25, metalness: 0.1, flatShading: true }), lugares.map(l => ({ x: l.x, y: l.suelo - 0.4, z: l.z, s: variar(0.6, 1.5), rz: (r() - 0.5) * 0.3 }))));
+                    const g = geometria(Relieve.geometrias.cristal());
+                    
+                    agregar(crearInstancias(g, Relieve.vestir(material({ color: 0xbfe2f6, emissive: 0x1a5a8a, emissiveIntensity: 0.25, roughness: 0.25, metalness: 0.1 }), 'hielo'), lugares.map(l => ({ x: l.x, y: l.suelo - 0.4, z: l.z, s: variar(0.6, 1.5), rz: (r() - 0.5) * 0.3 }))));
                     break;
                 }
                 case 'bloque_hielo': {
-                    const g = geometria(new THREE.BoxGeometry(1.6, 1, 1.6));
-                    agregar(crearInstancias(g, material({ color: 0xd6eef8, roughness: 0.3, flatShading: true }), lugares.map(l => ({ x: l.x, y: l.suelo + 0.2, z: l.z, s: variar(0.6, 1.4), ry: r() * 3, rx: (r() - 0.5) * 0.4 }))));
+                    const g = geometria(Relieve.geometrias.roca(5, .7));
+                    agregar(crearInstancias(g, Relieve.vestir(material({ color: 0xd6eef8, roughness: 0.3 }), 'hielo'), lugares.map(l => ({ x: l.x, y: l.suelo + 0.2, z: l.z, s: variar(0.6, 1.4), ry: r() * 3, rx: (r() - 0.5) * 0.4 }))));
                     break;
                 }
                 case 'bandera': {
@@ -784,20 +543,20 @@ window.EscenariosCombate = (function () {
                     break;
                 }
                 case 'temparo': {
-                    const g = geometria(new THREE.IcosahedronGeometry(1, 0));
-                    agregar(crearInstancias(g, material({ color: 0xe6f2fa, roughness: 0.35, flatShading: true }), lugares.map(l => ({ x: l.x, y: -8.45, z: l.z, sx: variar(1.2, 3.4), sy: 0.25, sz: variar(1.2, 3), ry: r() * 6 }))));
+                    const g = geometria(new THREE.CylinderGeometry(1, .92, 1, 9));
+                    agregar(crearInstancias(g, Relieve.vestir(material({ color: 0xa9bcc9, roughness: 0.5 }), 'hielo'), lugares.map(l => ({ x: l.x, y: -8.45, z: l.z, sx: variar(1.2, 3.4), sy: 0.25, sz: variar(1.2, 3), ry: r() * 6 }))));
                     break;
                 }
                 case 'iceberg': {
-                    const g = geometria(new THREE.IcosahedronGeometry(1, 1));
-                    agregar(crearInstancias(g, material({ color: 0xd8ecf8, emissive: 0x0a3a5a, emissiveIntensity: 0.3, roughness: 0.3, flatShading: true }), lugares.map(l => ({ x: l.x, y: -8.6, z: l.z, sx: variar(2.5, 4.5), sy: variar(1.4, 2.6), sz: variar(2.5, 5), ry: r() * 6 }))));
+                    const g = geometria(Relieve.geometrias.roca(8));
+                    agregar(crearInstancias(g, Relieve.vestir(material({ color: 0xd8ecf8, emissive: 0x0a3a5a, emissiveIntensity: 0.3, roughness: 0.3 }), 'hielo'), lugares.map(l => ({ x: l.x, y: -8.6, z: l.z, sx: variar(2.5, 4.5), sy: variar(1.4, 2.6), sz: variar(2.5, 5), ry: r() * 6 }))));
                     break;
                 }
                 case 'torre_hielo': {
                     const g = geometria(new THREE.CylinderGeometry(0.8, 1.4, 7, 6));
                     g.translate(0, 3.5, 0);
                     const tr = lugares.map(l => ({ x: l.x, y: l.suelo - 0.4, z: l.z, s: variar(0.9, 1.3) }));
-                    agregar(crearInstancias(g, material({ color: 0x9ab8cc, roughness: 0.4 }), tr));
+                    agregar(crearInstancias(g, Relieve.vestir(material({ color: 0x9ab8cc, roughness: 0.4 }), 'hielo'), tr));
                     const gl = geometria(new THREE.SphereGeometry(0.45, 10, 8));
                     const matFaro = new THREE.MeshBasicMaterial({ color: 0x5ff2ff });
                     recursos.materiales.push(matFaro);
@@ -818,12 +577,12 @@ window.EscenariosCombate = (function () {
                 case 'obsidiana': {
                     const g = geometria(new THREE.ConeGeometry(0.6, 2.6, 4));
                     g.translate(0, 1.2, 0);
-                    agregar(crearInstancias(g, material({ color: 0x14101a, roughness: 0.15, metalness: 0.4, flatShading: true }), lugares.map(l => ({ x: l.x, y: l.suelo - 0.2, z: l.z, s: variar(0.6, 1.6), rz: (r() - 0.5) * 0.5, rx: (r() - 0.5) * 0.5 }))));
+                    agregar(crearInstancias(g, Relieve.vestir(material({ color: 0x14101a, roughness: 0.15, metalness: 0.4 }), 'metal'), lugares.map(l => ({ x: l.x, y: l.suelo - 0.2, z: l.z, s: variar(0.6, 1.6), rz: (r() - 0.5) * 0.5, rx: (r() - 0.5) * 0.5 }))));
                     break;
                 }
                 case 'roca_lava': {
-                    const g = geometria(new THREE.DodecahedronGeometry(1, 0));
-                    agregar(crearInstancias(g, material({ color: 0x2a1a16, emissive: 0x5a1400, emissiveIntensity: 0.6, roughness: 0.9, flatShading: true }), lugares.map(l => ({ x: l.x, y: l.suelo, z: l.z, s: variar(0.5, 1.2), rx: r() * 3, ry: r() * 3 }))));
+                    const g = geometria(Relieve.geometrias.roca(6));
+                    agregar(crearInstancias(g, Relieve.vestir(material({ color: 0x2a1a16, emissive: 0x5a1400, emissiveIntensity: 0.6, roughness: 0.9 }), 'piedra'), lugares.map(l => ({ x: l.x, y: l.suelo, z: l.z, s: variar(0.5, 1.2), rx: r() * 3, ry: r() * 3 }))));
                     break;
                 }
                 case 'fuente_lava': {
@@ -842,20 +601,20 @@ window.EscenariosCombate = (function () {
                     const gc = geometria(new THREE.BoxGeometry(1.2, 1.2, 1.8));
                     const gp = geometria(new THREE.BoxGeometry(5, 0.06, 1.4));
                     const tr = lugares.map(l => ({ x: l.x, y: variar(-9, -5.5), z: l.z, ry: r() * 6, rx: (r() - 0.5) * 0.8 }));
-                    agregar(crearInstancias(gc, material({ color: 0xb8a060, metalness: 0.7, roughness: 0.35 }), tr));
-                    agregar(crearInstancias(gp, material({ color: 0x1a3a7a, emissive: 0x0a1a4a, emissiveIntensity: 0.4, metalness: 0.5, roughness: 0.25 }), tr));
+                    agregar(crearInstancias(gc, Relieve.vestir(material({ color: 0xb8a060, metalness: 0.7, roughness: 0.35 }), 'metal'), tr));
+                    agregar(crearInstancias(gp, Relieve.vestir(material({ color: 0x1a3a7a, emissive: 0x0a1a4a, emissiveIntensity: 0.4, metalness: 0.5, roughness: 0.25 }), 'metal'), tr));
                     break;
                 }
                 case 'chatarra': {
                     const g = geometria(new THREE.TetrahedronGeometry(1, 0));
                     const [y0, y1] = d.y || [-9.5, -5.5];
-                    agregar(crearInstancias(g, material({ color: 0x8a8e96, metalness: 0.6, roughness: 0.4, flatShading: true }), lugares.map(l => ({ x: l.x, y: variar(y0, y1), z: l.z, s: variar(0.3, 1.1), rx: r() * 6, ry: r() * 6 }))));
+                    agregar(crearInstancias(g, Relieve.vestir(material({ color: 0x8a8e96, metalness: 0.6, roughness: 0.4 }), 'metal'), lugares.map(l => ({ x: l.x, y: variar(y0, y1), z: l.z, s: variar(0.3, 1.1), rx: r() * 6, ry: r() * 6 }))));
                     break;
                 }
                 case 'viga': {
                     const g = geometria(new THREE.BoxGeometry(46, 0.8, 1.6));
                     const tr = [-60, -20, 20, 60].map(z => ({ x: 0, y: -5.6, z }));
-                    agregar(crearInstancias(g, material({ color: 0x4a4e5c, metalness: 0.6, roughness: 0.4 }), tr));
+                    agregar(crearInstancias(g, Relieve.vestir(material({ color: 0x4a4e5c, metalness: 0.6, roughness: 0.4 }), 'metal'), tr));
                     const gl = geometria(new THREE.BoxGeometry(44, 0.12, 0.25));
                     const matLuz = new THREE.MeshBasicMaterial({ color: 0xff2a4a });
                     recursos.materiales.push(matLuz);
@@ -876,7 +635,7 @@ window.EscenariosCombate = (function () {
                     const gt = geometria(new THREE.BoxGeometry(1.6, 4, 1.6));
                     gt.translate(0, 2, 0);
                     const tr = lugares.map(l => ({ x: l.x, y: l.suelo, z: l.z, sy: variar(0.8, 1.8) }));
-                    agregar(crearInstancias(gt, material({ color: 0x3a3e4a, metalness: 0.6, roughness: 0.4 }), tr));
+                    agregar(crearInstancias(gt, Relieve.vestir(material({ color: 0x3a3e4a, metalness: 0.6, roughness: 0.4 }), 'metal'), tr));
                     const gb = geometria(new THREE.SphereGeometry(0.4, 10, 8));
                     const matBaliza = new THREE.MeshBasicMaterial({ color: 0xff2a3a });
                     recursos.materiales.push(matBaliza);
@@ -1044,23 +803,13 @@ window.EscenariosCombate = (function () {
             const mat=guardarM(new THREE.PointsMaterial({color:0xb9d6f5,size:nivel>=9?.8:.5,sizeAttenuation:true,transparent:true,opacity:.75,depthWrite:false,fog:false}));
             const estrellas=new THREE.Points(g,mat); estrellas.name='estrellas_lejanas'; estrellas.userData.cantidadOriginal=n; grupo.add(estrellas);
         }
-        // Atmósfera rasante sobre el planeta esférico: solo el borde dispersa luz.
-        if (nivel === 9) {
-            const g=guardarG(new THREE.SphereGeometry(172,48,32));
-            const m=guardarM(new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.FrontSide,
-                uniforms:{colorAtmosfera:{value:new THREE.Color(0x64bbef)}},
-                vertexShader:'varying vec3 n,v; void main(){ vec4 p=modelViewMatrix*vec4(position,1.); n=normalize(normalMatrix*normal);v=normalize(-p.xyz);gl_Position=projectionMatrix*p;}',
-                fragmentShader:'uniform vec3 colorAtmosfera;varying vec3 n,v;void main(){float borde=pow(1.-abs(dot(normalize(n),normalize(v))),3.);gl_FragColor=vec4(colorAtmosfera,borde*.36);}'
-            }));
-            const limbo=new THREE.Mesh(g,m);limbo.position.set(0,-195,-100);grupo.add(limbo);
-        }
         return {grupo, cielo, detalle};
     }
 
     function agregarHitosOriginales(nivel, cfg, recursos, detalle) {
         const grupo = new THREE.Group(); grupo.name='hitos_identidad_'+nivel;
         const geom = g => {recursos.geometrias.push(g);return g;};
-        const mat = props => {const m=new THREE.MeshStandardMaterial(Object.assign({roughness:.78,metalness:.12},props));recursos.materiales.push(m);return m;};
+        const mat = props => {const m=Relieve.vestir(new THREE.MeshStandardMaterial(Object.assign({roughness:.78,metalness:.12},props)),nivel>=9?'metal':(nivel===5||nivel===6?'hielo':'piedra'));recursos.materiales.push(m);return m;};
         const cajas = [], coronas = [], luces = [];
         // La envolvente de los hitos permanece fuera de |x|<=20.5; el menor
         // x es 27 y la semianchura máxima 4.8, incluso en sus bases.
@@ -1096,32 +845,13 @@ window.EscenariosCombate = (function () {
         return grupo;
     }
 
-    function mejorarMaterialFluido(material, agua, nivel) {
-        const lava=agua.textura==='lava', hielo=agua.textura==='hielo';
-        const tiempo={value:0}, intensidad={value:1};
-        material.onBeforeCompile=shader=>{
-            shader.uniforms.tiempoFluido=tiempo;shader.uniforms.intensidadFluido=intensidad;
-            const cabecera='uniform float tiempoFluido; uniform float intensidadFluido; varying vec3 posicionFluido;\n';
-            shader.vertexShader=cabecera+shader.vertexShader;
-            const olas=`float ondaX=position.x*.65+tiempoFluido*.8; float ondaZ=position.z*${(OMEGA*8).toFixed(9)}+tiempoFluido*1.1;`;
-            shader.vertexShader=shader.vertexShader.replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\n'+olas+`objectNormal=normalize(objectNormal+vec3(-cos(ondaX)*.09,0.,-sin(ondaZ)*.08)*intensidadFluido);`);
-            shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nposicionFluido=position;'+(hielo?'':`transformed.y+=(sin(ondaX)*.035+cos(ondaZ)*.045)*intensidadFluido;`));
-            shader.fragmentShader=cabecera+shader.fragmentShader;
-            shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-                float banda=sin(posicionFluido.x*.9+sin(posicionFluido.z*${(OMEGA*4).toFixed(9)}+tiempoFluido*.25));
-                float veta=smoothstep(.86,.995,banda*sin(posicionFluido.z*.43-posicionFluido.x*.19+tiempoFluido*.5));
-                ${lava?`diffuseColor.rgb*=.72+.28*veta; totalEmissiveRadiance*=.8+.3*veta;`:`diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.56,.76,.82),veta*.08);`}`);
-        };
-        material.customProgramCacheKey=()=> 'condor_fluido_'+(lava?'lava':(hielo?'hielo':'agua'));
-        return {tiempo,intensidad};
-    }
-
     // ------------------------------------------------------------------------
     // CONSTRUCCIÓN DE UNA INSTANCIA DE ESCENARIO
     // ------------------------------------------------------------------------
     function construir(nivel, ctx) {
         const cfg = ESCENARIOS[nivel] || ESCENARIOS[1];
         cfg.semilla = cfg.semilla || nivel * 7919;
+        const luz = Relieve.LUZ[nivel] || Relieve.LUZ[1];
         const recursos = { geometrias: [], materiales: [], texturas: [], humos: [], fuentes: [], alertas: [], conductos: [], texturaPunto: ctx.texturas.particulaHumo };
         const grupo = new THREE.Group();
         grupo.name = 'escenario_' + nivel;
@@ -1130,13 +860,12 @@ window.EscenariosCombate = (function () {
         grupo.add(direccionArtistica.grupo);
 
         // 1. Terreno periódico compartido por los 5 sectores
-        let geomTerreno = null, matTerreno = null;
+        let geomTerreno = null, matTerreno = null, mapaSuelo = null;
         if (cfg.elevacion) {
             geomTerreno = new THREE.PlaneGeometry(ANCHO_TERRENO, PERIODO, 100, 96);
             geomTerreno.rotateX(-Math.PI / 2);
             const pos = geomTerreno.attributes.position;
             const uv = geomTerreno.attributes.uv;
-            const colores = new Float32Array(pos.count * 3);
             const normales = geomTerreno.attributes.normal;
             const eps = 0.3;
             const elev = (x, z) => cfg.elevacion(x, z);
@@ -1148,32 +877,19 @@ window.EscenariosCombate = (function () {
                 const nz = elev(x, z - eps) - elev(x, z + eps);
                 const inv = 1 / Math.hypot(nx, 2 * eps, nz);
                 normales.setXYZ(i, nx * inv, 2 * eps * inv, nz * inv);
-                const c = cfg.color(x, z, h);
-                // Variación de tono a gran escala (rompe la uniformidad sin costuras)
-                const v = 1 + ruido(x * 0.6, z, 21) * 0.035;
-                colores[i * 3] = Math.min(1, c[0] * v); colores[i * 3 + 1] = Math.min(1, c[1] * v); colores[i * 3 + 2] = Math.min(1, c[2] * v);
                 uv.setXY(i, x / cfg.escalaTextura, z / cfg.escalaTextura);
             }
-            geomTerreno.setAttribute('color', new THREE.BufferAttribute(colores, 3));
             pos.needsUpdate = true;
             normales.needsUpdate = true;
             recursos.geometrias.push(geomTerreno);
 
-            const texDetalle = texturaDetalle(cfg.textura, nivel * 13);
-            recursos.texturas.push(texDetalle);
-            const props = { map: texDetalle, vertexColors: true, roughness: cfg.rugosidad || 0.9, metalness: cfg.metal || 0.03, envMapIntensity: 0.25 };
-            if (cfg.emisionTrinchera) {
-                const texEm = texturaEmisionTrinchera();
-                recursos.texturas.push(texEm);
-                Object.assign(props, { emissive: cfg.emisionTrinchera.color, emissiveMap: texEm, emissiveIntensity: cfg.emisionTrinchera.intensidad });
-            }
-            matTerreno = new THREE.MeshStandardMaterial(props);
-            recursos.materiales.push(matTerreno);
+            const suelo = Relieve.terreno(cfg, nivel, recursos);
+            matTerreno = suelo.material; mapaSuelo = suelo.mapa;
             if (cfg.emisionTrinchera) recursos.conductos.push(matTerreno);
         }
 
         // 2. Agua / lava / hielo
-        let geomAgua = null, matAgua = null, texAgua = null, fluidoArtistico = null;
+        let geomAgua = null, matAgua = null, fluidoArtistico = null;
         if (cfg.agua) {
             const a = cfg.agua;
             geomAgua = new THREE.PlaneGeometry(a.ancho, PERIODO, a.tipo === 'rio' ? 24 : 8, 96);
@@ -1184,37 +900,16 @@ window.EscenariosCombate = (function () {
                 geomAgua.computeVertexNormals();
             }
             recursos.geometrias.push(geomAgua);
-            texAgua = texturaFluido(a.textura || 'agua');
-            texAgua.repeat.set(a.tipo === 'rio' ? 2 : a.ancho / 8, PERIODO / 9);
-            recursos.texturas.push(texAgua);
-            const props = { map: texAgua, color: a.color, emissive: a.emisivo, emissiveIntensity: a.intEmisiva, metalness: a.metal, roughness: a.rugosidad, envMapIntensity: 0.6 };
-            if (a.textura === 'lava') props.emissiveMap = texAgua;
-            matAgua = new THREE.MeshStandardMaterial(props);
-            fluidoArtistico = mejorarMaterialFluido(matAgua, a, nivel);
-            recursos.materiales.push(matAgua);
+            fluidoArtistico = Relieve.fluido(cfg, nivel, mapaSuelo, recursos);
+            matAgua = fluidoArtistico.material;
         }
 
         // 3. Espacio: planeta lejano con dos capas de nubes (paralaje)
-        let planeta = null, nubesPlaneta = null;
+        let planeta = null;
         if (cfg.espacio === 'planeta') {
-            const texP = texturaPlaneta('superficie');
-            texP.repeat.set(1, 1);
-            const texN = texturaPlaneta('nubes');
-            texN.repeat.set(1, 1);
-            recursos.texturas.push(texP, texN);
-            const geomP = new THREE.SphereGeometry(170, 48, 32);
-            recursos.geometrias.push(geomP);
-            const matP = new THREE.MeshStandardMaterial({ map: texP, color: 0x7e9ba3, roughness: 0.85, metalness: 0, emissive: 0x0a1a3a, emissiveIntensity: 0.12 });
-            const matN = new THREE.MeshBasicMaterial({ map: texN, transparent: true, opacity: 0.58, depthWrite: false });
-            recursos.materiales.push(matP, matN);
-            planeta = new THREE.Mesh(geomP, matP);
-            planeta.position.set(0, -195, -100);
-            planeta.rotation.set(0.85, 0.4, 0.25);
-            nubesPlaneta = new THREE.Mesh(geomP, matN);
-            nubesPlaneta.position.set(0, -195, -100);
-            nubesPlaneta.scale.setScalar(1.006);
-            nubesPlaneta.rotation.copy(planeta.rotation);
-            grupo.add(planeta, nubesPlaneta);
+            planeta = Relieve.planeta(170, [.62, .60, .30], recursos);
+            planeta.grupo.position.set(0, -195, -100);
+            grupo.add(planeta.grupo);
         }
 
         // 4. Decoración (misma en cada sector: el escenario es periódico)
@@ -1318,6 +1013,12 @@ window.EscenariosCombate = (function () {
             grupo.add(rayo);
         }
 
+        // Terreno y fluidos ya nacen en lineal; el resto del mapa se convierte aquí, una sola vez.
+        Relieve.linealizar(grupo, recursos, [matTerreno, matAgua].filter(Boolean));
+        for (const c of ['cenit', 'horizonte', 'bruma']) direccionArtistica.cielo.uniforms[c].value.convertSRGBToLinear();
+        if (matTerreno) matTerreno.emissive.convertSRGBToLinear();
+        if (matAgua) { matAgua.color.convertSRGBToLinear(); matAgua.emissive.convertSRGBToLinear(); }
+
         const r = rng(nivel * 977);
         const intervalo = (iv) => iv[0] + r() * (iv[1] - iv[0]);
         const estado = {
@@ -1329,15 +1030,16 @@ window.EscenariosCombate = (function () {
 
         function aplicarAmbiente() {
             const a = cfg.ambiente;
-            ctx.escena.background = new THREE.Color(a.fondo);
-            ctx.escena.fog = new THREE.FogExp2(a.niebla, a.densidad);
-            ctx.luces.sol.color.setHex(a.sol);
-            ctx.luces.sol.intensity = a.intSol;
+            ctx.escena.background = new THREE.Color(a.fondo).convertSRGBToLinear();
+            ctx.escena.fog = new THREE.FogExp2(a.niebla, luz.niebla);
+            ctx.escena.fog.color.convertSRGBToLinear();
+            ctx.luces.sol.color.setHex(a.sol).convertSRGBToLinear();
+            ctx.luces.sol.intensity = luz.sol;
             ctx.luces.sol.position.set(a.solPos[0], a.solPos[1], a.solPos[2]);
-            ctx.luces.ambiente.color.setHex(a.cielo);
-            ctx.luces.ambiente.groundColor.setHex(a.suelo);
-            ctx.luces.ambiente.intensity = a.intHemi;
-            ctx.renderizador.toneMappingExposure = a.exposicion;
+            ctx.luces.ambiente.color.setHex(a.cielo).convertSRGBToLinear();
+            ctx.luces.ambiente.groundColor.setHex(a.suelo).convertSRGBToLinear();
+            ctx.luces.ambiente.intensity = luz.cielo;
+            ctx.renderizador.toneMappingExposure = luz.exposicion;
         }
 
         let ultimaCalidadArtistica = null, climaVisualPreparado = false;
@@ -1358,14 +1060,13 @@ window.EscenariosCombate = (function () {
             direccionArtistica.cielo.uniforms.tiempo.value = tiempoVisual;
             if (fluidoArtistico) { fluidoArtistico.tiempo.value=tiempoVisual; fluidoArtistico.intensidad.value=reducirMovimiento?.15:1; }
             // Corriente de agua / lava
-            if (texAgua && !reducirMovimiento) texAgua.offset.y = (texAgua.offset.y + dt * cfg.agua.flujo) % 1;
+            if (fluidoArtistico && !reducirMovimiento) fluidoArtistico.avance.value = (fluidoArtistico.avance.value + dt * cfg.agua.flujo) % 160;
             if (matAgua && cfg.agua.pulso && !reducirDestellos) matAgua.emissiveIntensity = cfg.agua.intEmisiva * (0.85 + 0.2 * Math.sin(t * 2.4) + estado.pulsoErupcion * 0.6);
 
             // Planeta con paralaje (las nubes viajan más rápido que la superficie)
-            if (planeta && !reducirMovimiento) {
-                planeta.material.map.offset.y -= desplazamiento / 900 * 0.35;
-                nubesPlaneta.material.map.offset.y -= desplazamiento / 900 * 0.6;
-                nubesPlaneta.material.map.offset.x += dt * 0.0015;
+            if (planeta) {
+                if (!reducirMovimiento) { planeta.uniformes.pGiro.value += desplazamiento * .00042; planeta.uniformes.pTiempo.value += dt; }
+                planeta.uniformes.pDetalle.value = calidad === 'baja' || calidad === 'media' ? 0 : 1;
             }
 
             nubes.forEach(n => {
@@ -1374,7 +1075,7 @@ window.EscenariosCombate = (function () {
             });
 
             recursos.fuentes.forEach(m => { m.material.opacity = reducirDestellos ? .65 : 0.65 + 0.18 * Math.sin(tiempoVisual * .8); });
-            recursos.alertas.forEach(m => { m.color.setHex(reducirDestellos ? 0x9a2838 : (Math.sin(t * 2) > 0 ? 0xb82a3a : 0x4a0810)); });
+            recursos.alertas.forEach(m => { m.color.setHex(reducirDestellos ? 0x9a2838 : (Math.sin(t * 2) > 0 ? 0xb82a3a : 0x4a0810)).convertSRGBToLinear(); if (!reducirDestellos) m.color.multiplyScalar(2.6); });
             recursos.conductos.forEach(m => { m.emissiveIntensity = (cfg.emisionTrinchera ? cfg.emisionTrinchera.intensidad : 0.9) * (0.75 + 0.25 * Math.sin(tiempoVisual * .8)); });
 
             auroras.forEach((m, k) => {
@@ -1416,10 +1117,10 @@ window.EscenariosCombate = (function () {
             estado.pulsoErupcion = Math.max(0, estado.pulsoErupcion - dt * 0.6);
             if (ctx.reducirDestellos && ctx.reducirDestellos()) { estado.destello = 0; estado.pulsoErupcion = 0; }
             const a = cfg.ambiente;
-            ctx.luces.ambiente.intensity = a.intHemi * (1 + estado.destello * 2.2 + estado.pulsoErupcion * 0.8);
-            ctx.luces.sol.intensity = a.intSol * (1 + estado.destello * 1.4);
+            ctx.luces.ambiente.intensity = luz.cielo * (1 + estado.destello * 2.2 + estado.pulsoErupcion * 0.8);
+            ctx.luces.sol.intensity = luz.sol * (1 + estado.destello * 1.4);
             if (rayo) rayo.material.opacity = estado.destello > 0.55 ? 1 : 0;
-            if (cfg.alerta) ctx.luces.ambiente.groundColor.setHex(reducirDestellos ? a.suelo : (Math.sin(t * 1.1) > 0.6 ? 0x3b0b16 : a.suelo));
+            if (cfg.alerta) ctx.luces.ambiente.groundColor.setHex(reducirDestellos ? a.suelo : (Math.sin(t * 1.1) > 0.6 ? 0x3b0b16 : a.suelo)).convertSRGBToLinear();
         }
 
         return {

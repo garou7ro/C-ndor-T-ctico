@@ -146,11 +146,6 @@ kbd { border: 1px solid #b4c4d54a; background: #c1d2e00a; font-family: var(--ins
 .briefing-acciones { display: flex; gap: 12px; }.briefing-acciones .boton { min-width: 120px; min-height: 44px; font-size: 12px; text-transform: uppercase; }.briefing-acciones .primario { min-width: 180px; justify-content: space-between; padding: 0 18px; }
 
 /* Carga, pausa y resultados pertenecen a la misma presentación. */
-#pantalla-carga { background: radial-gradient(ellipse at 50% 42%,#1a2a37,#080d14 68%); }
-.carga-logo { display: none; }.carga-anillo { border-radius: 0; border: 1px solid #aebfcb38; transform: rotate(45deg); width: 72px; height: 72px; inset: auto; animation: none; }
-.carga-anillo::after { inset: 10px; border: 1px solid #d5b778; border-radius: 0; animation: none; }
-.carga-emblema { width: 90px; margin-bottom: 30px; }.carga-titulo { color: #ecf0ed; background: none; letter-spacing: .12em; font-weight: 500; }.carga-subtitulo { color: #a9bdca; font: 10px var(--instrumental); letter-spacing: .3em; text-transform: uppercase; }
-.barra-carga { height: 2px; background: #b7c9d529; }.barra-carga .barra-relleno { background: #d5b778; box-shadow: none; }.carga-porcentaje { font-family: var(--instrumental); color: #d5b778; }
 .resultado-ventana,.pausa-ventana { border-radius: 0; border-color: #bdcfda44; background: #0b1520f5; box-shadow: none; }
 #overlay-resultado { background: linear-gradient(90deg,#030a14f2,#07111db3 55%,#07111d66); backdrop-filter: blur(4px); padding: 5vh 6vw; }
 .overlay-panel { border-radius: 0; background: #101c28f2; border: 1px solid #b6c8d53b; box-shadow: 0 20px 90px #0005; gap: 22px; padding: 28px; animation: desvanecer 160ms ease-out both; }

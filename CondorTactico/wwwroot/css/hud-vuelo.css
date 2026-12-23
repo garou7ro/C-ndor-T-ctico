@@ -1,60 +1,116 @@
-/* Instrumentación de vuelo: el paisaje ocupa la pantalla y los datos se leen en sus bordes. */
-#hud-combate.modo-arena { --vuelo-tinta:#d5efba; --vuelo-sombra:0 1px 2px #142317,0 0 5px #142317aa; font-family:var(--fuente); }
-.modo-arena .hud-estado { background:none; border:0; backdrop-filter:none; box-shadow:none; width:12rem; padding:0; gap:.4rem; }
-.modo-arena .hud-columna { padding:1.4rem 1.2rem; }
-.modo-arena .hud-barra-etiqueta,.modo-arena .hud-reserva,.modo-arena .hud-barra-etiqueta>span:last-child { color:var(--vuelo-tinta); font-family:var(--fuente); text-shadow:var(--vuelo-sombra); }
-.modo-arena .hud-barra { height:3px; border-radius:0; background:#1a302d80; }
-.modo-arena .hud-barra .barra-relleno { background:var(--vuelo-tinta); border-radius:0; }
-.modo-arena .hud-reserva { font-size:.7rem; letter-spacing:.12em; }
+/* Instrumentación de vuelo libre. El paisaje manda: cifras finas en los bordes, oro para lo propio,
+   coral para la amenaza y turquesa para los aliados. */
+#hud-combate.modo-arena { --vuelo-tinta:#f1f7f4; --inti:#ffc46b; --amenaza:#ff5f55; --ala:#74e4dc; --velo:#07141c; --vuelo-sombra:0 1px 2px #04101acc,0 0 9px #04101a80; font-family:var(--fuente); color:var(--vuelo-tinta); }
+.modo-arena .hud-columna { padding:1.25rem 1.5rem; }
+.modo-arena .hud-estado { background:none; border:0; backdrop-filter:none; box-shadow:none; width:13.5rem; padding:0; gap:.55rem; }
+.modo-arena .hud-barra-etiqueta,.modo-arena .hud-reserva,.modo-arena .hud-barra-etiqueta>span:last-child { color:var(--vuelo-tinta); font-family:var(--fuente); font-weight:600; letter-spacing:.04em; text-shadow:var(--vuelo-sombra); }
 .modo-arena .hud-barra-etiqueta [data-ico] { display:none; }
-.modo-arena .hud-mision { border:0; border-radius:0; background:none; padding:.4rem; letter-spacing:.14em; font-size:.78rem; text-transform:uppercase; text-shadow:var(--vuelo-sombra); color:var(--vuelo-tinta); }
-.modo-arena .hud-marcador { background:none; border:0; backdrop-filter:none; }
-.modo-arena .hud-pausa { opacity:.75; }
-.modo-arena .arena-rumbo { position:absolute; top:7.8%; left:50%; transform:translateX(-50%); width:min(25rem,38vw); height:2.7rem; }
-.modo-arena .arena-superior { left:3.2%; top:23%; transform:none; align-items:flex-start; }
-.modo-arena .arena-tiempo { font-family:var(--fuente); font-size:1.45rem; font-weight:600; color:var(--vuelo-tinta); text-shadow:var(--vuelo-sombra); }
-.modo-arena .arena-tiempo::before { content:'TIEMPO  '; font-size:.72rem; letter-spacing:.1em; }
+.modo-arena .hud-barra { height:5px; border-radius:1px; background:#07141c80; transform:skewX(-24deg); overflow:hidden; box-shadow:0 0 0 1px #ffffff1f; }
+.modo-arena .hud-barra .barra-relleno { border-radius:0; background:linear-gradient(90deg,#e8f3ef,#fff); transition:width .18s ease-out; }
+.modo-arena .hud-barra .barra-relleno.escudo { background:linear-gradient(90deg,#3fc4c9,#9ff3ea); }
+.modo-arena .hud-reserva { font-size:.7rem; letter-spacing:.08em; opacity:.72; }
+.modo-arena .hud-mision { border:0; border-radius:0; background:none; padding:.1rem; letter-spacing:.16em; font-size:.7rem; text-transform:uppercase; text-shadow:var(--vuelo-sombra); color:var(--vuelo-tinta); opacity:.7; }
+.modo-arena .hud-marcador { background:none; border:0; backdrop-filter:none; box-shadow:none; }
+.modo-arena .hud-pausa { opacity:.8; background:#07141c66; border-color:#ffffff2e; }
+.modo-arena .hud-pausa:hover,.modo-arena .hud-pausa:focus-visible { opacity:1; }
+
+/* Franja superior: rumbo y, debajo, la orden en curso. */
+.modo-arena .arena-rumbo { position:absolute; top:2.2rem; left:50%; transform:translateX(-50%); width:min(25rem,38vw); height:2.6rem; -webkit-mask:linear-gradient(90deg,transparent,#000 22%,#000 78%,transparent); mask:linear-gradient(90deg,transparent,#000 22%,#000 78%,transparent); }
+.modo-arena .arena-superior { left:auto; right:6.4rem; top:1.35rem; transform:none; align-items:flex-end; }
+.modo-arena .arena-tiempo { font-family:var(--fuente); font-size:1.55rem; font-weight:600; letter-spacing:.02em; line-height:1; color:var(--vuelo-tinta); text-shadow:var(--vuelo-sombra); font-variant-numeric:tabular-nums; }
+.modo-arena .arena-tiempo.urgente { color:var(--amenaza); }
 .modo-arena .arena-puntuacion { border:0; background:none; padding:0; border-radius:0; color:var(--vuelo-tinta); text-shadow:var(--vuelo-sombra); }
-.modo-arena .arena-puntuacion strong { font-family:var(--fuente); }
-.modo-arena .arena-mision { top:30%; left:3.2%; transform:none; width:min(21rem,25vw); padding:0; text-align:left; background:none; border:0; color:var(--vuelo-tinta); text-shadow:var(--vuelo-sombra); gap:.45rem; }
-.modo-arena .arena-mision strong { font-size:1rem; font-weight:600; }
-.modo-arena .arena-mision span { color:var(--vuelo-tinta); font-size:.83rem; line-height:1.5; }
-.modo-arena .arena-vuelo { left:29%; right:29%; bottom:45%; padding:0; border:0; border-radius:0; background:none; justify-content:space-between; color:var(--vuelo-tinta); text-shadow:var(--vuelo-sombra); }
-.modo-arena .arena-dato { min-width:4.7rem; }
-.modo-arena .arena-dato strong { font-family:var(--fuente); font-size:1.9rem; font-weight:600; line-height:1; }
-.modo-arena .arena-dato span,.modo-arena .arena-dato small { color:var(--vuelo-tinta); font-size:.72rem; }
-.modo-arena .arena-turbo { position:absolute; left:50%; top:calc(26vh - 1rem); transform:translateX(-50%); width:9rem; color:var(--vuelo-tinta); }
-.modo-arena .arena-turbo .barra { height:3px; background:#152d2b90; }
-.modo-arena .arena-turbo .barra-relleno { background:var(--vuelo-tinta); }
-.modo-arena .arena-turbo small { color:var(--vuelo-tinta); }
-.modo-arena .arena-radar { right:auto; left:2.6%; bottom:4%; width:clamp(8rem,15vw,11rem); opacity:.9; }
-.modo-arena .arena-blanco { left:auto; right:3.2%; bottom:7%; width:15rem; max-width:27vw; background:#101f2440; border:0; border-top:1px solid #d5efba99; border-radius:0; padding:.55rem 0; color:var(--vuelo-tinta); text-shadow:var(--vuelo-sombra); }
-.modo-arena .arena-blanco strong { font-family:var(--fuente); font-size:1.1rem; }
-.modo-arena .arena-blanco small,.modo-arena .blanco-titulo { color:var(--vuelo-tinta); }
-.modo-arena .arena-blanco small { font-size:.79rem; }
-.modo-arena .arena-reticula span { border:1px solid var(--vuelo-tinta); box-shadow:none; }
-.modo-arena .arena-reticula::before,.modo-arena .arena-reticula::after { background:var(--vuelo-tinta); }
-.modo-arena .arena-reticula.fijado span { border-color:var(--vuelo-tinta); box-shadow:none; }
-.modo-arena .arena-pip { border:1px solid var(--vuelo-tinta); box-shadow:none; width:.65rem; height:.65rem; }
-.modo-arena .marcador-arena { --m:#e0cc9d; text-shadow:var(--vuelo-sombra); }
-.modo-arena .marcador-arena.aliado { --m:#b7e4e9; }
-.modo-arena .marcador-arena .m-forma { transform:none; width:1rem; height:1rem; border:1px solid var(--m); }
-.modo-arena .marcador-arena.fijado .m-forma { width:1.65rem; height:1.65rem; box-shadow:none; border-width:2px; }
-.modo-arena .marcador-arena .m-dist { font-family:var(--fuente); color:var(--m); font-size:.78rem; }
-.modo-arena .marcador-arena .m-nombre { font-size:.8rem; font-weight:600; }
-.modo-arena .arena-feed { top:21%; right:3.2%; }
-.modo-arena .arena-feed div { background:none; border:0; animation:none; padding:0; text-shadow:var(--vuelo-sombra); color:var(--vuelo-tinta); }
-.modo-arena .arena-ayuda { display:none; }
-.modo-arena .hud-inferior { padding-bottom:1rem; }
-.modo-arena #hud-caja-superpoder { border:0; border-radius:0; background:none; backdrop-filter:none; padding:.3rem; text-shadow:var(--vuelo-sombra); }
+.modo-arena .arena-puntuacion strong { font-family:var(--fuente); color:var(--inti); }
+.modo-arena .arena-mision { top:5rem; left:50%; transform:translateX(-50%); width:min(34rem,48vw); padding:0; text-align:center; background:none; border:0; color:var(--vuelo-tinta); text-shadow:var(--vuelo-sombra); gap:.15rem; align-items:center; }
+.modo-arena .arena-mision strong { font-size:1.12rem; font-weight:600; color:var(--inti); }
+.modo-arena .arena-mision span { color:var(--vuelo-tinta); font-size:.82rem; line-height:1.4; opacity:.86; }
+
+/* Velocidad y altitud flanquean la mira. */
+.modo-arena .arena-vuelo { left:calc(50% - min(22rem,28vw)); right:calc(50% - min(22rem,28vw)); width:auto; transform:none; bottom:48%; padding:0; border:0; border-radius:0; background:none; justify-content:space-between; color:var(--vuelo-tinta); text-shadow:var(--vuelo-sombra); }
+.modo-arena .arena-dato { min-width:5rem; padding:.1rem .7rem; border-left:2px solid #ffffff73; align-items:flex-start; text-align:left; }
+.modo-arena .arena-dato:nth-child(2) { border-left:0; border-right:2px solid #ffffff73; align-items:flex-end; text-align:right; }
+.modo-arena .arena-dato strong { font-family:var(--fuente); font-size:1.85rem; font-weight:600; line-height:1; font-variant-numeric:tabular-nums; }
+.modo-arena .arena-dato span,.modo-arena .arena-dato small { color:var(--vuelo-tinta); font-size:.72rem; opacity:.75; }
+
+/* Consola inferior: energía, superpoder y armas guiadas en una sola línea de lectura. */
+.modo-arena .arena-turbo { position:fixed; left:50%; bottom:3.55rem; top:auto; transform:translateX(-50%); width:17rem; color:var(--vuelo-tinta); display:grid; grid-template-columns:1fr auto; gap:.2rem .6rem; }
+.modo-arena .arena-turbo>span { grid-column:1/3; display:flex; justify-content:space-between; font-size:.74rem; font-weight:600; }
+.modo-arena .arena-turbo .barra { grid-column:1/3; height:5px; background:#07141c80; border-radius:1px; transform:skewX(-24deg); box-shadow:0 0 0 1px #ffffff1f; }
+.modo-arena .arena-turbo .barra-relleno { background:linear-gradient(90deg,#ff9d3d,#ffd98f); border-radius:0; }
+.modo-arena .arena-turbo.agotada .barra-relleno { background:var(--amenaza); }
+.modo-arena .arena-turbo small { display:none; }
+.modo-arena .arena-turbo.agotada small { display:block; grid-column:1/3; text-align:center; color:#ffb3ad; font-size:.74rem; }
+.modo-arena .hud-inferior { padding-bottom:.9rem; }
+.modo-arena #hud-caja-superpoder { border:0; border-radius:0; background:none; backdrop-filter:none; box-shadow:none; padding:.2rem; width:17.6rem; text-shadow:var(--vuelo-sombra); }
 .modo-arena #hud-txt-poder { color:var(--vuelo-tinta); }
-.modo-arena .arena-baliza { background:none; border:0; color:var(--vuelo-tinta); text-shadow:var(--vuelo-sombra); font-size:.9rem; }
-.modo-arena .hud-aviso-combate { top:19%; background:#102126aa; border:0; border-radius:0; color:#e1eccd; font-family:var(--fuente); font-size:1.1rem; }
-@media(max-width:900px),(max-height:620px) {
- .modo-arena .hud-columna { padding:.7rem .4rem; }.modo-arena .hud-estado { width:10rem; }
- .modo-arena .arena-vuelo { left:28%;right:28%;bottom:42%; }.modo-arena .arena-dato strong { font-size:1.5rem; }
- .modo-arena .arena-mision { width:24vw;top:28%; }.modo-arena .arena-mision strong { font-size:.86rem; }.modo-arena .arena-mision span { font-size:.75rem; }
- .modo-arena .arena-rumbo { top:11%; }.modo-arena .arena-blanco { bottom:8%;width:13rem; }.modo-arena .arena-turbo { top:24vh; }
+.arena-armas { position:absolute; display:flex; gap:1.1rem; left:calc(50% + 10.2rem); bottom:1.25rem; }
+.arena-armas>div { display:flex; align-items:center; gap:.3rem; }
+.arena-armas kbd { font:600 .7rem var(--fuente); min-width:1.25rem; text-align:center; padding:.05rem .28rem; border:1px solid #ffffff66; border-radius:3px; color:#f1f7f4; margin-right:.25rem; background:#07141c73; }
+.arena-armas i { display:block; width:.5rem; height:1.35rem; clip-path:polygon(50% 0,82% 20%,82% 68%,100% 84%,100% 100%,0 100%,0 84%,18% 68%,18% 20%); background:linear-gradient(0deg,#ffc46b99 var(--carga,0%),#ffffff38 var(--carga,0%)); }
+.arena-armas i.bengala { width:.6rem; height:.6rem; clip-path:circle(50%); }
+.arena-armas i.listo { background:#ffc46b; }
+
+.modo-arena .arena-radar { right:auto; left:1.5rem; bottom:1.2rem; width:clamp(7.5rem,13vw,10.5rem); opacity:.95; }
+.modo-arena .arena-blanco { left:auto; right:1.5rem; bottom:9.4rem; width:14rem; max-width:25vw; background:linear-gradient(270deg,#07141c99,#07141c00); border:0; border-right:2px solid #ffffff73; border-radius:0; padding:.5rem .8rem; text-align:right; align-items:flex-end; color:var(--vuelo-tinta); text-shadow:var(--vuelo-sombra); }
+.modo-arena .arena-blanco.solucion { border-right-color:var(--amenaza); }
+.modo-arena .arena-blanco strong { font-family:var(--fuente); font-size:1.12rem; }
+.modo-arena .arena-blanco small,.modo-arena .blanco-titulo { color:var(--vuelo-tinta); opacity:.75; }
+.modo-arena .arena-blanco small { font-size:.76rem; }
+
+/* Mira, anticipación y marcadores. */
+.modo-arena .arena-reticula span { border:1.5px solid var(--vuelo-tinta); box-shadow:0 0 4px #04101a99; }
+.modo-arena .arena-reticula::before,.modo-arena .arena-reticula::after { background:var(--vuelo-tinta); }
+.modo-arena .arena-reticula.fijado span { border-color:var(--amenaza); box-shadow:0 0 9px #ff5f5599; }
+.modo-arena .arena-pip { border:2px solid var(--inti); box-shadow:0 0 6px #04101a; width:.8rem; height:.8rem; margin:-.4rem 0 0 -.4rem; }
+.modo-arena .marcador-arena { --m:#ff8a7d; text-shadow:var(--vuelo-sombra); }
+.modo-arena .marcador-arena.aliado { --m:var(--ala); }
+.modo-arena .marcador-arena .m-forma { transform:none; width:1.3rem; height:1.3rem; border:0; background:linear-gradient(var(--m),var(--m)) 0 0/.4rem 2px,linear-gradient(var(--m),var(--m)) 0 0/2px .4rem,linear-gradient(var(--m),var(--m)) 100% 0/.4rem 2px,linear-gradient(var(--m),var(--m)) 100% 0/2px .4rem,linear-gradient(var(--m),var(--m)) 0 100%/.4rem 2px,linear-gradient(var(--m),var(--m)) 0 100%/2px .4rem,linear-gradient(var(--m),var(--m)) 100% 100%/.4rem 2px,linear-gradient(var(--m),var(--m)) 100% 100%/2px .4rem; background-repeat:no-repeat; }
+.modo-arena .marcador-arena.fijado .m-forma { width:2.1rem; height:2.1rem; box-shadow:none; }
+.modo-arena .marcador-arena .m-dist { font-family:var(--fuente); color:var(--m); font-size:.78rem; font-variant-numeric:tabular-nums; }
+.modo-arena .marcador-arena .m-nombre { font-size:.8rem; font-weight:600; }
+.arena-bloqueo { position:absolute; left:0; top:0; width:3.6rem; height:3.6rem; margin:-1.8rem 0 0 -1.8rem; border:2px solid var(--inti); border-radius:50%; clip-path:polygon(0 0,34% 0,34% 100%,66% 100%,66% 0,100% 0,100% 100%,0 100%); will-change:transform; }
+.arena-bloqueo.fijo { border-color:var(--amenaza); clip-path:none; box-shadow:0 0 12px #ff5f5588,inset 0 0 12px #ff5f5544; }
+.arena-amenaza { position:absolute; left:50%; top:50%; width:0; height:0; --prisa:0; }
+.arena-amenaza::before { content:''; position:absolute; left:-1.4rem; top:-10.4rem; width:2.8rem; height:1.4rem; background:var(--amenaza); clip-path:polygon(50% 0,100% 100%,50% 68%,0 100%); filter:drop-shadow(0 0 .5rem #ff5f55); opacity:calc(.6 + var(--prisa)*.4); }
+.arena-amenaza b { position:absolute; left:0; top:-8.7rem; font:700 .9rem var(--fuente); color:#ffc7c2; text-shadow:0 1px 3px #000; white-space:nowrap; }
+.arena-reticula.derribo span { animation:arena-derribo .5s ease-out; }
+@keyframes arena-derribo { 0% { transform:scale(1); border-color:#ffc46b; } 35% { transform:scale(2.6); border-color:#ffc46b; } 100% { transform:scale(1); } }
+
+.modo-arena .arena-feed { top:5.4rem; right:1.5rem; text-align:right; }
+.modo-arena .arena-feed div { background:none; border:0; animation:none; padding:0; text-shadow:var(--vuelo-sombra); color:var(--vuelo-tinta); }
+.modo-arena .arena-feed .propio { color:var(--inti); }
+.modo-arena .arena-ayuda { display:none; }
+.modo-arena .arena-baliza { background:none; border:0; color:var(--inti); text-shadow:var(--vuelo-sombra); font-size:.9rem; font-weight:600; }
+.modo-arena .hud-aviso-combate { top:9.4rem; background:linear-gradient(90deg,#07141c00,#07141cb3 18%,#07141cb3 82%,#07141c00); border:0; border-radius:0; padding:.4rem 3rem; color:#fff; font-family:var(--fuente); font-size:1.08rem; box-shadow:none; }
+
+/* Mandos táctiles: presentes y pulsables, pero discretos mientras se juega con teclado o mando. */
+.modo-arena .mandos-pantalla { right:1.5rem; bottom:1.1rem; grid-template-columns:repeat(4,2.9rem); gap:.25rem; opacity:.3; transition:opacity .2s; }
+.modo-arena .mandos-pantalla:hover,.modo-arena .mandos-pantalla:has(.activo) { opacity:1; }
+.modo-arena .mando { height:2.3rem; background:#07141c80; border-color:#ffffff40; }
+.modo-arena .mando small { font-size:.58rem; }
+.modo-arena .mandos-telemetria { font-size:.62rem; max-width:24rem; }
+@media(pointer:coarse) { .modo-arena .mandos-pantalla { opacity:.9; grid-template-columns:repeat(4,3.9rem); }.modo-arena .mando { height:3.4rem; }.modo-arena .arena-blanco { bottom:13rem; } }
+
+@media(max-width:1100px),(max-height:620px) {
+ .modo-arena .hud-columna { padding:.7rem .8rem; }.modo-arena .hud-estado { width:10rem; }
+ .modo-arena .arena-dato strong { font-size:1.45rem; }.modo-arena .arena-radar { left:.8rem; bottom:.8rem; }
+ .modo-arena .arena-mision { width:44vw; }.modo-arena .arena-mision strong { font-size:.95rem; }.modo-arena .arena-mision span { font-size:.74rem; }
+ .modo-arena .arena-turbo { width:13rem; }.modo-arena #hud-caja-superpoder { width:13.6rem; }.arena-armas { left:calc(50% + 7.6rem); gap:.6rem; }
+ .modo-arena .arena-blanco { right:.8rem; bottom:8.6rem; width:12rem; }.modo-arena .mandos-pantalla { right:.8rem; }
 }
 /* Contraste alto mantiene fondos opacos y no depende del color para diferenciar bandos. */
 .alto-contraste .modo-arena .arena-mision,.alto-contraste .modo-arena .arena-blanco,.alto-contraste .modo-arena .hud-estado { background:#06101a; padding:.5rem; }
+.alto-contraste .modo-arena .mandos-pantalla { opacity:1; }
+.reducir-movimiento .arena-reticula.derribo span { animation:none; }
+
+/* Control del cielo: avisos legibles sobre hielo, cielo claro o espacio. */
+#control-hud { text-shadow: 0 1px 2px #000,0 0 10px #000b; }
+.control-objetivo { padding: .5rem 1.4rem .55rem; background: radial-gradient(ellipse at 50% 50%,#050c14b0,#050c1400 72%); }
+.control-energia { padding: .5rem 1.6rem; background: radial-gradient(ellipse at 50% 50%,#050c149e,#050c1400 74%); }
+.control-marcador { background: #071019db !important; border-color: #b8c8d53d !important; border-radius: 2px !important; }
+
+/* El aviso cuelga desde arriba: si ocupa dos líneas crece hacia abajo y no tapa el objetivo. */
+.modo-arena .hud-aviso-combate { transform:translate(-50%,0) scale(.96); transform-origin:50% 0; top:8.6rem; }
+.modo-arena .hud-aviso-combate.visible { transform:translate(-50%,0) scale(1); }
+/* Límite de zona y peligro de relieve, entre la mira y los avisos: el avión queda despejado. */
+.modo-arena .arena-alerta { top:29%; border:0; border-radius:0; background:linear-gradient(90deg,#28081000,#280810c4 18%,#280810c4 82%,#28081000); padding:.35rem 2.6rem; color:#ffb3ab; }

@@ -6,7 +6,7 @@ test('presentación integrada: acceso principal 3D, cuatro calidades, color y re
  try{
   assert.equal(await p.locator('#menu-cta-texto').textContent(),'Iniciar operación');
   await p.getByTestId('jugar-ahora').click();assert(await p.locator('#campana-vuelo-despegar').isVisible());await p.locator('#campana-vuelo-despegar').click();await cuadros();
-  const d=await p.evaluate(()=>Arena3D.diagnostico());assert.equal(d.paisaje.tipo,'paisaje-andino');assert.equal(d.cielo.tecnica,'raymarching-3d-fondo');assert.equal(d.atmosfera,null,'no se superpone la niebla del sistema anterior');
+  const d=await p.evaluate(()=>Arena3D.diagnostico());assert.equal(d.paisaje.tipo,'paisaje-andino');assert.equal(d.cielo.tecnica,'panorama-hdr-progresivo');assert.equal(d.atmosfera,null,'no se superpone la niebla del sistema anterior');
   assert.equal(await p.evaluate(()=>Motor3D._presentacion().encoding===THREE.sRGBEncoding),true);
   for(const [calidad,pasos]of [['baja',12],['media',18],['alta',26],['ultra',36]]){
    await p.evaluate(calidad=>Motor3D.configurarPreferencias(0,true,false,{...EntradaJuego.configuracion(),calidadGrafica:calidad,reducirMovimiento:true,reducirDestellos:true}),calidad);await cuadros();

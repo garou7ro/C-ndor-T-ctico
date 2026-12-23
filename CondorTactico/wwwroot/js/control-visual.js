@@ -2,9 +2,15 @@
 window.ControlCielo3D=(function(){
  'use strict';
  const C=window.ControlCielo,E=window.EquilibrioCondor;
+ // Luz y materia de cada mapa, en espacio lineal. No altera la geometría que valida el servidor.
+ const TEMAS=Object.freeze({
+  1:{cenit:[.055,.15,.36],horizonte:[.58,.43,.32],luz:[1,.77,.50],fuerza:3.5,sol:[.52,.40,-.75],roca:[.165,.135,.10],suelo:[.050,.090,.052],nubes:.55},
+  2:{cenit:[.028,.095,.27],horizonte:[.30,.43,.58],luz:[1,.86,.70],fuerza:3.0,sol:[-.50,.36,-.78],roca:[.085,.215,.31],suelo:[.038,.115,.175],nubes:.50},
+  3:{cenit:[0,0,0],horizonte:[.004,.008,.02],luz:[1,.95,.88],fuerza:3.4,sol:[.56,.47,-.68],roca:[.12,.145,.19],suelo:[.040,.052,.078],nubes:0}
+ });
  function crear(config,S){
-  const T=S.THREE,grupo=new T.Group(),mapa=C.mapa(config.nivel),aviones=new Map(),balas=new Map(),sonidos=new Map();
-  const camAnterior={far:S.camera.far,near:S.camera.near,fov:S.camera.fov,exposicion:S.renderer.toneMappingExposure,sombra:S.luces.sol.castShadow};
+  const T=S.THREE,grupo=new T.Group(),mapa=C.mapa(config.nivel),tema=TEMAS[mapa.id]||TEMAS[1],aviones=new Map(),balas=new Map(),sonidos=new Map();
+  const camAnterior={far:S.camera.far,near:S.camera.near,fov:S.camera.fov,exposicion:S.renderer.toneMappingExposure,sombra:S.luces.sol.castShadow,entorno:S.scene.environment};let entorno=null,orbita=null;
   const vec=new T.Vector3(),punto=new T.Vector3(),rumbo=new T.Vector3(),q=new T.Quaternion(),ejeZ=new T.Vector3(0,0,1),camPos=new T.Vector3(),camArriba=new T.Vector3(0,1,0);
   const uniformes={tiempo:{value:0},suave:{value:0},tinte:{value:new T.Color(mapa.color)}};
   let ultimo=null,anterior=null,recibido=0,local=0,pausa=false,terminado=false,destruido=false,tabla=false,secuencia=0,tonel=0,poder=0,acumuladoEntrada=0,reloj=0,estadoRed='Preparando vuelo',transporte=null,temporizadorFin=null,ultimoEvento=0,hudTiempo=0;
@@ -13,8 +19,8 @@ window.ControlCielo3D=(function(){
   const dom={};for(const id of ['puntos-a','puntos-b','reloj','estado','ayuda','red','baliza','radar','velocidad','reserva','maniobra','tabla'])dom[id]=document.getElementById('control-'+id);
   const radar=dom.radar.getContext('2d'),prediccion=window.PrediccionControl.crear(mapa.id);
   function shader(color,orbital=false,montana=false){
-   const hielo=mapa.id===2,alta=['alta','ultra'].includes(S.calidadGrafica()),opciones={color,metalness:orbital?.65:hielo?.05:.14,roughness:orbital?.43:hielo?.24:.83,flatShading:!montana};
-   const mat=alta?new T.MeshPhysicalMaterial({...opciones,clearcoat:hielo?.7:.12,clearcoatRoughness:.27}):new T.MeshStandardMaterial(opciones);mat.color.convertSRGBToLinear();
+   const hielo=mapa.id===2,alta=['alta','ultra'].includes(S.calidadGrafica()),opciones={color,metalness:orbital?.65:hielo?.05:.14,roughness:orbital?.43:hielo?.40:.83,flatShading:!montana};
+   const mat=alta?new T.MeshPhysicalMaterial({...opciones,clearcoat:hielo?.45:.08,clearcoatRoughness:.27}):new T.MeshStandardMaterial(opciones);mat.color.setRGB(...color);
    mat.onBeforeCompile=s=>{
     Object.assign(s.uniforms,uniformes,{controlOrbita:{value:orbital?1:0},controlHielo:{value:hielo?1:0},controlDetalle:{value:alta?1:0},controlMontana:{value:montana?1:0}});
     s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vControlP;varying vec3 vControlN;').replace('#include <worldpos_vertex>',`#include <worldpos_vertex>
@@ -30,27 +36,52 @@ window.ControlCielo3D=(function(){
       float chakana(vec2 p){p=abs(fract(p)-.5);float d=min(max(p.x-.065,p.y-.19),max(p.x-.19,p.y-.065));d=min(d,max(p.x-.13,p.y-.13));return 1.-smoothstep(-.003,.003,d);}`)
      .replace('#include <color_fragment>',`#include <color_fragment>
       vec3 cp=vControlP;float roca=controlDetalle>.5?controlNoise(cp*.055):.5+.5*sin(cp.x*.013+sin(cp.z*.018)+cp.y*.025);float macro=controlDetalle>.5?controlNoise(cp*.011):roca;float veta=abs(sin(cp.y*.055+macro*7.));float cristal=pow(1.-veta,16.);float junta=smoothstep(.96,1.,sin(cp.y*.16+roca*.7));
-      diffuseColor.rgb*=mix(.66,1.16,roca)*mix(1.,.48,junta*(1.-controlHielo));
-      diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.62,.9,1.15)+vec3(.07,.14,.18),controlHielo*cristal);
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.68,.73,.78),controlMontana*smoothstep(780.,1250.,cp.y+roca*100.)*(.45+.55*abs(normalize(vControlN).y)));
+      float plano=abs(normalize(vControlN).y),fina=controlDetalle>.5?controlNoise(cp*.23):.5;
+      diffuseColor.rgb*=mix(.58,1.34,roca)*mix(.80,1.18,macro)*mix(.86,1.12,fina)*mix(1.,.55,junta*(1.-controlHielo));
+      // Hielo: vetas azules profundas y costra clara donde se posa la nieve.
+      diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.30,.62,.95),controlHielo*cristal*.8);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.40,.47,.54),controlHielo*(1.-controlMontana)*smoothstep(.62,.9,macro*.6+fina*.4)*.55);
+      float nieve=controlMontana*smoothstep(controlHielo>.5?260.:620.,controlHielo>.5?820.:1150.,cp.y+(roca-.5)*340.)*smoothstep(.34,.62,plano+(fina-.5)*.25);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.37,.41,.47),nieve);
+      float alturaC=roca*7.+fina*1.6+junta*2.2*(1.-controlHielo);
       float glifo=chakana(cp.xz/420.)*step(.8,abs(normalize(vControlN).y));vec2 rejilla=abs(fract(cp.xz/140.)-.5);float linea=1.-smoothstep(.006,.014,min(rejilla.x,rejilla.y));
       diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*.75,glifo*.5);`)
      .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-      totalEmissiveRadiance+=tinte*(cristal*controlHielo*.025+linea*controlOrbita*.035+glifo*.015);`);
+      totalEmissiveRadiance+=tinte*(cristal*controlHielo*.010+linea*controlOrbita*.16+glifo*.03);`)
+     .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+      if(controlDetalle>.5){vec3 dpX=dFdx(-vViewPosition);vec3 dpY=dFdy(-vViewPosition);vec3 ejeA=cross(dpY,normal);vec3 ejeB=cross(normal,dpX);float detC=dot(dpX,ejeA);float dhX=dFdx(alturaC);float dhY=dFdy(alturaC);float lejosC=1.-smoothstep(500.,2600.,length(vViewPosition));
+       normal=normalize(abs(detC)*normal-sign(detC)*(dhX*ejeA+dhY*ejeB)*.75*lejosC);}`);
    };mat.customProgramCacheKey=()=>`control-pbr-${hielo?1:0}-${orbital?1:0}-${alta?1:0}-${montana?1:0}`;return mat;
   }
   function mesh(geo,mat,pos){const o=new T.Mesh(geo,mat);if(pos)o.position.fromArray(pos);grupo.add(o);return o;}
   // El suelo y las coberturas se construyen desde los mismos datos que usa el servidor.
-  mesh(new T.CylinderGeometry(1700,1700,12,128),shader(mapa.suelo,mapa.orbita),[0,-6,0]);
+  mesh(new T.CylinderGeometry(1700,1700,12,128),shader(tema.suelo,mapa.orbita),[0,-6,0]);
   for(const c of mapa.obstaculos){
-   const torre=mesh(new T.CylinderGeometry(c[3]*c[5],c[3],c[4],c[6],12),shader(mapa.roca,mapa.orbita),[c[0],c[4]/2,c[2]]);torre.name='cobertura-'+mapa.id;torre.rotation.y=c[7];
+   const torre=mesh(new T.CylinderGeometry(c[3]*c[5],c[3],c[4],c[6],12),shader(tema.roca,mapa.orbita),[c[0],c[4]/2,c[2]]);torre.name='cobertura-'+mapa.id;torre.rotation.y=c[7];
    for(let k=1;k<5;k++){const aro=mesh(new T.TorusGeometry(c[3]*(1+(c[5]-1)*k/5)+.2,.6,4,c[6]),new T.MeshBasicMaterial({color:mapa.color,transparent:true,opacity:.35,toneMapped:false}),[c[0],c[4]*k/5,c[2]]);aro.rotation.x=Math.PI/2;aro.rotation.z=-c[7]+Math.PI/2;}
   }
-  const cielo=mesh(new T.SphereGeometry(7000,48,24),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:{...uniformes,orbita:{value:mapa.orbita?1:0},fondo:{value:new T.Color(mapa.cielo)}},vertexShader:'varying vec3 vP;void main(){vP=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:`precision highp float;uniform float tiempo;uniform float suave;uniform float orbita;uniform vec3 fondo;uniform vec3 tinte;varying vec3 vP;float hash(vec3 p){return fract(sin(dot(p,vec3(43.2,62.1,15.7)))*43758.5);}void main(){vec3 d=normalize(vP);float h=pow(1.-abs(d.y),5.);vec3 c=mix(fondo*.22,fondo,h*.7+.3);float sol=pow(max(0.,dot(d,normalize(vec3(.5,.8,-.3)))),160.);float cortina=pow(max(0.,1.-abs(d.y-.3-sin(d.x*7.+tiempo*.015)*.09)),35.);float estrella=step(.9975,hash(floor(d*1500.)));c+=tinte*cortina*.13+vec3(1.,.82,.55)*sol*(1.-orbita);c+=estrella*orbita*.65;gl_FragColor=vec4(c,1.);}`}));cielo.renderOrder=-10;
-  if(mapa.orbita){
-   const planeta=mesh(new T.SphereGeometry(1300,48,32),shader(0x16466c,true),[-3200,1600,-4400]);
+  const solDir=new T.Vector3().fromArray(tema.sol).normalize();let cielo;
+  if(mapa.orbita&&window.OrbitaCondor){orbita=window.OrbitaCondor.crear(T,[]);grupo.add(orbita.grupo);cielo=orbita.fondo;}
+  else{cielo=mesh(new T.SphereGeometry(7000,48,24),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,fog:false,uniforms:{...uniformes,cenit:{value:new T.Vector3().fromArray(tema.cenit)},horizonte:{value:new T.Vector3().fromArray(tema.horizonte)},luz:{value:new T.Vector3().fromArray(tema.luz)},sol:{value:solDir},cubierto:{value:tema.nubes}},
+   vertexShader:'varying vec3 vP;void main(){vP=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+   fragmentShader:`uniform float tiempo,cubierto;uniform vec3 cenit,horizonte,luz,sol;varying vec3 vP;
+    float h2(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+    float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+vec2(1.,1.)),f.x),f.y);}
+    float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*n2(p);p=mat2(1.6,1.2,-1.2,1.6)*p+7.3;a*=.5;}return s;}
+    void main(){vec3 d=normalize(vP);float h=max(d.y,0.),m=max(dot(d,sol),0.);vec3 c=mix(horizonte,cenit,1.-exp(-h*4.2));
+     c+=luz*(pow(m,7.)*.13+pow(m,64.)*.45);
+     if(d.y>.02){vec2 p=d.xz/(d.y+.14)*1.35+tiempo*.0035;float a=fb(p),b=fb(p+sol.xz*.11),n=smoothstep(1.-cubierto-.03,1.-cubierto+.26,a+.06),brillo=clamp(.5+(a-b)*3.4,0.,1.);
+      vec3 nube=mix(cenit*1.1+horizonte*.30,luz*(1.05+pow(m,10.)*1.4),brillo);c=mix(c,nube,n*smoothstep(.02,.16,d.y)*.86);}
+     c+=luz*vec3(1.,.9,.75)*smoothstep(.99955,.99985,m)*24.;gl_FragColor=vec4(c,1.);
+     #include <tonemapping_fragment>
+     #include <encodings_fragment>
+    }`}));cielo.renderOrder=-50;}
+  if(mapa.orbita&&orbita){
+   const anillo=mesh(new T.TorusGeometry(2800,40,8,192),shader(tema.roca,true),[0,2400,0]);anillo.rotation.x=1.05;
+  }else if(mapa.orbita){
+   const planeta=mesh(new T.SphereGeometry(1300,48,32),shader([.01,.06,.15],true),[-3200,1600,-4400]);
    const atmosfera=mesh(new T.TorusGeometry(1330,18,8,128),new T.MeshBasicMaterial({color:0x55baff,transparent:true,opacity:.35,toneMapped:false}),planeta.position.toArray());atmosfera.lookAt(S.camera.position);
-   const anillo=mesh(new T.TorusGeometry(2800,40,8,192),shader(0x44506e,true),[0,2400,0]);anillo.rotation.x=1.05;
+   const anillo=mesh(new T.TorusGeometry(2800,40,8,192),shader(tema.roca,true),[0,2400,0]);anillo.rotation.x=1.05;
   }else{
    // Cordillera continua de crestas fractales, siempre fuera del volumen jugable.
    const hash=(x,z)=>{let n=Math.imul(x,374761393)^Math.imul(z,668265263)^mapa.id*491;return ((Math.imul(n^(n>>>13),1274126177)>>>0)/4294967295);};
@@ -59,7 +90,7 @@ window.ControlCielo3D=(function(){
    const N=S.calidadGrafica()==='baja'?128:192,R=14,pos=[],uv=[],indices=[];
    for(let j=0;j<=R;j++)for(let i=0;i<=N;i++){const ang=i/N*Math.PI*2,radio=1700+j/R*2900,x=Math.cos(ang)*radio,z=Math.sin(ang)*radio,subida=Math.min(1,j/2),h=(120+Math.pow(cresta(x*.0012,z*.0012),2)*1900)*subida;pos.push(x,h,z);uv.push(i/N,j/R);}
    for(let j=0;j<R;j++)for(let i=0;i<N;i++){const a=j*(N+1)+i,b=a+N+1;indices.push(a,a+1,b,b,a+1,b+1);}
-   const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(indices);geo.computeVertexNormals();mesh(geo,shader(mapa.roca,false,true));
+   const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(indices);geo.computeVertexNormals();mesh(geo,shader(tema.roca,false,true));
   }
   const zonaGrupo=new T.Group();grupo.add(zonaGrupo);
   const zonaUniformes={...uniformes,color:{value:new T.Color(mapa.color)}};
@@ -67,8 +98,12 @@ window.ControlCielo3D=(function(){
   const esfera=new T.Mesh(new T.SphereGeometry(E.radioZona,48,24),zonaMaterial);zonaGrupo.add(esfera);
   const anillos=[];for(const y of [-90,0,90]){const aro=new T.Mesh(new T.TorusGeometry(Math.sqrt(E.radioZona**2-y*y),1.1,6,96),new T.MeshBasicMaterial({color:mapa.color,transparent:true,opacity:y===0?.8:.35,toneMapped:false}));aro.rotation.x=Math.PI/2;aro.position.y=y;zonaGrupo.add(aro);anillos.push(aro);}
   const proxima=new T.Mesh(new T.TorusGeometry(E.radioZona,1,4,72),new T.MeshBasicMaterial({color:0xe2ecff,transparent:true,opacity:.2}));proxima.rotation.x=Math.PI/2;grupo.add(proxima);
-  S.scene.add(grupo);S.scene.background=new T.Color(mapa.cielo);S.scene.fog=new T.Fog(mapa.cielo,1500,5500);S.camera.near=.5;S.camera.far=9000;S.camera.fov=64;S.camera.up.set(0,1,0);S.camera.updateProjectionMatrix();S.renderer.toneMappingExposure=1;
-  S.luces.sol.castShadow=false;S.luces.sol.color.setHex(mapa.orbita?0xc5d8ff:0xffead1);S.luces.sol.intensity=1.3;S.luces.ambiente.color.setHex(mapa.orbita?0x7899ce:0xc4e5ef);S.luces.ambiente.groundColor.setHex(mapa.suelo);S.luces.ambiente.intensity=.8;S.luces.relleno.intensity=.4;S.luces.puntoJugador.intensity=0;
+  S.scene.add(grupo);S.scene.background=new T.Color(0x000000);S.scene.fog=mapa.orbita?null:new T.Fog(0x000000,900,9500);if(S.scene.fog)S.scene.fog.color.setRGB(...tema.horizonte);S.camera.near=.5;S.camera.far=9000;S.camera.fov=64;S.camera.up.set(0,1,0);S.camera.updateProjectionMatrix();S.renderer.toneMappingExposure=1;
+  S.luces.sol.castShadow=false;S.luces.sol.color.setRGB(...tema.luz);S.luces.sol.intensity=tema.fuerza;S.luces.sol.position.copy(solDir).multiplyScalar(100);S.luces.sol.target.position.set(0,0,0);S.luces.sol.target.updateMatrixWorld();
+  S.luces.ambiente.color.setRGB(...(mapa.orbita?[.05,.06,.10]:tema.cenit.map((v,i)=>v*.9+tema.horizonte[i]*.45)));S.luces.ambiente.groundColor.setRGB(...(mapa.orbita?[.12,.24,.42]:tema.suelo.map(v=>v*1.6+.02)));S.luces.ambiente.intensity=.85;S.luces.relleno.color.setRGB(.6,.75,1);S.luces.relleno.intensity=.25;S.luces.puntoJugador.intensity=0;
+  // Reflejos del propio cielo. Los velos aditivos se ocultan: la captura usa RGBE y no admite mezcla.
+  if(T.PMREMGenerator){const padre=cielo.parent,escena=new T.Scene(),pm=new T.PMREMGenerator(S.renderer),velos=[];cielo.traverse(o=>{if(o.visible&&o!==cielo&&o.material&&o.material.transparent){o.visible=false;velos.push(o);}});
+   try{escena.add(cielo);entorno=pm.fromScene(escena,.01,1,12000);S.scene.environment=entorno.texture;}catch(_){/* sin reflejos propios */}finally{padre.add(cielo);velos.forEach(o=>{o.visible=true;});pm.dispose();}}
   document.getElementById('hud-badge-mision').textContent='Control del cielo · 2 vs 2';
   document.getElementById('hud-txt-vidas-extra').textContent='Reaparición · 3 s';
   function enviar(d){if(transporte)transporte.enviar(d);}
@@ -112,7 +147,7 @@ window.ControlCielo3D=(function(){
    dom.tabla.classList.toggle('oculta',!tabla);if(tabla){dom.tabla.replaceChildren();for(const o of f.pilotos){const fila=document.createElement('div');fila.textContent=`${o.equipo===p.equipo?'△':'□'} ${o.nombre}${o.bot?' · IA':''} · ${o.bajas}/${o.muertes} · ${Math.floor(o.segundosZona)} s zona`;dom.tabla.append(fila);}}
   }
   function actualizar(dt){
-   if(destruido)return;dt=Math.min(.1,Math.max(0,dt));reloj+=dt;const pref=S.preferenciasVisuales();if(!pref.reducirMovimiento)uniformes.tiempo.value+=dt;uniformes.suave.value=pref.reducirDestellos?1:0;
+   if(destruido)return;dt=Math.min(.1,Math.max(0,dt));reloj+=dt;const pref=S.preferenciasVisuales();if(!pref.reducirMovimiento)uniformes.tiempo.value+=dt;if(orbita)orbita.actualizar(dt,S.camera,S.calidadGrafica());else cielo.position.copy(S.camera.position);uniformes.suave.value=pref.reducirDestellos?1:0;
    if(!ultimo)return;
    acumuladoEntrada+=dt;let ultimaEntrada=null;
    while(acumuladoEntrada>=C.PASO){acumuladoEntrada-=C.PASO;
@@ -135,6 +170,7 @@ window.ControlCielo3D=(function(){
   function accion(a,abajo){if(a==='marcador'){tabla=abajo;return true;}if(!abajo)return false;if(a==='pausa'){alternarMenu();return true;}if(pausa||terminado||!ultimo||!['combate','prorroga'].includes(ultimo.fase)||performance.now()-recibido>1000)return false;if(a==='tonel'){tonel++;return true;}if(a==='poder'){poder++;return true;}return false;}
   function alternarMenu(){if(terminado)return;pausa=!pausa;window.EntradaJuego.limpiar();enviar({tipo:'pausa',valor:pausa});window.InterfazJuego.mostrarOverlayPausa(pausa,false,!!config.control?.servidor);}
   function detener(){if(destruido)return;destruido=true;clearTimeout(temporizadorFin);if(transporte)transporte.cerrar();for(const o of balas.values())S.liberarProyectilFirma(o.mesh);balas.clear();for(const o of aviones.values()){S.liberarRecursosTemporales(o.modelo);grupo.remove(o.mesh);o.escudo.geometry.dispose();o.escudo.material.dispose();}aviones.clear();
+   if(orbita){grupo.remove(orbita.grupo);orbita.liberar();orbita=null;}S.scene.environment=camAnterior.entorno;if(entorno){entorno.dispose();entorno=null;}
    grupo.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material){for(const m of Array.isArray(o.material)?o.material:[o.material])m.dispose();}});if(grupo.parent)grupo.parent.remove(grupo);raiz.innerHTML='';raiz.classList.add('oculta');S.luces.sol.castShadow=camAnterior.sombra;S.camera.far=camAnterior.far;S.camera.near=camAnterior.near;S.camera.fov=camAnterior.fov;S.camera.up.set(0,1,0);S.camera.updateProjectionMatrix();S.renderer.toneMappingExposure=camAnterior.exposicion;S.motorAudio(false,0,false);}
   function iniciarTransporte(){
    const piloto={nombre:config.multijugador?.nombreLocal||'Piloto',nave:config.modeloId,color:config.colorSkin,personalizacion:config.personalizacion,poder:config.poder};

@@ -5,7 +5,7 @@ test('paisaje real: shader de terreno y agua, cuatro calidades y liberación', {
  try{
   const page=await browser.newPage({viewport:{width:960,height:540}}),errores=[];page.on('pageerror',e=>errores.push(e.message));page.on('console',e=>{if(e.type()==='error')errores.push(e.text());});
   await page.setContent('<html><body style="margin:0"></body></html>');
-  await page.addScriptTag({path:path.resolve(__dirname,'../../CondorTactico/wwwroot/lib/three.min.js')});await page.addScriptTag({path:path.resolve(__dirname,'../../CondorTactico/wwwroot/js/paisaje-realista.js')});
+  await page.addScriptTag({path:path.resolve(__dirname,'../../CondorTactico/wwwroot/lib/three.min.js')});await page.addScriptTag({path:path.resolve(__dirname,'../../CondorTactico/wwwroot/js/luz-cielo.js')});await page.addScriptTag({path:path.resolve(__dirname,'../../CondorTactico/wwwroot/js/paisaje-realista.js')});
   const resultado=await page.evaluate(()=>{
    const T=THREE,r=new T.WebGLRenderer({antialias:true});r.setSize(960,540);r.outputEncoding=T.sRGBEncoding;r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=1;document.body.append(r.domElement);
    const s=new T.Scene(),c=new T.PerspectiveCamera(58,960/540,.5,40000);s.background=new T.Color(0xa4bfd0);c.position.set(-250,850,950);c.lookAt(180,450,-1800);

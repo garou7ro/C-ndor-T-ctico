@@ -3,7 +3,7 @@
 
   <h1>Cóndor Táctico 3D</h1>
   <p><strong>Del Lago Titicaca a la Trinchera Apu-Supay.</strong><br>Combate aéreo, identidad andina y una flota que evoluciona contigo.</p>
-  <p>Versión 5.3.22 · Windows · Campaña · Multijugador · Combate autoritativo local · SQLite</p>
+  <p>Versión 5.4.0 · Windows · Campaña · Multijugador · Combate autoritativo local · SQLite</p>
   <p>
     <a href="#primer-despegue">Primer despegue</a> ·
     <a href="#modos-de-juego">Modos de juego</a> ·
@@ -98,7 +98,7 @@ La música se genera localmente y comienza después de una interacción; no desc
 
 Control del cielo está en **Centro de operaciones → Control del cielo**. Los 16 aviones están disponibles con valores base y tres poderes comunes. Las partidas no alteran inventario ni MMR. La práctica usa un trabajador independiente; para conectar cuatro clientes, consulta el [servidor local de combate](tools/ServidorCombate/README.md).
 
-Las salas permiten pilotos IA para practicar cuando no hay otros humanos. En partidas de red, abrir el menú no detiene la simulación.
+Las salas permiten pilotos IA para practicar cuando no hay otros humanos. Si el anfitrión sigue solo a los 10 segundos, la IA ocupa automáticamente los puestos que faltan para el mínimo. En partidas de red, abrir el menú no detiene la simulación.
 
 ### Diez escenarios de campaña
 
@@ -131,7 +131,7 @@ En **Ajustes → Gráficos** puedes elegir:
 
 | Calidad | Tratamiento |
 | :--- | :--- |
-| Baja | Render directo, sin sombras ni composición de luz; menos detalle ambiental. |
+| Baja | Render directo, sin sombras ni composición de luz; menos detalle ambiental. Se usa por defecto si el equipo no tiene tarjeta gráfica. |
 | Media | Sombras de 1024 y tratamiento suave del color, sin halo de luz. |
 | Alta | Sombras de 2048 y halo luminoso calculado a un cuarto de la resolución por eje. |
 | Ultra | Sombras de 4096 y halo a media resolución por eje; mayor coste de GPU. |
@@ -145,6 +145,19 @@ Cada avión tiene una firma de disparo propia, desde la **Corona Eclipse** del B
 Las chispas y el humo se agrupan en dos mallas instanciadas, con capacidad de 600 partículas. El arsenal reutiliza geometría y materiales; el audio limita las voces simultáneas y reutiliza sus muestras sintetizadas. Estos cambios conservan el daño, la cadencia y las colisiones de las armas.
 
 En **Ajustes → Gráficos → Presentación de combate**, el perfil **Competitiva** estabiliza la cámara y reduce destellos y halo durante el vuelo. Conserva el detalle gráfico, la pintura y los ajustes del hangar. **Mostrar rendimiento** añade un indicador opcional de FPS y P95; el informe local permite comparar sesiones sin enviar datos. El [plan competitivo y protocolo de medición](docs/COMPETITIVO.md) explica el alcance, los límites y las siguientes entregas.
+
+### Imagen, carga y sonido
+
+La escena se dibuja en HDR y la curva tonal se aplica una sola vez, al final. Sobre ella actúan el halo en cascada, los rayos de sol, la oclusión ambiental y un grano fino ([cinematica.js](CondorTactico/wwwroot/js/cinematica.js)).
+
+| Módulo | Qué hace |
+| :--- | :--- |
+| [luz-cielo.js](CondorTactico/wwwroot/js/luz-cielo.js) · [ambiente-vuelo.js](CondorTactico/wwwroot/js/ambiente-vuelo.js) | Luz, cielo y reflejos de cada territorio; se reconstruyen si se pierde el contexto gráfico. |
+| [relieve-campana.js](CondorTactico/wwwroot/js/relieve-campana.js) · [vida-paisaje.js](CondorTactico/wwwroot/js/vida-paisaje.js) · [orbita.js](CondorTactico/wwwroot/js/orbita.js) | Relieve de campaña, vida del paisaje y espacio. |
+| [efectos-vuelo.js](CondorTactico/wwwroot/js/efectos-vuelo.js) · [misiles-vuelo.js](CondorTactico/wwwroot/js/misiles-vuelo.js) | Explosiones y estelas; reglas de misiles y bengalas, separadas del dibujo. |
+| [hangar-atmosfera.js](CondorTactico/wwwroot/js/hangar-atmosfera.js) | Atardecer, suelo mojado con reflejo y polvo en el menú. |
+| [carga-escena.js](CondorTactico/wwwroot/js/carga-escena.js) · [pantalla-carga.js](CondorTactico/wwwroot/js/pantalla-carga.js) · [transicion.js](CondorTactico/wwwroot/js/transicion.js) | Pantalla de carga animada en su propio hilo y cortinilla entre menú y vuelo. |
+| [sonido.js](CondorTactico/wwwroot/js/sonido.js) · [musica.js](CondorTactico/wwwroot/js/musica.js) | Efectos y motor por capas; música andina que sigue la tensión del combate. |
 
 ## La flota
 
@@ -222,10 +235,15 @@ Con el medidor al 100 %, **mantén la tecla de poder y suéltala para lanzar**. 
 | Disparar | `Espacio` o clic izquierdo | `A` / `RT` |
 | Tonel evasivo | `F` | `X` / `LB` |
 | Superpoder | `R` o clic derecho | `B` / `RB` |
+| Misil guiado | `X` | Pulsar stick derecho o cruceta arriba |
+| Bengalas | `C` | Cruceta abajo |
+| Cambiar cámara | `Z` | Cruceta derecha |
 | Ver marcador | Mantener `Tab` | — |
 | Abrir menú | `Esc` | `Start` |
 
 En el mundo 3D, **turbo y tonel comparten energía**. El tonel consume 24 %; al agotar el turbo debes soltarlo y recuperar al menos 25 % para volver a impulsarte. La recuperación comienza tras una breve espera. Frenar tiene prioridad y conserva la reserva; soltar el turbo conserva inercia. Los giros cerrados pierden velocidad y frenar hasta el mínimo reduce la autoridad de giro. Subir frena y picar acelera.
+
+Los **misiles guiados** necesitan mantener al rival centrado un segundo para fijarlo. Llevas cuatro y se reponen con el tiempo. Los rivales también los lanzan: suelta bengalas, haz un tonel cuando el misil esté cerca o úsalo contra el relieve. Volar rasante, encadenar derribos y esquivar misiles carga antes el superpoder. Si rozas el suelo rebotas con daño en lugar de estrellarte.
 
 En **Centro de operaciones → Probar aviones**, elige **Mundo 3D libre → Gestión de energía** para aprender a acelerar, recuperar reserva y ejecutar un tonel con cualquier avión prestado. La práctica no concede monedas, experiencia ni rango.
 
@@ -377,6 +395,7 @@ Los recursos necesarios para ejecutar el juego ya están incluidos. Se conservan
 
 | Versión | Hito conservado en el historial |
 | :--- | :--- |
+| **5.4.0** | Añade mandos en pantalla (Adelante, Freno, Izquierda, Derecha y Disparo) y suplencia automática con IA cuando la sala no llega al mínimo. |
 | **5.3.22** | Aclara la entrada como invitado con nombre automático, el acceso y el registro de cuentas con progreso conservado. |
 | **5.3.21** | Permite previsualizar toda la tienda sobre el avión equipado y probar poderes y mejoras sin comprarlos. |
 | **5.3.20** | Pule Control del cielo: cordilleras fractales, escudos visibles, materiales escalables, saltos bloqueados sin coste y resolución de ausencias. |

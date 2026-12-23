@@ -7,7 +7,7 @@ test('cielo volumétrico: GLSL real, cuatro presupuestos y conservación de obje
         page.on('pageerror',e=>errores.push(e.message));page.on('console',e=>{if(e.type()==='error')errores.push(e.text());});
         await page.setContent('<style>body{margin:0}</style>');
         await page.addScriptTag({path:path.resolve(__dirname,'../../CondorTactico/wwwroot/lib/three.min.js')});
-        await page.addScriptTag({path:path.resolve(__dirname,'../../CondorTactico/wwwroot/js/cielo-volumetrico.js')});
+        await page.addScriptTag({path:path.resolve(__dirname,'../../CondorTactico/wwwroot/js/luz-cielo.js')});await page.addScriptTag({path:path.resolve(__dirname,'../../CondorTactico/wwwroot/js/cielo-volumetrico.js')});
         const salida=await page.evaluate(()=>{
             const T=THREE,r=new T.WebGLRenderer({antialias:false,preserveDrawingBuffer:true});r.setSize(1280,720);r.outputEncoding=T.sRGBEncoding;r.toneMapping=T.ACESFilmicToneMapping;document.body.append(r.domElement);
             const escena=new T.Scene(),camara=new T.PerspectiveCamera(64,1280/720,.5,30000);camara.position.set(0,708.5,680);camara.lookAt(0,704,590);

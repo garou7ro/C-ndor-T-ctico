@@ -1,0 +1,63 @@
+/* Carga, transiciones y entrada al menú. Solo se animan transform y opacity. */
+#pantalla-carga { display: block; padding: 0; overflow: hidden; background: #060b14; transition: opacity 900ms ease, visibility 0s linear 900ms, transform 1100ms cubic-bezier(.3,0,.2,1); z-index: 100; }
+#pantalla-carga.oculta { opacity: 0; transform: scale(1.06); }
+#lienzo-carga { position: absolute; inset: 0; width: 100%; height: 100%; }
+#pantalla-carga::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg,#050a12b8,transparent 48%); pointer-events: none; }
+.carga-marca { position: absolute; left: 4.4vw; top: 6vh; z-index: 2; animation: cargaEntra 900ms ease-out both; }
+.carga-marca .marca-insignia { width: clamp(44px,3.6vw,72px); height: auto; color: #f0e6d4; }
+.carga-titulo { margin: 22px 0 0; font: 600 clamp(48px,6.2vw,122px)/.92 var(--fuente-display); letter-spacing: -.035em; color: #f6f4ee; text-transform: uppercase; background: none; -webkit-text-fill-color: currentColor; text-shadow: 0 4px 40px #0007; }
+.carga-titulo span { display: block; font-weight: 300; letter-spacing: .015em; margin-top: .13em; }
+.carga-subtitulo { margin: 18px 0 0; font: 11px var(--instrumental); letter-spacing: .42em; color: #d8d3ca; text-transform: uppercase; }
+.carga-pie { position: absolute; left: 4.4vw; right: 4.4vw; bottom: 4.6vh; width: auto; max-width: none; z-index: 2; display: block; animation: cargaEntra 900ms 150ms ease-out both; }
+.carga-consejo-bloque { max-width: 620px; margin-bottom: 3.4vh; padding-left: 15px; border-left: 2px solid #d5b778; }
+.carga-consejo-bloque b { display: block; font: 10px var(--instrumental); letter-spacing: .2em; color: #e4c78d; text-transform: uppercase; margin-bottom: 7px; }
+.carga-consejo { display: block; text-align: left; font-size: clamp(14px,1.15vw,20px); line-height: 1.45; color: #eef1f2; text-shadow: 0 1px 10px #000a; min-height: 2.9em; }
+.carga-linea { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; }
+.carga-etapa { font-size: clamp(13px,1vw,17px); color: #dbe3e8; }
+.carga-porcentaje { font: 300 clamp(38px,4.4vw,78px)/.85 var(--fuente-display); color: #f7f3ea; font-variant-numeric: tabular-nums; }
+.barra-carga { position: relative; height: 3px; margin: 14px 0; background: #d9e3ea2b; overflow: hidden; }
+.barra-carga .barra-relleno { width: 100%; height: 100%; transform: scaleX(0); transform-origin: 0 50%; transition: transform 480ms cubic-bezier(.2,.7,.2,1); background: linear-gradient(90deg,#b98a4e,#f3d49a); }
+.barra-carga::after { content: ''; position: absolute; inset: 0; width: 22%; background: linear-gradient(90deg,transparent,#fff8e6b8,transparent); animation: cargaBrillo 1.9s linear infinite; }
+.carga-etapas { display: flex; gap: clamp(14px,2.4vw,46px); list-style: none; margin: 0; padding: 0; font: 10px var(--instrumental); letter-spacing: .11em; text-transform: uppercase; }
+.carga-etapas li { display: flex; align-items: center; gap: 8px; color: #8d9cab; transition: color 300ms; }
+.carga-etapas li::before { content: ''; width: 7px; height: 7px; transform: rotate(45deg); border: 1px solid currentColor; }
+.carga-etapas li[data-estado="activa"] { color: #f4dcae; }.carga-etapas li[data-estado="activa"]::before { animation: cargaPulso 900ms ease-in-out infinite alternate; background: #f4dcae; }
+.carga-etapas li[data-estado="lista"] { color: #c9d6c0; }.carga-etapas li[data-estado="lista"]::before { background: #b9cfa9; border-color: #b9cfa9; }
+.carga-gpu { position: absolute; right: 0; bottom: 0; color: #97a7b5; font: 10px var(--instrumental); letter-spacing: .04em; opacity: 1; }
+.completa .barra-carga::after { animation: none; opacity: 0; }
+@keyframes cargaEntra { from { opacity: 0; transform: translateY(14px); } }
+@keyframes cargaBrillo { from { transform: translateX(-100%); } to { transform: translateX(560%); } }
+@keyframes cargaPulso { to { opacity: .3; } }
+
+/* Cortinilla entre escenas. */
+#transicion-condor { position: fixed; inset: 0; z-index: 95; overflow: hidden; pointer-events: none; visibility: hidden; }
+#transicion-condor.visible { visibility: visible; }
+#transicion-condor .hoja { position: absolute; top: -2%; bottom: -2%; width: 64%; background: linear-gradient(100deg,#070d16,#0d1722); }
+#transicion-condor .izquierda { left: 0; clip-path: polygon(0 0,100% 0,72% 100%,0 100%); }
+#transicion-condor .derecha { right: 0; clip-path: polygon(28% 0,100% 0,100% 100%,0 100%); background: linear-gradient(260deg,#070d16,#0d1722); }
+#transicion-condor .hoja { width: 66%; }
+#transicion-condor .filo { position: absolute; left: 50%; top: -5%; bottom: -5%; width: 2px; background: linear-gradient(transparent,#f1d293 20% 80%,transparent); box-shadow: 0 0 22px #e9bf74aa; opacity: 0; }
+#transicion-condor .rotulo { position: absolute; left: 4.4vw; bottom: 9vh; opacity: 0; text-transform: uppercase; letter-spacing: .2em; color: #f3f1ea; }
+#transicion-condor small { display: block; font: 10px var(--instrumental); color: #e0c186; margin-bottom: 9px; }
+#transicion-condor strong { font: 400 clamp(20px,2.4vw,42px)/1.1 var(--fuente-display); }
+
+/* El menú entra por capas tras la carga o al volver de una misión. */
+#capa-menu-principal:not(.oculta) .menu-titulo-bloque { animation: menuEntra 760ms 120ms cubic-bezier(.2,.8,.2,1) backwards; }
+#capa-menu-principal:not(.oculta) .menu-nav [data-menu-item] { animation: menuEntra 560ms cubic-bezier(.2,.8,.2,1) backwards; animation-delay: calc(240ms + var(--orden,0)*55ms); }
+#capa-menu-principal:not(.oculta) .nav-lista .nav-item:nth-child(1) { --orden: 1; }#capa-menu-principal:not(.oculta) .nav-lista .nav-item:nth-child(2) { --orden: 2; }
+#capa-menu-principal:not(.oculta) .nav-lista .nav-item:nth-child(3) { --orden: 3; }#capa-menu-principal:not(.oculta) .nav-lista .nav-item:nth-child(4) { --orden: 4; }
+#capa-menu-principal:not(.oculta) .panel-avion,#capa-menu-principal:not(.oculta) .menu-operacion { animation: menuSube 700ms 420ms ease-out backwards; }
+@keyframes menuEntra { from { opacity: 0; transform: translateX(-26px); } }
+@keyframes menuSube { from { opacity: 0; transform: translateY(16px); } }
+.menu-nav [data-menu-item] .nav-item-texto,.menu-nav .nav-principal-titulo { transition: transform 180ms ease; }
+.menu-nav [data-menu-item].seleccionada .nav-item-texto,.menu-nav [data-menu-item].seleccionada .nav-principal-titulo { transform: translateX(5px); }
+
+/* Atardecer de fondo: el velo gana peso donde hay lectura. */
+.menu-atmosfera { background: linear-gradient(90deg,#060b13f5 0%,#080e17d9 24%,#0a111966 41%,transparent 60%),linear-gradient(0deg,#060b13f2 0%,transparent 24%),radial-gradient(ellipse 46% 52% at 100% 100%,#060b13e6 30%,transparent 100%),linear-gradient(180deg,#060b13d9 0%,#060b1366 13%,transparent 26%); }
+.hangar-localizador { top: 2.4vh; padding: 9px 13px; background: linear-gradient(270deg,#060b13b3,#060b1300); }
+.chip-piloto,.chip-monedas,.chip-mmr { background: none !important; }
+.panel-avion-detalle,.panel-avion .codigo-serie,.panel-avion-cabecera .etiqueta { color: #d3dde3; }
+@media (max-height:650px) { .carga-marca { top: 4vh; }.carga-consejo-bloque { margin-bottom: 2vh; }.carga-titulo { font-size: 13vh; margin-top: 12px; } }
+@media (max-width:760px) { .carga-etapas { gap: 10px; font-size: 8px; letter-spacing: .03em; flex-wrap: wrap; }.carga-gpu { display: none; }.carga-titulo { font-size: 15vw; } }
+@media (prefers-reduced-motion:reduce) { #pantalla-carga,#pantalla-carga *,#pantalla-carga *::before,#pantalla-carga *::after,#capa-menu-principal * { animation: none !important; } #pantalla-carga.oculta { transform: none; } }
+.reducir-movimiento #capa-menu-principal *,.reducir-movimiento #pantalla-carga * { animation: none !important; }

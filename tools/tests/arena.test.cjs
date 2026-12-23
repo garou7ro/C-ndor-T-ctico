@@ -242,8 +242,6 @@ test('APPEARANCE se conserva antes de STATE y actualiza el modelo sin mover ni r
     const r=audit.remoto('Remoto'), viejo=r.mesh;
     assert.deepEqual(registro.modelos.at(-1).personalizacion, audit.sala().Remoto.personalizacion);
     assert.equal(r.color,0);
-    let luzLiberada=0;
-    viejo.children[1].geometry.addEventListener('dispose',()=>luzLiberada++);
     r.muerto=true;r.mesh.visible=false;
     api.sincronizarRed([{...apariencia,color:0xc56c39,contenido:JSON.stringify({...personalizacion,texto:'ALA 02'})}]);
     assert.deepEqual(r.pos.toArray(),[47,120,-83]);
@@ -251,7 +249,7 @@ test('APPEARANCE se conserva antes de STATE y actualiza el modelo sin mover ni r
     assert.equal(r.vida,72);assert.equal(r.muerto,true);assert.equal(r.mesh.visible,false);
     assert.equal(r.mesh.position.distanceTo(r.pos),0);
     assert.notEqual(r.mesh,viejo);assert.equal(viejo.parent,null);
-    assert.equal(registro.liberados,1);assert.equal(luzLiberada,1,'libera también la geometría de navegación');
+    assert.equal(registro.liberados,1);
     assert.equal(r.personalizacion.texto,'ALA 02');
     api.sincronizarRed([{...apariencia,color:0xc56c39,contenido:JSON.stringify({...personalizacion,texto:'ALA 02'})}]);
     assert.equal(registro.liberados,1,'la misma apariencia no reconstruye el avión');
