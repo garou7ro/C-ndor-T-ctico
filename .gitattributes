@@ -3,5 +3,7 @@
 *.sh text eol=lf
 /.githooks/* text eol=lf
 *.png binary
+*.ico binary
+*.bmp binary
 *.glb binary
 *.woff2 binary

@@ -12,7 +12,17 @@
     <Product>Cóndor Táctico - Combate Aéreo 3D</Product>
     <Description>Videojuego de combate aéreo 3D con campaña progresiva, tienda, hangar interactivo y multijugador en red local e Internet.</Description>
     <Company>garou7ro</Company>
+    <Authors>garou7ro · Equipo Cóndor Táctico - UNAJ</Authors>
+    <Copyright>Copyright © 2026 garou7ro · Universidad Nacional de Juliaca</Copyright>
     <Version>5.4.0.0</Version>
+    <AssemblyVersion>5.4.0.0</AssemblyVersion>
+    <FileVersion>5.4.0.0</FileVersion>
+    <InformationalVersion>5.4.0</InformationalVersion>
+    <NeutralLanguage>es-PE</NeutralLanguage>
+    <RepositoryUrl>https://github.com/garou7ro/C-ndor-T-ctico</RepositoryUrl>
+    <ApplicationIcon>CondorTactico.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <NoWarn>MSB3277</NoWarn>
     <!-- Si el equipo no tiene el runtime de escritorio .NET 8, el juego arranca con el más reciente instalado (p. ej. .NET 10) -->
     <RollForward>Major</RollForward>

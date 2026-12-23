@@ -87,10 +87,15 @@ namespace CondorTactico.UI
                 }
             };
 
-            // Cargar el icono de la ventana desde logo.png (incrustado y cifrado en Release)
+            // Cargar el icono multi-resolución incrustado en el ejecutable (con respaldo a logo.png)
             try
             {
-                if (RecursosEmpaquetados.Disponibles)
+                Icon? iconoEjecutable = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+                if (iconoEjecutable != null)
+                {
+                    Icon = iconoEjecutable;
+                }
+                else if (RecursosEmpaquetados.Disponibles)
                 {
                     var recursos = RecursosEmpaquetados.ObtenerAsync().GetAwaiter().GetResult();
                     if (recursos != null && recursos.TryGetValue("assets/logo.png", out byte[]? logo))
